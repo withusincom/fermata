@@ -1,0 +1,11 @@
+[
+  { "id": 1, "name": "A1", "zone": "Quiet room", "outlet": true, "status": "free" },
+  { "id": 2, "name": "A2", "zone": "Quiet room", "outlet": true, "status": "taken" },
+  { "id": 3, "name": "A3", "zone": "Quiet room", "outlet": false, "status": "free" },
+  { "id": 4, "name": "A4", "zone": "Quiet room", "outlet": false, "status": "closed" },
+  { "id": 5, "name": "B1", "zone": "Window", "outlet": true, "status": "free" },
+  { "id": 6, "name": "B2", "zone": "Window", "outlet": true, "status": "taken" },
+  { "id": 7, "name": "B3", "zone": "Window", "outlet": false, "status": "taken" },
+  { "id": 8, "name": "C1", "zone": "Standing", "outlet": false, "status": "free" },
+  { "id": 9, "name": "C2", "zone": "Standing", "outlet": true, "status": "taken" }
+]

@@ -1,0 +1,1430 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>fermata · click through every screen before your agent writes the code</title>
+  <meta name="description" content="Ask your coding agent for an app or a change. fermata draws the screens first, as a screen spec you can click, with every case, and stops. It builds when you tell it to.">
+  <link rel="canonical" href="https://withusincom.github.io/fermata/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://withusincom.github.io/fermata/">
+  <meta property="og:title" content="fermata · click through every screen before your agent writes the code">
+  <meta property="og:description" content="Ask your coding agent for an app or a change. fermata draws the screens first, as a screen spec you can click, with every case, and stops. It builds when you tell it to.">
+  <meta property="og:image" content="https://withusincom.github.io/fermata/docs/images/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="fermata: click through every screen before your agent writes the code">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f4f8f9">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cmask id='g' maskUnits='userSpaceOnUse' x='0' y='0' width='48' height='48'%3E%3Crect width='48' height='48' fill='%23fff'/%3E%3Ccircle cx='34.75' cy='11.25' r='11.25'/%3E%3C/mask%3E%3Crect x='7.75' y='9.5' width='26' height='33' rx='6.5' fill='none' stroke='%23262626' stroke-width='5' mask='url(%23g)'/%3E%3Ccircle cx='34.75' cy='11.25' r='8' fill='%23ff4c00'/%3E%3C/svg%3E">
+  <script>
+    // English unless the visitor picked Korean here before. The browser's language is not used.
+    (function () {
+      var root = document.documentElement;
+      var saved = null;
+      try { saved = localStorage.getItem("fermata-lang"); } catch (err) { /* storage blocked */ }
+      root.lang = saved === "ko" ? "ko" : "en";
+      root.className = "js";
+    })();
+  </script>
+  <style>
+    /* --accent is for decoration only; the deep teal (--accent-text, --button) carries white text,
+       headline emphasis and small teal text, at 4.5:1 or more. --logo-dot is fermata's own mark.
+       --want is the spec page's own color, for what a draft changes. */
+    :root {
+      --bg: #f4f8f9;
+      --paper: #fff;
+      --white: #fff;
+      --line: #dae3e6;
+      --edge: #dae3e6;
+      --ink: #091717;
+      --pill: #13343b;
+      --text: #5c6a6a;
+      --muted: #5c6a6a;
+      --code: #2e3a3a;
+      --dim: #8a9494;
+      --dot: #cbd5d8;
+      --fill: #e9f1f3;
+      --wash: #e9f1f3;
+      --accent: #46bbc7;
+      --logo-dot: #ff4c00;
+      --want: #d13d00;
+      --want-soft: #fcf3ef;
+      --accent-text: #036a88;
+      --button: #036a88;
+      --button-hover: #025670;
+      --deep: #036a88;
+      --font: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR",
+        "Malgun Gothic", "Segoe UI", system-ui, sans-serif;
+      --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      --col: 1078px;
+      --gut: 48px;
+      --lift: 0 1px 2px rgb(9 23 23 / 4%), 0 14px 32px -14px rgb(9 23 23 / 14%);
+      color-scheme: light;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    :root[lang="en"] [data-lang="ko"],
+    :root[lang="ko"] [data-lang="en"] { display: none !important; }
+
+    html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-behavior: smooth; }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 16px/1.5 var(--font);
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+      -webkit-font-smoothing: antialiased;
+    }
+    ::selection { background: #abdbe4; color: var(--ink); }
+    a { color: inherit; text-underline-offset: 3px; }
+    a, button { -webkit-tap-highlight-color: transparent; }
+    :focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; border-radius: 6px; }
+    code, pre { font-family: var(--mono); }
+    h1, h2, h3 { margin: 0; color: var(--ink); font-weight: 500; text-wrap: balance; }
+    em { font-style: normal; }
+    svg { flex: none; }
+    [id] { scroll-margin-top: 24px; }
+
+    .sr {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+    :root:not(.js) .langs,
+    :root:not(.js) .install-foot,
+    :root:not(.js) [data-copy] { display: none; }
+    :root:not(.js) .install-cmd { border-bottom: 0; }
+
+    /* ---------- the grid every row sits on ---------- */
+
+    .row { position: relative; border-bottom: 1px solid var(--line); }
+    .col {
+      position: relative;
+      width: min(var(--col), calc(100% - 2 * var(--gut)));
+      margin: 0 auto;
+      border-right: 1px solid var(--line);
+      border-left: 1px solid var(--line);
+    }
+    .spacer .col { height: 120px; }
+
+    /* Cells with a dot in each, behind the first view and the closing call. */
+    .cells {
+      --cell: calc((100cqw + 1px) / 11);
+      position: absolute;
+      top: -1px;
+      left: calc(-1 * var(--cell) - 1px);
+      width: calc(13 * var(--cell) + 1px);
+      border-right: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      background-image:
+        radial-gradient(circle, var(--dot) 1.3px, transparent 1.6px),
+        linear-gradient(to right, var(--line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--line) 1px, transparent 1px);
+      background-size: var(--cell) var(--cell);
+      pointer-events: none;
+    }
+
+    /* ---------- buttons ---------- */
+
+    .btn {
+      display: inline-flex;
+      flex: none;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 36px;
+      padding: 0 14px;
+      border: 0;
+      border-radius: 8px;
+      font: 500 14px/1 var(--font);
+      text-decoration: none;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color 0.15s ease-out;
+    }
+    .btn svg { width: 15px; height: 15px; }
+    .btn-accent { background: var(--button); color: #fff; }
+    .btn-accent:hover { background: var(--button-hover); }
+    /* The secondary button: a card-white face with a line; 1px less padding keeps its size. */
+    .btn-gray { padding: 0 13px; border: 1px solid var(--edge); background: var(--paper); color: var(--ink); }
+    .btn-gray:hover { background: var(--fill); }
+    .btn-line {
+      height: 32px;
+      padding: 0 12px;
+      border: 1px solid var(--edge);
+      border-radius: 999px;
+      background: var(--paper);
+      color: var(--ink);
+      font-size: 13px;
+      box-shadow: 0 1px 2px rgb(9 23 23 / 4%);
+    }
+    .btn-line:hover { background: var(--bg); }
+    [data-copy] .done,
+    [data-copy].is-done .idle { display: none; }
+    [data-copy].is-done .done { display: inline-flex; }
+    [data-copy] .idle { display: inline-flex; }
+    [data-copy] .idle,
+    [data-copy] .done { align-items: center; gap: 7px; }
+
+    /* ---------- header ---------- */
+
+    .head .col {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 16px;
+      height: 80px;
+      padding: 0 40px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      justify-self: start;
+      color: var(--ink);
+      font-size: 19px;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      text-decoration: none;
+    }
+    .brand svg { width: 26px; height: 26px; }
+    .menu { display: flex; gap: 30px; font-size: 14px; font-weight: 500; }
+    .menu a { text-decoration: none; }
+    .menu a:hover { color: var(--accent-text); }
+    .actions { display: flex; align-items: center; justify-self: end; gap: 18px; }
+    .langs { display: flex; align-items: center; gap: 2px; color: var(--muted); font-size: 13px; }
+    .langs button {
+      padding: 6px 4px;
+      border: 0;
+      background: none;
+      color: var(--muted);
+      font: inherit;
+      cursor: pointer;
+    }
+    .langs button:hover { color: var(--ink); }
+    .langs button[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
+
+    /* ---------- first view ---------- */
+
+    .hero { overflow: clip; }
+    .hero .col { container-type: inline-size; }
+    .hero .cells { height: calc(5 * var(--cell) + 1px); }
+    /* The cleared middle, its two corner badges and the four corner marks. */
+    .hero .clear {
+      position: absolute;
+      top: calc(var(--cell) + 1px);
+      left: calc(2 * var(--cell) + 1px);
+      width: calc(9 * var(--cell) - 1px);
+      height: calc(4 * var(--cell) - 1px);
+      background: var(--bg);
+    }
+    .knot {
+      position: absolute;
+      top: calc(var(--cell) - 20px);
+      width: 40px;
+      height: 40px;
+      border: 1px solid var(--edge);
+      border-radius: 50%;
+      background: var(--paper);
+    }
+    .knot::after {
+      content: "";
+      position: absolute;
+      inset: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+    .knot.l { left: calc(2 * var(--cell) - 20px); }
+    .knot.r { left: calc(11 * var(--cell) - 20px); }
+    .mark {
+      position: absolute;
+      width: var(--cell);
+      background: linear-gradient(var(--bg), var(--bg)) center / calc(100% - 4px) 100% no-repeat;
+      color: var(--muted);
+      font: 11px/1 var(--mono);
+      letter-spacing: 0.04em;
+      text-align: center;
+      white-space: nowrap;
+    }
+    .mark.t { top: 20px; }
+    .mark.b { top: calc(5 * var(--cell) - 30px); }
+    .mark.l { left: 0; }
+    .mark.r { right: 0; }
+
+    .hero-copy {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 144px 24px 0;
+      text-align: center;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 26px;
+      padding: 0 4px 0 11px;
+      border: 1px solid var(--edge);
+      border-radius: 999px;
+      background: var(--paper);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 500;
+      text-decoration: none;
+      box-shadow: 0 1px 2px rgb(9 23 23 / 4%);
+    }
+    .pill .go {
+      display: grid;
+      width: 18px;
+      height: 18px;
+      place-items: center;
+      border-radius: 50%;
+      background: var(--pill);
+      color: #fff;
+    }
+    .pill .go svg { width: 11px; height: 11px; }
+    .pill:hover { border-color: var(--dim); }
+    .hero h1 { margin-top: 26px; font-size: 60px; line-height: 1.05; letter-spacing: -0.03em; }
+    .hero h1 em { display: block; color: var(--accent-text); }
+    .hero-sub { max-width: 520px; margin: 22px 0 0; font-size: 16px; line-height: 1.55; text-wrap: balance; }
+    .hero-sub mark {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--fill);
+      color: var(--ink);
+      -webkit-box-decoration-break: clone;
+      box-decoration-break: clone;
+    }
+
+    .install {
+      width: min(600px, 100%);
+      margin-top: 34px;
+      border: 1px solid var(--edge);
+      border-radius: 16px;
+      background: var(--white);
+      text-align: left;
+      box-shadow: var(--lift);
+    }
+    /* A command a line: the Codex way has two, so the row grows with them. One too long for a
+       narrow screen scrolls sideways; Copy takes it whole. */
+    .install-cmd {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      min-height: 52px;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
+    }
+    .install-cmd svg { width: 16px; height: 16px; margin-top: 4px; }
+    .install-cmd code {
+      min-width: 0;
+      overflow-x: auto;
+      color: var(--ink);
+      font-size: 15px;
+      line-height: 24px;
+      white-space: pre;
+      scrollbar-width: none;
+    }
+    .install-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px; }
+    /* The ways to install: the one picked sits on a wash, and its command shows above. */
+    .ways { display: flex; gap: 2px; min-width: 0; }
+    .ways button {
+      height: 36px;
+      padding: 0 12px;
+      border: 0;
+      border-radius: 10px;
+      background: none;
+      color: var(--text);
+      font: 500 13px/1 var(--font);
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .ways button:hover { color: var(--ink); }
+    .ways button[aria-pressed="true"] { background: var(--wash); color: var(--ink); }
+
+    .window {
+      position: relative;
+      z-index: 1;
+      margin: -14px 24px 0;
+      overflow: hidden;
+      border: 1px solid var(--edge);
+      border-bottom: 0;
+      border-radius: 12px 12px 0 0;
+      background: var(--white);
+    }
+    .window-bar {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      height: 46px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--line);
+      background: var(--paper);
+      font-size: 13px;
+    }
+    .dots { display: flex; gap: 6px; }
+    .dots i { width: 10px; height: 10px; border: 1px solid var(--dim); border-radius: 50%; }
+    .window-bar .path { min-width: 0; overflow: hidden; color: var(--muted); font: 12px var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+    .window-bar a {
+      display: inline-flex;
+      flex: none;
+      align-items: center;
+      gap: 4px;
+      margin-left: auto;
+      font-weight: 500;
+      text-decoration: none;
+    }
+    .window-bar a svg { width: 13px; height: 13px; }
+    .window-bar a:hover { color: var(--accent-text); }
+    /* Tall enough for a whole screen of the spec, so the frame itself rarely scrolls. */
+    .window iframe { display: block; width: 100%; height: 900px; border: 0; background: var(--bg); }
+    .still { display: none; background: var(--bg); }
+    .still img { display: block; width: 100%; height: auto; }
+
+    /* ---------- section heads ---------- */
+
+    .band .col { display: flex; align-items: center; height: 72px; padding-left: 36px; }
+    .band .col::before {
+      content: "";
+      position: absolute;
+      top: calc(50% - 9px);
+      left: -1px;
+      width: 2px;
+      height: 18px;
+      background: var(--accent);
+    }
+    .band .col::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 1px;
+      background: var(--line);
+    }
+    .band p { margin: 0; color: var(--muted); font: 12px/1 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; white-space: pre; }
+    .band b { color: var(--accent-text); font-weight: 600; }
+    /* Hangul in a monospace face sits between wide spaces; Korean words keep the text face. */
+    .band p [lang="ko"],
+    .code .lines [lang="ko"] { font-family: var(--font); letter-spacing: 0; vertical-align: top; }
+
+    .intro .col { padding: 136px 24px 124px; text-align: center; }
+    /* A faint dot field behind a section's heading. */
+    .intro .col::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle, #d2dcdf 1px, transparent 1.3px) 0 0 / 9px 9px;
+      -webkit-mask-image: radial-gradient(ellipse 30% 46% at 20% 58%, #000, transparent), radial-gradient(ellipse 30% 46% at 80% 42%, #000, transparent);
+      mask-image: radial-gradient(ellipse 30% 46% at 20% 58%, #000, transparent), radial-gradient(ellipse 30% 46% at 80% 42%, #000, transparent);
+      pointer-events: none;
+    }
+    .intro .col > * { position: relative; }
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+      padding: 0 14px 12px;
+      background: linear-gradient(90deg, transparent, var(--edge) 22%, var(--edge) 78%, transparent) bottom / 100% 1px no-repeat;
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .tag::before,
+    .tag::after { color: var(--dim); font-family: var(--mono); font-size: 11px; }
+    .tag::before { content: "//"; }
+    .tag::after { content: "\\\\"; }
+    .tag svg { width: 16px; height: 16px; color: var(--accent); }
+    .intro h2 { margin: 22px auto 0; font-size: 48px; line-height: 1.1; letter-spacing: -0.025em; }
+    .intro h2 em { color: var(--accent-text); }
+    .intro-sub { max-width: 430px; margin: 18px auto 0; font-size: 16px; line-height: 1.55; text-wrap: balance; }
+
+    .intro.split .col {
+      display: grid;
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      align-items: center;
+      padding: 112px 40px 112px 0;
+      text-align: left;
+    }
+    .intro.split .tag { justify-self: center; }
+    .intro.split h2,
+    .intro.split .intro-sub { margin-left: 0; }
+    .intro.split h2 { margin-top: 0; }
+    .intro.split h2 em { display: block; }
+
+    /* ---------- how it works: three steps ---------- */
+
+    .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 auto; padding: 0; list-style: none; }
+    .step { display: flex; flex-direction: column; align-items: center; padding: 44px 32px 40px; text-align: center; }
+    .step:first-child { border-right: 1px solid var(--line); }
+    .step:last-child { border-left: 1px solid var(--line); }
+    .step.on { margin: 10px; padding: 34px 22px 30px; border-radius: 12px; background: var(--paper); box-shadow: var(--lift); }
+    .num {
+      display: inline-grid;
+      width: 26px;
+      height: 26px;
+      place-items: center;
+      border: 1px solid var(--dim);
+      border-radius: 50%;
+      background: var(--paper);
+      color: var(--ink);
+      font: 600 13px/1 var(--font);
+      font-variant-numeric: tabular-nums;
+    }
+    .step.on .num { border-color: var(--button); background: var(--button); color: #fff; }
+    .step h3 { margin-top: 16px; font-size: 15px; line-height: 1.4; }
+    .step p { max-width: 290px; margin: 8px auto 0; color: var(--text); font-size: 14px; line-height: 1.5; text-wrap: pretty; }
+    .step p.say { margin-top: auto; color: var(--ink); font-size: 13px; }
+    .step p:not(.say) { margin-bottom: 18px; }
+
+    /* The visitor's words to their agent. */
+    .say {
+      display: inline-block;
+      max-width: 100%;
+      padding: 7px 12px;
+      border: 1px solid var(--edge);
+      border-radius: 12px 12px 12px 4px;
+      background: var(--paper);
+      color: var(--ink);
+      font-size: 13px;
+      line-height: 1.4;
+    }
+    .step.on .say { background: var(--bg); }
+
+    /* ---------- two cards a row, with a gap strip between ---------- */
+
+    .pair { display: grid; grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr); }
+    .pair > .gap { border-right: 1px solid var(--line); border-left: 1px solid var(--line); }
+    .pair + .pair { border-top: 1px solid var(--line); }
+    .card { display: flex; flex-direction: column; min-width: 0; padding: 56px 56px 52px; }
+    .card > svg { width: 18px; height: 18px; color: var(--text); }
+    .lead { max-width: 450px; margin: 16px 0 44px; color: var(--text); font-size: 20px; line-height: 1.45; letter-spacing: -0.01em; text-wrap: pretty; }
+    .lead b { color: var(--ink); font-weight: 500; }
+    .lead:last-child { margin-bottom: 0; }
+    .lead code { color: var(--ink); font-size: 0.85em; }
+
+    /* A code cell: numbered lines, the words to say on the second, Copy on top. Each line
+       carries its own number, so words that wrap stay on line 2 instead of passing for line 3. */
+    .code { position: relative; margin: auto -56px -52px; padding: 56px 0 26px; counter-reset: line; }
+    .code .lines { padding-right: 24px; color: var(--code); font: 14px/26px var(--mono); white-space: pre-wrap; }
+    .code .ln { position: relative; display: block; min-height: 26px; padding-left: 56px; }
+    .code .ln::before {
+      content: counter(line);
+      position: absolute;
+      top: 0;
+      left: 28px;
+      color: var(--dim);
+      font: 13px/26px var(--mono);
+      counter-increment: line;
+    }
+    .code .btn-line { position: absolute; top: 12px; right: 14px; }
+    .code.solo { align-self: center; margin: 0; padding: 52px 0 26px; }
+
+    /* An existing screen as the runtime draws it. */
+    .spec {
+      margin: 0;
+      padding: 20px 22px;
+      border: 1px solid var(--edge);
+      border-radius: 12px;
+      background: var(--paper);
+      color: var(--text);
+      font-size: 14px;
+      box-shadow: var(--lift);
+    }
+    .spec p { margin: 0; }
+    .spec-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+    .spec-id { padding: 1px 8px; border: 1px solid var(--ink); border-radius: 4px; color: var(--ink); font: 600 12px/1.5 var(--mono); }
+    .spec-name { color: var(--ink); font-size: 18px; font-weight: 500; line-height: 1.3; }
+    .spec .spec-origin { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 10px; }
+    .spec-src { color: var(--muted); font-size: 12px; }
+    .spec .spec-oc { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--ink); line-height: 1.6; }
+    .spec-tag {
+      display: inline-block;
+      margin-right: 8px;
+      padding: 0 7px;
+      border-radius: 4px;
+      background: var(--ink);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 20px;
+      vertical-align: 1px;
+    }
+    .spec-arrow { width: 14px; height: 14px; margin: 0 6px; color: var(--muted); vertical-align: -2px; }
+    .spec q { font-weight: 500; quotes: "\201C" "\201D"; }
+    .spec-from { margin-left: 8px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .spec-open { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: var(--ink); font-size: 13px; font-weight: 500; text-decoration: none; }
+    .spec-open svg { width: 13px; height: 13px; }
+    .spec-open:hover { color: var(--accent-text); }
+    /* A planned change and an open question as the spec page draws them: a light box with a rule
+       down its left, in the spec page's color or gray and dashed, its tag on the first line.
+       Under a question its choices, the one picked dashed in that color, and Send. */
+    .plan { margin-top: 16px; padding: 10px 14px 12px; border-left: 2px solid var(--want); border-radius: 0 6px 6px 0; background: var(--want-soft); color: var(--ink); line-height: 1.6; }
+    .plan:first-child { margin-top: 0; }
+    .plan-tag { display: inline-block; margin-bottom: 4px; padding: 0 8px; border: 1px solid var(--want); border-radius: 10px; background: var(--want); color: #fff; font-size: 12px; font-weight: 500; line-height: 18px; }
+    .plan .now { color: var(--text); }
+    .plan.unsure { border-left: 2px dashed var(--dim); background: var(--bg); }
+    .plan.unsure .plan-tag { border: 1px dashed var(--ink); background: none; color: var(--ink); }
+    .picks { display: grid; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; }
+    .picks li { padding: 4px 10px; border: 1px solid var(--edge); border-radius: 6px; background: var(--paper); font-size: 13px; line-height: 20px; }
+    .picks .on { border-style: dashed; border-color: var(--want); background: var(--want-soft); }
+    .spec .send { display: flex; justify-content: flex-end; margin-top: 12px; }
+    .send > span { padding: 0 12px; border-radius: 8px; background: var(--want); color: #fff; font-size: 13px; font-weight: 600; line-height: 30px; }
+    .stage { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 48px 56px; }
+
+    /* A part's number as the spec page draws it, a small "?" on its top right while a question on
+       it is open, and the chat box that opens under it: the user's words on the right in ink, the
+       answer on the left on a light fill. */
+    .ask { margin: 0; color: var(--ink); font-size: 14px; }
+    .ask p { margin: 0; }
+    .ask-head { display: flex; align-items: center; gap: 12px; }
+    .ask-n {
+      position: relative;
+      display: inline-grid;
+      flex: none;
+      width: 26px;
+      height: 26px;
+      place-items: center;
+      border-radius: 50%;
+      background: var(--ink);
+      color: #fff;
+      font: 600 13px/1 var(--font);
+      font-variant-numeric: tabular-nums;
+    }
+    .ask-q {
+      position: absolute;
+      top: -6px;
+      right: -7px;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: var(--ink);
+      box-shadow: 0 0 0 2px var(--bg);
+      font: 700 10px/15px var(--font);
+      text-align: center;
+    }
+    .ask-box {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 16px;
+      padding: 14px;
+      border: 1px solid var(--edge);
+      border-radius: 16px;
+      background: var(--paper);
+      box-shadow: var(--lift);
+      line-height: 20px;
+    }
+    .ask-me,
+    .ask-ai { max-width: 85%; padding: 7px 12px; border-radius: 14px; }
+    .ask-me { align-self: flex-end; border-bottom-right-radius: 4px; background: var(--ink); color: #fff; }
+    .ask-ai { align-self: flex-start; border-bottom-left-radius: 4px; background: var(--fill); }
+
+    /* Status chips: solid when checked in the app, dashed when read from the code only. */
+    .chips { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; padding: 0; list-style: none; }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 32px;
+      padding: 0 12px;
+      border: 1px solid var(--ink);
+      border-radius: 999px;
+      background: var(--paper);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+    .chip.code-only { border: 1px dashed var(--dim); color: var(--text); }
+    .chip.code-only::before { border: 1px solid var(--dim); background: none; }
+
+    /* ---------- closing call ---------- */
+
+    .ready { overflow: clip; }
+    .ready .col { container-type: inline-size; }
+    .ready .cells { height: calc(2 * var(--cell) + 1px); }
+    .ready-frame {
+      --cell: calc((100cqw + 1px) / 11);
+      position: absolute;
+      top: -1px;
+      bottom: 0;
+      left: calc(-1 * var(--cell) - 1px);
+      width: calc(13 * var(--cell) + 1px);
+      border-right: 1px solid var(--line);
+      border-left: 1px solid var(--line);
+      pointer-events: none;
+    }
+    .ready-mid {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: calc(5 * (100cqw + 1px) / 11 + 1px);
+      min-height: 400px;
+      margin-left: calc(3 * (100cqw + 1px) / 11 - 1px);
+      padding: 80px 24px 64px;
+      border-right: 1px solid var(--line);
+      border-left: 1px solid var(--line);
+      background: var(--bg);
+      text-align: center;
+    }
+    .ready h2 { margin-top: 22px; font-size: 48px; line-height: 1.1; letter-spacing: -0.025em; }
+    .ready .intro-sub { margin-top: 16px; }
+    .ready-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 30px; }
+    .ready-more {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      margin-top: 18px;
+      color: var(--muted);
+      font-size: 13px;
+      text-decoration: none;
+    }
+    .ready-more svg { width: 14px; height: 14px; }
+    .ready-more:hover { color: var(--ink); }
+    .sketch { position: absolute; bottom: 36px; width: 150px; height: auto; color: var(--dim); pointer-events: none; }
+    .sketch.l { left: calc(1.5 * (100cqw + 1px) / 11 - 75px); }
+    .sketch.r { right: calc(1.5 * (100cqw + 1px) / 11 - 75px); }
+
+    /* ---------- footer ---------- */
+
+    .rail .col { display: grid; grid-template-columns: 1fr 1fr; height: 36px; }
+    .rail .col > span { display: flex; align-items: center; gap: 8px; padding: 0 12px; }
+    .rail .col > span + span { border-left: 1px solid var(--line); }
+    .rail i { flex: 1; height: 9px; border: 1px solid var(--line); border-radius: 999px; }
+    .rail b { width: 9px; height: 9px; border: 1px solid var(--line); border-radius: 50%; }
+
+    .foot-top .col { display: grid; grid-template-columns: 1fr 1fr; }
+    .foot-brand { padding: 56px; }
+    .foot-brand p { max-width: 320px; margin: 22px 0 0; font-size: 18px; line-height: 1.4; letter-spacing: -0.01em; text-wrap: balance; }
+    .links { display: grid; grid-template-columns: 1fr 1fr; margin: 0; padding: 0; border-left: 1px solid var(--line); list-style: none; }
+    .links li:nth-child(odd) { border-right: 1px solid var(--line); }
+    .links li:nth-child(-n + 2) { border-bottom: 1px solid var(--line); }
+    .links a {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      height: 100%;
+      min-height: 112px;
+      padding: 22px 24px;
+      font-size: 14px;
+      font-weight: 500;
+      text-decoration: none;
+      transition: background-color 0.15s ease-out;
+    }
+    .links a svg { width: 15px; height: 15px; color: var(--muted); }
+    .links a:hover { background: var(--paper); }
+    .links a:hover svg { color: var(--accent-text); }
+    .foot-end .col { display: grid; grid-template-columns: 1fr 1fr; color: var(--muted); font-size: 13px; }
+    .foot-end .col > * { display: flex; align-items: center; min-height: 52px; padding: 0 24px; }
+    .foot-end a { text-decoration: none; }
+    .foot-end a:hover { color: var(--ink); text-decoration: underline; }
+
+    /* ---------- narrower screens ---------- */
+
+    @media (max-width: 1100px) {
+      :root { --gut: 32px; }
+      .head .col { padding: 0 28px; }
+      .menu { gap: 22px; }
+      .sketch { display: none; }
+    }
+
+    @media (max-width: 960px) {
+      .menu { display: none; }
+      .head .col { grid-template-columns: 1fr auto; }
+      .hero .cells { --cell: calc((100cqw + 1px) / 6); left: -1px; width: calc(6 * var(--cell) + 1px); height: calc(var(--cell) + 1px); }
+      .hero .clear, .knot, .mark { display: none; }
+      .hero-copy { padding-top: 120px; }
+      .window { margin: -14px 0 0; border-right: 0; border-left: 0; border-radius: 0; }
+      .steps { grid-template-columns: minmax(0, 1fr); }
+      .step:first-child { border-right: 0; border-bottom: 1px solid var(--line); }
+      .step:last-child { border-top: 1px solid var(--line); border-left: 0; }
+      .pair, .foot-top .col { grid-template-columns: minmax(0, 1fr); }
+      .pair > .gap { height: 16px; border-top: 1px solid var(--line); border-right: 0; border-bottom: 1px solid var(--line); border-left: 0; }
+      .pair > .gap.wide-gap { display: none; }
+      .pair > .stage { border-top: 1px solid var(--line); }
+      .intro.split .col { grid-template-columns: minmax(0, 1fr); gap: 22px; padding: 104px 24px; text-align: center; }
+      .intro.split h2, .intro.split .intro-sub { margin-left: auto; }
+      .ready .cells { --cell: calc((100cqw + 1px) / 6); left: -1px; width: calc(6 * var(--cell) + 1px); height: calc(var(--cell) + 1px); }
+      .ready-frame { display: none; }
+      .ready-mid { width: auto; min-height: 0; margin: 0; padding-top: calc((100cqw + 1px) / 6 + 56px); border: 0; background: none; }
+      .links { border-top: 1px solid var(--line); border-left: 0; }
+      .links a { min-height: 72px; }
+    }
+
+    @media (max-width: 767.98px) {
+      .window iframe { display: none; }
+      .still { display: block; }
+    }
+
+    @media (max-width: 640px) {
+      :root { --gut: 16px; }
+      .head .col { height: 64px; padding: 0 14px; }
+      .brand { gap: 6px; font-size: 17px; }
+      .brand svg { width: 22px; height: 22px; }
+      .actions { gap: 8px; }
+      .langs { font-size: 12px; }
+      .head .btn { height: 34px; padding: 0 11px; font-size: 13px; }
+      .hero-copy { padding: 104px 16px 0; }
+      .hero h1 { font-size: 40px; line-height: 1.08; }
+      .hero-sub { font-size: 15px; }
+      .install { margin-top: 28px; }
+      .install-cmd { padding: 14px; }
+      .install-cmd code { font-size: 13px; }
+      /* The ways keep one line: the card is a little wider than the text column, and
+         Copy shows its icon only (its word stays for screen readers). */
+      .install { width: calc(100% + 16px); max-width: calc(100% + 16px); }
+      .install-foot { gap: 6px; padding: 6px; }
+      .install-foot .btn { width: 40px; padding: 0; }
+      .install-foot .btn [data-lang] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      .ways { gap: 0; }
+      .ways button { padding: 0 7px; font-size: 12px; }
+      .spacer .col { height: 72px; }
+      .band .col { height: 60px; padding-left: 20px; }
+      .band .col::after { display: none; }
+      .intro .col { padding: 88px 16px 80px; }
+      .intro.split .col { padding: 88px 16px 80px; }
+      .intro h2, .ready h2 { font-size: 34px; line-height: 1.12; }
+      .step { padding: 36px 20px 32px; }
+      .card { padding: 40px 20px 36px; }
+      .lead { font-size: 18px; }
+      .code { margin: auto -20px -36px; padding-top: 52px; }
+      .lead { margin-bottom: 32px; }
+      .code .ln { padding-left: 40px; }
+      .code .ln::before { left: 14px; }
+      .code .lines { padding-right: 16px; font-size: 13px; }
+      .code .btn-line { right: 10px; }
+      .stage { padding: 32px 16px; }
+      .spec { padding: 18px 16px; }
+      .ready-mid { padding: calc((100cqw + 1px) / 6 + 44px) 16px 56px; }
+      .foot-brand { padding: 40px 20px; }
+      .links a { padding: 18px 20px; }
+      .foot-end .col { grid-template-columns: minmax(0, 1fr); }
+      .foot-end .col > * { min-height: 48px; padding: 12px 20px; }
+    }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <mask id="fm-gap" maskUnits="userSpaceOnUse" x="0" y="0" width="48" height="48">
+        <rect width="48" height="48" fill="#fff"/>
+        <circle cx="34.75" cy="11.25" r="11.25" fill="#000"/>
+      </mask>
+      <!-- fermata: a screen with a numbered badge on its corner -->
+      <symbol id="fm-mark" viewBox="0 0 48 48">
+        <rect x="7.75" y="9.5" width="26" height="33" rx="6.5" fill="none" stroke="#091717" stroke-width="5" mask="url(#fm-gap)" style="stroke: var(--ink, #091717)"/>
+        <circle cx="34.75" cy="11.25" r="8" fill="#ff4c00" style="fill: var(--logo-dot, #ff4c00)"/>
+      </symbol>
+      <symbol id="i-chev" viewBox="0 0 16 16"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-out" viewBox="0 0 16 16"><path d="M5.5 10.5l5-5M6.5 5.5h4v4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></g></symbol>
+      <symbol id="i-check" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-term" viewBox="0 0 16 16"><path d="M3 4.5l3.5 3.5L3 11.5M8.5 12h4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-steps" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="3.5" cy="8" r="2"/><circle cx="12.5" cy="8" r="2"/><path d="M5.5 8h5" stroke-dasharray="1.6 1.4"/></g></symbol>
+      <symbol id="i-eye" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z" stroke-linejoin="round"/><circle cx="8" cy="8" r="2"/></g></symbol>
+      <symbol id="i-chat" viewBox="0 0 16 16"><path d="M3.5 2.75h9a1.75 1.75 0 0 1 1.75 1.75v5.5a1.75 1.75 0 0 1-1.75 1.75H8l-3.25 2.5v-2.5H3.5A1.75 1.75 0 0 1 1.75 10V4.5A1.75 1.75 0 0 1 3.5 2.75z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+      <symbol id="i-file" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M4 1.75h5l3 3v9.5H4z"/><path d="M9 1.75v3h3M6 8.5h4M6 11h4" stroke-linecap="round"/></g></symbol>
+      <symbol id="i-code" viewBox="0 0 16 16"><path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-scan" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M5 8l2 2 4-4"/></g></symbol>
+      <symbol id="i-draft" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.75 13.25l.8-3.05 7.2-7.2a1.45 1.45 0 0 1 2.05 0l.2.2a1.45 1.45 0 0 1 0 2.05l-7.2 7.2z"/><path d="M9.6 4.15l2.25 2.25"/></g></symbol>
+      <symbol id="i-time" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.75V8l2.25 1.5"/></g></symbol>
+    </defs>
+  </svg>
+
+  <header class="row head">
+    <div class="col">
+      <a class="brand" href="./"><svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#fm-mark"/></svg>fermata</a>
+      <nav class="menu" aria-label="Sections" data-ko-aria-label="구역">
+        <a href="#example"><span data-lang="en" lang="en">Example</span><span data-lang="ko" lang="ko">예제</span></a>
+        <a href="#draft"><span data-lang="en" lang="en">Draft first</span><span data-lang="ko" lang="ko">시안 먼저</span></a>
+        <a href="#how"><span data-lang="en" lang="en">How it works</span><span data-lang="ko" lang="ko">만드는 과정</span></a>
+        <a href="#existing"><span data-lang="en" lang="en">Existing apps</span><span data-lang="ko" lang="ko">이미 만든 앱</span></a>
+      </nav>
+      <div class="actions">
+        <div class="langs" role="group" aria-label="Language" data-ko-aria-label="언어">
+          <button type="button" lang="en" data-set-lang="en" aria-pressed="true">English</button>
+          <span aria-hidden="true">·</span>
+          <button type="button" lang="ko" data-set-lang="ko" aria-pressed="false">한국어</button>
+        </div>
+        <a class="btn btn-accent" href="https://github.com/withusincom/fermata">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="row hero" aria-labelledby="hero-title">
+      <div class="col">
+        <div class="cells" aria-hidden="true">
+          <span class="clear"></span>
+          <span class="knot l"></span>
+          <span class="knot r"></span>
+          <span class="mark t l">[ S-01 ]</span>
+          <span class="mark t r">[ FLOW ]</span>
+          <span class="mark b l">[ DETAIL ]</span>
+          <span class="mark b r">[ STATES ]</span>
+        </div>
+        <div class="hero-copy">
+          <a class="pill" href="https://github.com/withusincom/fermata">
+            <span data-lang="en" lang="en">Open-source agent skill</span>
+            <span data-lang="ko" lang="ko">오픈소스 에이전트 스킬</span>
+            <span class="go"><svg aria-hidden="true"><use href="#i-chev"/></svg></span>
+          </a>
+          <h1 id="hero-title">
+            <span data-lang="en" lang="en">Click through every screen <em>before your agent writes the code</em></span>
+            <span data-lang="ko" lang="ko">AI가 코드를 쓰기 전에, <em>모든 화면을 먼저 눌러 봅니다</em></span>
+          </h1>
+          <p class="hero-sub">
+            <span data-lang="en" lang="en">Ask your coding agent for an app or a change. With fermata it draws the screens first, as a screen spec you can click, with every case, and stops. <mark>It builds when you tell it to.</mark></span>
+            <span data-lang="ko" lang="ko">AI 코딩 도구에 앱이나 변경을 요청하면 fermata가 화면부터 그립니다. 모든 경우를 담은, 눌러 볼 수 있는 화면설계서로 보여 주고 멈춥니다. <mark>만들라고 하면 그때 만듭니다.</mark></span>
+          </p>
+          <div class="install">
+            <div class="install-cmd">
+              <svg aria-hidden="true"><use href="#i-term"/></svg>
+              <code id="install-command">npx skills add withusincom/fermata</code>
+            </div>
+            <div class="install-foot">
+              <div class="ways" role="group" aria-label="Install with" data-ko-aria-label="설치 방법">
+                <button type="button" aria-pressed="true" data-cmd="npx skills add withusincom/fermata">Skills CLI</button>
+                <button type="button" aria-pressed="false" data-cmd="/plugin install fermata --marketplace withusincom/fermata">Claude Code</button>
+                <button type="button" aria-pressed="false" data-cmd="codex plugin marketplace add withusincom/fermata&#10;codex plugin add fermata@fermata">Codex</button>
+              </div>
+              <button type="button" class="btn btn-accent" data-copy="install-command">
+                <span class="idle"><svg aria-hidden="true"><use href="#i-copy"/></svg><span data-lang="en" lang="en">Copy</span><span data-lang="ko" lang="ko">복사</span></span>
+                <span class="done"><svg aria-hidden="true"><use href="#i-check"/></svg><span data-lang="en" lang="en">Copied</span><span data-lang="ko" lang="ko">복사했어요</span></span>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="window" id="example">
+          <div class="window-bar">
+            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="path">fermata/index.html</span>
+            <a href="examples/book-club-en/index.html" data-ko-href="examples/book-club/index.html" target="_blank" rel="noopener">
+              <span data-lang="en" lang="en">Open</span><span data-lang="ko" lang="ko">새 창에서 열기</span><svg aria-hidden="true"><use href="#i-out"/></svg>
+            </a>
+          </div>
+          <iframe src="examples/book-club-en/index.html" data-ko-src="examples/book-club/index.html" title="The book club example spec" data-ko-title="북클럽 예제 화면설계서" loading="lazy"></iframe>
+          <a class="still" href="examples/book-club-en/index.html" data-ko-href="examples/book-club/index.html">
+            <img src="docs/images/spec-page-en.png" data-ko-src="docs/images/spec-page.png" width="2400" height="2054" loading="lazy"
+              alt="The book-club example: entry page tabs, features, and the current screen between cards of the screens before and after it on top; the wireframe with numbered badges and its description table below"
+              data-ko-alt="북클럽 예제: 위에는 진입페이지 탭, 기능, 지금 화면과 앞뒤 화면 카드가 있고 아래에는 번호가 붙은 와이어프레임과 설명 표가 있습니다">
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <div class="row spacer" aria-hidden="true"><div class="col"></div></div>
+
+    <div class="row band">
+      <div class="col">
+        <p><span aria-hidden="true">[ </span><b>01</b> / 04<span aria-hidden="true"> ]  ·  </span><span data-lang="en" lang="en">Draft first</span><span data-lang="ko" lang="ko">시안 먼저</span></p>
+      </div>
+    </div>
+
+    <section id="draft" aria-labelledby="draft-title">
+      <div class="row intro">
+        <div class="col">
+          <p class="tag"><svg aria-hidden="true"><use href="#i-draft"/></svg><span data-lang="en" lang="en">Before it builds</span><span data-lang="ko" lang="ko">만들기 전에</span></p>
+          <h2 id="draft-title">
+            <span data-lang="en" lang="en">Ask for a change, <em>get a draft first</em></span>
+            <span data-lang="ko" lang="ko">바꿔 달라고 하면 <em>시안부터 그립니다</em></span>
+          </h2>
+          <p class="intro-sub">
+            <span data-lang="en" lang="en">It draws the screens the change touches and stops. What changes is in color, beside what the app does today.</span>
+            <span data-lang="ko" lang="ko">바뀌는 화면을 그려 보여 주고 멈춥니다. 바뀌는 부분은 색으로 보이고, 그 옆에 지금 동작이 적혀 있습니다.</span>
+          </p>
+        </div>
+      </div>
+      <div class="row">
+        <div class="col pair">
+          <div class="code solo">
+            <div class="lines" id="say-draft"><span class="ln"></span><span class="ln"><span data-lang="en" lang="en">Lock the login after 5 wrong passwords</span><span data-lang="ko" lang="ko">로그인 5번 틀리면 잠가줘</span></span><span class="ln"></span></div>
+            <button type="button" class="btn btn-line" data-copy="say-draft">
+              <span class="idle"><svg aria-hidden="true"><use href="#i-copy"/></svg><span data-lang="en" lang="en">Copy</span><span data-lang="ko" lang="ko">복사</span></span>
+              <span class="done"><svg aria-hidden="true"><use href="#i-check"/></svg><span data-lang="en" lang="en">Copied</span><span data-lang="ko" lang="ko">복사했어요</span></span>
+            </button>
+          </div>
+          <div class="gap wide-gap" aria-hidden="true"></div>
+          <div class="stage">
+            <figure class="spec">
+              <div class="spec-head">
+                <span class="spec-id">S-01</span>
+                <strong class="spec-name"><span data-lang="en" lang="en">Log in</span><span data-lang="ko" lang="ko">로그인</span></strong>
+                <a class="spec-open" href="examples/seat-booking-en/fermata/index.html#S-01/locked" data-ko-href="examples/seat-booking/fermata/index.html#S-01/locked" target="_blank" rel="noopener">
+                  <span data-lang="en" lang="en">Open</span><span data-lang="ko" lang="ko">새 창에서 열기</span><svg aria-hidden="true"><use href="#i-out"/></svg>
+                </a>
+              </div>
+              <div class="plan">
+                <span class="plan-tag"><span data-lang="en" lang="en">Planned</span><span data-lang="ko" lang="ko">변경 예정</span></span>
+                <p><span data-lang="en" lang="en">Block login for 10 minutes after 5 wrong passwords.</span><span data-lang="ko" lang="ko">비밀번호를 5번 틀리면 10분 동안 로그인을 막는다.</span></p>
+                <p class="now"><span data-lang="en" lang="en">Today it never locks, however many are wrong.</span><span data-lang="ko" lang="ko">지금은 몇 번 틀려도 잠기지 않는다.</span></p>
+              </div>
+            </figure>
+          </div>
+        </div>
+        <div class="col pair">
+          <div class="card">
+            <svg aria-hidden="true"><use href="#i-code"/></svg>
+            <p class="lead">
+              <span data-lang="en" lang="en"><b>Then it builds.</b> Say go ahead and it builds what the draft says, then tells you where the result differs.</span>
+              <span data-lang="ko" lang="ko"><b>확인하면 만듭니다.</b> 만들라고 하면 시안대로 만들고, 결과가 시안과 다른 곳을 알려 줍니다.</span>
+            </p>
+          </div>
+          <div class="gap" aria-hidden="true"></div>
+          <div class="card">
+            <svg aria-hidden="true"><use href="#i-time"/></svg>
+            <p class="lead">
+              <span data-lang="en" lang="en"><b>81 seconds, $0.45.</b> The agent's time and cost for a draft, at the median of 10 recorded runs with Claude Sonnet 5.5. <a href="https://github.com/withusincom/fermata#measured">How it was measured</a></span>
+              <span data-lang="ko" lang="ko"><b>81초, 0.45달러.</b> 시안 한 번에 AI가 일한 시간과 비용입니다. Claude Sonnet 5.5로 잰 기록 10건의 중앙값입니다. <a href="https://github.com/withusincom/fermata/blob/main/README.ko.md#잰-값">잰 방법</a></span>
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="row spacer" aria-hidden="true"><div class="col"></div></div>
+
+    <div class="row band">
+      <div class="col">
+        <p><span aria-hidden="true">[ </span><b>02</b> / 04<span aria-hidden="true"> ]  ·  </span><span data-lang="en" lang="en">How it works</span><span data-lang="ko" lang="ko">만드는 과정</span></p>
+      </div>
+    </div>
+
+    <section id="how" aria-labelledby="how-title">
+      <div class="row intro">
+        <div class="col">
+          <p class="tag"><svg aria-hidden="true"><use href="#i-steps"/></svg><span data-lang="en" lang="en">Three steps</span><span data-lang="ko" lang="ko">세 단계</span></p>
+          <h2 id="how-title">
+            <span data-lang="en" lang="en">From one sentence to <em>every case</em></span>
+            <span data-lang="ko" lang="ko">한 문장에서 <em>모든 경우</em>까지</span>
+          </h2>
+          <p class="intro-sub">
+            <span data-lang="en" lang="en">Each step ends in a spec you can click. Say what to change, or go on.</span>
+            <span data-lang="ko" lang="ko">단계마다 눌러 볼 수 있는 설계서가 나옵니다. 고칠 것을 말하거나 다음으로 넘어가세요.</span>
+          </p>
+        </div>
+      </div>
+      <div class="row">
+        <ol class="col steps">
+          <li class="step">
+            <span class="num">1</span>
+            <h3><span data-lang="en" lang="en">Main features</span><span data-lang="ko" lang="ko">주요 기능</span></h3>
+            <p>
+              <span data-lang="en" lang="en">It reads your project, proposes the main features and entry pages, and asks what's unclear first, with a recommended answer.</span>
+              <span data-lang="ko" lang="ko">프로젝트를 읽고 주요 기능과 진입페이지를 제안합니다. 모호한 것은 추천 답과 함께 먼저 묻습니다.</span>
+            </p>
+            <p class="say">
+              <span data-lang="en" lang="en">Make a screen spec for my book club app</span>
+              <span data-lang="ko" lang="ko">북클럽 앱 화면설계서 만들어줘</span>
+            </p>
+          </li>
+          <li class="step on">
+            <span class="num">2</span>
+            <h3><span data-lang="en" lang="en">A rough clickable flow</span><span data-lang="ko" lang="ko">눌러 볼 수 있는 거친 흐름</span></h3>
+            <p>
+              <span data-lang="en" lang="en">Rough screens that link to each other. You can click from the first screen to every other one.</span>
+              <span data-lang="ko" lang="ko">서로 이어진 거친 화면입니다. 첫 화면에서 모든 화면으로 눌러서 갈 수 있습니다.</span>
+            </p>
+            <p class="say">
+              <span data-lang="en" lang="en">Looks good, go ahead</span>
+              <span data-lang="ko" lang="ko">좋아, 이대로 만들어줘</span>
+            </p>
+          </li>
+          <li class="step">
+            <span class="num">3</span>
+            <h3><span data-lang="en" lang="en">One feature at a time</span><span data-lang="ko" lang="ko">기능 하나씩 자세히</span></h3>
+            <p>
+              <span data-lang="en" lang="en">Each number becomes a row of a functional spec: what it does, its precondition, rules, data, and every case from success to network error.</span>
+              <span data-lang="ko" lang="ko">번호마다 기능명세서 한 줄이 됩니다. 기능 설명, 사전조건, 규칙, 데이터, 그리고 성공부터 통신 오류까지 모든 경우를 채웁니다.</span>
+            </p>
+            <p class="say">
+              <span data-lang="en" lang="en">Detail the join feature</span>
+              <span data-lang="ko" lang="ko">모임 가입 자세히</span>
+            </p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <div class="row spacer" aria-hidden="true"><div class="col"></div></div>
+
+    <div class="row band">
+      <div class="col">
+        <p><span aria-hidden="true">[ </span><b>03</b> / 04<span aria-hidden="true"> ]  ·  </span><span data-lang="en" lang="en">Check</span><span data-lang="ko" lang="ko">확인</span></p>
+      </div>
+    </div>
+
+    <section id="check" aria-labelledby="check-title">
+      <div class="row intro split">
+        <div class="col">
+          <p class="tag"><svg aria-hidden="true"><use href="#i-eye"/></svg><span data-lang="en" lang="en">Ask and look</span><span data-lang="ko" lang="ko">묻고 보기</span></p>
+          <div>
+            <h2 id="check-title">
+              <span data-lang="en" lang="en">Ask about any part, <em>look at every screen</em></span>
+              <span data-lang="ko" lang="ko">어느 부분이든 묻고, <em>모든 화면을 직접 봅니다</em></span>
+            </h2>
+            <p class="intro-sub">
+              <span data-lang="en" lang="en">At any step.</span>
+              <span data-lang="ko" lang="ko">어느 단계에서든 됩니다.</span>
+            </p>
+          </div>
+        </div>
+      </div>
+      <div class="row">
+        <div class="col pair">
+          <div class="card">
+            <svg aria-hidden="true"><use href="#i-chat"/></svg>
+            <p class="lead">
+              <span data-lang="en" lang="en"><b>Ask on the page.</b> Press a number and a chat box opens: ask about that part or say what to change, and the answer shows there. A number with an open question carries a “?”; one to settle before building, a “!”.</span>
+              <span data-lang="ko" lang="ko"><b>페이지에서 묻기.</b> 번호를 누르면 아래에 대화창이 열립니다. 그 부분을 묻거나 고칠 것을 말하면 답이 그 자리에 옵니다. 답할 질문이 남은 번호에는 ‘?’, 만들기 전에 꼭 정할 것에는 ‘!’가 붙습니다.</span>
+            </p>
+          </div>
+          <div class="gap wide-gap" aria-hidden="true"></div>
+          <div class="stage">
+            <figure class="ask">
+              <div class="ask-head">
+                <span class="ask-n">4<span class="ask-q" aria-hidden="true">?</span></span>
+                <strong class="spec-name"><span data-lang="en" lang="en">Join</span><span data-lang="ko" lang="ko">가입하기</span></strong>
+              </div>
+              <div class="ask-box">
+                <p class="ask-me"><span data-lang="en" lang="en">Does the club owner get notified?</span><span data-lang="ko" lang="ko">모임장에게도 알림이 가나요?</span></p>
+                <p class="ask-ai"><span data-lang="en" lang="en">Not yet. Shall I add it as a rule?</span><span data-lang="ko" lang="ko">지금은 가지 않아요. 규칙으로 더할까요?</span></p>
+              </div>
+            </figure>
+          </div>
+        </div>
+        <div class="col pair">
+          <div class="card">
+            <svg aria-hidden="true"><use href="#i-check"/></svg>
+            <p class="lead">
+              <span data-lang="en" lang="en"><b>Answer on the page.</b> Your agent's questions sit on the part they are about, with choices. Pick one or write your own, change a text where it stands, and send: it writes them into the spec.</span>
+              <span data-lang="ko" lang="ko"><b>페이지에서 답하기.</b> AI의 질문은 그 부분에 선택지와 함께 적힙니다. 하나를 고르거나 답을 직접 쓰고, 설명 글은 그 자리에서 고칠 수 있습니다. 보내면 AI가 설계서에 반영합니다.</span>
+            </p>
+          </div>
+          <div class="gap wide-gap" aria-hidden="true"></div>
+          <div class="stage">
+            <figure class="spec">
+              <div class="plan unsure">
+                <span class="plan-tag"><span data-lang="en" lang="en">To confirm</span><span data-lang="ko" lang="ko">확인 필요</span></span>
+                <p><span data-lang="en" lang="en">Should a confirm show before joining?</span><span data-lang="ko" lang="ko">가입하기 전에 확인 창을 띄울까요?</span></p>
+                <ul class="picks">
+                  <li class="on"><span class="sr"><span data-lang="en" lang="en">Picked: </span><span data-lang="ko" lang="ko">고른 답: </span></span><span data-lang="en" lang="en">No, join at once (Recommended)</span><span data-lang="ko" lang="ko">띄우지 않고 바로 가입한다 (추천)</span></li>
+                  <li><span data-lang="en" lang="en">Show 'Join this club?'</span><span data-lang="ko" lang="ko">'이 모임에 가입할까요?' 창을 띄운다</span></li>
+                </ul>
+              </div>
+              <p class="send"><span><span data-lang="en" lang="en">Send 1</span><span data-lang="ko" lang="ko">보내기 1</span></span></p>
+            </figure>
+          </div>
+        </div>
+        <div class="col pair">
+          <div class="card">
+            <svg aria-hidden="true"><use href="#i-eye"/></svg>
+            <p class="lead">
+              <span data-lang="en" lang="en"><b>Look.</b> It takes an image of every screen and state, looks at each one and reports what it sees, screen by screen. You pick what to fix.</span>
+              <span data-lang="ko" lang="ko"><b>보기.</b> 화면과 상태마다 그림을 찍어 모두 보고, 화면별로 찾은 점을 알려 줍니다. 고칠 것만 고르면 됩니다.</span>
+            </p>
+          </div>
+          <div class="gap" aria-hidden="true"></div>
+          <div class="code solo">
+            <div class="lines" id="say-look"><span class="ln"></span><span class="ln"><span data-lang="en" lang="en">Look at the join screens and test them</span><span data-lang="ko" lang="ko">모임 가입 화면 보고 시험해줘</span></span><span class="ln"></span></div>
+            <button type="button" class="btn btn-line" data-copy="say-look">
+              <span class="idle"><svg aria-hidden="true"><use href="#i-copy"/></svg><span data-lang="en" lang="en">Copy</span><span data-lang="ko" lang="ko">복사</span></span>
+              <span class="done"><svg aria-hidden="true"><use href="#i-check"/></svg><span data-lang="en" lang="en">Copied</span><span data-lang="ko" lang="ko">복사했어요</span></span>
+            </button>
+          </div>
+        </div>
+        <div class="col pair">
+          <div class="card">
+            <svg aria-hidden="true"><use href="#i-file"/></svg>
+            <p class="lead">
+              <span data-lang="en" lang="en"><b>PDF and Figma.</b> The whole spec as one PDF, and each screen and state as an SVG you can drag into Figma or Penpot and edit.</span>
+              <span data-lang="ko" lang="ko"><b>PDF와 Figma.</b> 설계서 전체를 PDF 한 권으로, 화면과 상태마다 Figma나 Penpot에 끌어다 놓고 고칠 수 있는 SVG로 내보냅니다.</span>
+            </p>
+          </div>
+          <div class="gap" aria-hidden="true"></div>
+          <div class="code solo">
+            <div class="lines" id="say-export"><span class="ln"></span><span class="ln"><span data-lang="en" lang="en">Make a PDF of the spec, and files for Figma too</span><span data-lang="ko" lang="ko">설계서를 PDF로 만들어줘. 피그마에 넣을 파일도 같이.</span></span><span class="ln"></span></div>
+            <button type="button" class="btn btn-line" data-copy="say-export">
+              <span class="idle"><svg aria-hidden="true"><use href="#i-copy"/></svg><span data-lang="en" lang="en">Copy</span><span data-lang="ko" lang="ko">복사</span></span>
+              <span class="done"><svg aria-hidden="true"><use href="#i-check"/></svg><span data-lang="en" lang="en">Copied</span><span data-lang="ko" lang="ko">복사했어요</span></span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="row spacer" aria-hidden="true"><div class="col"></div></div>
+
+    <div class="row band">
+      <div class="col">
+        <p><span aria-hidden="true">[ </span><b>04</b> / 04<span aria-hidden="true"> ]  ·  </span><span data-lang="en" lang="en">Existing apps</span><span data-lang="ko" lang="ko">이미 만든 앱</span></p>
+      </div>
+    </div>
+
+    <section id="existing" aria-labelledby="existing-title">
+      <div class="row intro">
+        <div class="col">
+          <p class="tag"><svg aria-hidden="true"><use href="#i-code"/></svg><span data-lang="en" lang="en">From your code</span><span data-lang="ko" lang="ko">코드에서</span></p>
+          <h2 id="existing-title">
+            <span data-lang="en" lang="en">For an app <em>you've already built</em></span>
+            <span data-lang="ko" lang="ko"><em>이미 만든 앱</em>이라면</span>
+          </h2>
+          <p class="intro-sub">
+            <span data-lang="en" lang="en">It maps the screens from your code. It doesn't change your app's code while writing the spec.</span>
+            <span data-lang="ko" lang="ko">코드에서 화면 지도를 만듭니다. 설계서를 쓰는 동안에는 앱 코드를 고치지 않습니다.</span>
+          </p>
+        </div>
+      </div>
+      <div class="row">
+        <div class="col pair">
+          <div class="card">
+            <svg aria-hidden="true"><use href="#i-file"/></svg>
+            <p class="lead">
+              <span data-lang="en" lang="en"><b>Your records too.</b> It reads your project's AI work records: plans, design docs, test screenshots. Where they differ from the code, it asks first.</span>
+              <span data-lang="ko" lang="ko"><b>작업 기록도 읽습니다.</b> 계획서, 디자인 문서, 테스트 화면 같은 AI 작업 기록을 읽고, 코드와 다르면 먼저 묻습니다.</span>
+            </p>
+          </div>
+          <div class="gap" aria-hidden="true"></div>
+          <div class="card">
+            <svg aria-hidden="true"><use href="#i-code"/></svg>
+            <p class="lead">
+              <span data-lang="en" lang="en"><b>Word for word.</b> Each item and outcome names the place in the code it comes from, and <code>check.mjs</code> matches every message against the code.</span>
+              <span data-lang="ko" lang="ko"><b>글자 그대로.</b> 항목과 결과마다 코드 위치가 적히고, <code>check.mjs</code>가 문구를 코드와 글자 그대로 대조합니다.</span>
+            </p>
+          </div>
+        </div>
+        <div class="col pair">
+          <div class="code solo">
+            <div class="lines" id="say-existing"><span class="ln"></span><span class="ln"><span data-lang="en" lang="en">Make a screen spec of this app</span><span data-lang="ko" lang="ko">이 앱 화면설계서 만들어줘</span></span><span class="ln"></span></div>
+            <button type="button" class="btn btn-line" data-copy="say-existing">
+              <span class="idle"><svg aria-hidden="true"><use href="#i-copy"/></svg><span data-lang="en" lang="en">Copy</span><span data-lang="ko" lang="ko">복사</span></span>
+              <span class="done"><svg aria-hidden="true"><use href="#i-check"/></svg><span data-lang="en" lang="en">Copied</span><span data-lang="ko" lang="ko">복사했어요</span></span>
+            </button>
+          </div>
+          <div class="gap wide-gap" aria-hidden="true"></div>
+          <div class="stage">
+            <figure class="spec">
+              <div class="spec-head">
+                <span class="spec-id">S-01</span>
+                <strong class="spec-name"><span data-lang="en" lang="en">Login</span><span data-lang="ko" lang="ko">로그인</span></strong>
+              </div>
+              <p class="spec-origin">
+                <code class="spec-src">src/pages/login.js</code>
+                <span class="chip"><span data-lang="en" lang="en">Checked in the app · 2026-11-02</span><span data-lang="ko" lang="ko">실제 화면 확인 · 2026-11-02</span></span>
+              </p>
+              <p class="spec-oc" data-lang="en" lang="en"><span class="spec-tag">Failure</span>When the email has no @<svg class="spec-arrow" aria-hidden="true"><use href="#i-arrow"/></svg><span class="sr">shows</span><q>That's not an email address</q><code class="spec-from">src/pages/login.js:15</code></p>
+              <p class="spec-oc" data-lang="ko" lang="ko"><span class="spec-tag">실패</span>이메일에 @가 없으면<svg class="spec-arrow" aria-hidden="true"><use href="#i-arrow"/></svg><span class="sr">표시</span><q>이메일 형식이 아니에요</q><code class="spec-from">src/pages/login.js:15</code></p>
+            </figure>
+          </div>
+        </div>
+        <div class="col pair">
+          <div class="card">
+            <svg aria-hidden="true"><use href="#i-scan"/></svg>
+            <p class="lead">
+              <span data-lang="en" lang="en"><b>Checked, or from code only.</b> Each screen says whether it was checked in the running app or read from the code only.</span>
+              <span data-lang="ko" lang="ko"><b>대조했는지, 코드로만 봤는지.</b> 화면마다 실제 화면과 대조했는지, 코드로만 확인했는지 보입니다.</span>
+            </p>
+          </div>
+          <div class="gap wide-gap" aria-hidden="true"></div>
+          <div class="stage">
+            <ul class="chips">
+              <li class="chip"><span data-lang="en" lang="en">Checked in the app</span><span data-lang="ko" lang="ko">실제 화면 확인</span></li>
+              <li class="chip code-only"><span data-lang="en" lang="en">From code only</span><span data-lang="ko" lang="ko">코드로만 확인</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="row spacer" aria-hidden="true"><div class="col"></div></div>
+
+    <section class="row ready" aria-labelledby="ready-title">
+      <div class="col">
+        <div class="cells" aria-hidden="true"></div>
+        <div class="ready-frame" aria-hidden="true"></div>
+        <svg class="sketch l" viewBox="0 0 150 120" aria-hidden="true">
+          <g fill="none" stroke="currentColor" stroke-width="1.5">
+            <rect x="35" y="6" width="80" height="112" rx="12"/>
+            <path d="M50 30h50M50 42h34M50 64h50M50 76h50" stroke-linecap="round"/>
+            <rect x="50" y="92" width="50" height="14" rx="7"/>
+          </g>
+          <circle cx="112" cy="10" r="9" fill="#46bbc7" stroke="#f4f8f9" stroke-width="4"/>
+        </svg>
+        <svg class="sketch r" viewBox="0 0 150 120" aria-hidden="true">
+          <g fill="none" stroke="currentColor" stroke-width="1.5">
+            <rect x="10" y="18" width="130" height="34" rx="17" stroke-dasharray="5 4"/>
+            <circle cx="30" cy="35" r="5"/>
+            <path d="M44 35h70" stroke-linecap="round"/>
+            <rect x="10" y="68" width="130" height="34" rx="17"/>
+            <path d="M44 85h52" stroke-linecap="round"/>
+          </g>
+          <circle cx="30" cy="85" r="5" fill="#46bbc7"/>
+        </svg>
+        <div class="ready-mid">
+          <p class="tag"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#fm-mark"/></svg><span data-lang="en" lang="en">Get started</span><span data-lang="ko" lang="ko">시작하기</span></p>
+          <h2 id="ready-title">
+            <span data-lang="en" lang="en">Ready to start?</span>
+            <span data-lang="ko" lang="ko">시작해 볼까요?</span>
+          </h2>
+          <p class="intro-sub">
+            <span data-lang="en" lang="en">Install it, then ask your agent as you always do. It drafts the change first.</span>
+            <span data-lang="ko" lang="ko">설치한 뒤에는 평소처럼 요청하면 됩니다. 시안부터 그립니다.</span>
+          </p>
+          <div class="ready-btns">
+            <button type="button" class="btn btn-accent" data-copy="install-command">
+              <span class="idle"><svg aria-hidden="true"><use href="#i-copy"/></svg><span data-lang="en" lang="en">Copy install command</span><span data-lang="ko" lang="ko">설치 명령 복사</span></span>
+              <span class="done"><svg aria-hidden="true"><use href="#i-check"/></svg><span data-lang="en" lang="en">Copied</span><span data-lang="ko" lang="ko">복사했어요</span></span>
+            </button>
+            <a class="btn btn-gray" href="https://github.com/withusincom/fermata">GitHub</a>
+          </div>
+          <a class="ready-more" href="https://github.com/withusincom/fermata#readme" data-ko-href="https://github.com/withusincom/fermata/blob/main/README.ko.md">
+            <span data-lang="en" lang="en">Read the README</span><span data-lang="ko" lang="ko">README 읽기</span><svg aria-hidden="true"><use href="#i-chev"/></svg>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <div class="row spacer" aria-hidden="true"><div class="col"></div></div>
+  </main>
+
+  <footer>
+    <div class="row rail" aria-hidden="true"><div class="col"><span><i></i><b></b><i></i></span><span><i></i><b></b><i></i></span></div></div>
+    <div class="row foot-top">
+      <div class="col">
+        <div class="foot-brand">
+          <a class="brand" href="./"><svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#fm-mark"/></svg>fermata</a>
+          <p>
+            <span data-lang="en" lang="en">Click through every screen before your agent writes the code.</span>
+            <span data-lang="ko" lang="ko">AI가 코드를 쓰기 전에, 모든 화면을 먼저 눌러 봅니다.</span>
+          </p>
+        </div>
+        <ul class="links">
+          <li><a href="https://github.com/withusincom/fermata">GitHub<svg aria-hidden="true"><use href="#i-out"/></svg></a></li>
+          <li><a href="https://github.com/withusincom/fermata#readme" data-ko-href="https://github.com/withusincom/fermata/blob/main/README.ko.md">README<svg aria-hidden="true"><use href="#i-out"/></svg></a></li>
+          <li><a href="https://github.com/withusincom/fermata/blob/main/README.ko.md" data-ko-href="https://github.com/withusincom/fermata#readme"><span data-lang="en" lang="en">Korean README</span><span data-lang="ko" lang="ko">영어 README</span><svg aria-hidden="true"><use href="#i-out"/></svg></a></li>
+          <li><a href="https://github.com/withusincom/fermata/blob/main/LICENSE"><span data-lang="en" lang="en">License</span><span data-lang="ko" lang="ko">라이선스</span><svg aria-hidden="true"><use href="#i-out"/></svg></a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="row rail" aria-hidden="true"><div class="col"><span><i></i><b></b><i></i></span><span><i></i><b></b><i></i></span></div></div>
+    <div class="row spacer" aria-hidden="true"><div class="col"></div></div>
+    <div class="row foot-end">
+      <div class="col">
+        <a href="https://github.com/withusincom/fermata/blob/main/LICENSE">Apache-2.0</a>
+      </div>
+    </div>
+    <div class="row rail" aria-hidden="true"><div class="col"><span><i></i><b></b><i></i></span><span><i></i><b></b><i></i></span></div></div>
+    <div class="row spacer end" aria-hidden="true"><div class="col"></div></div>
+  </footer>
+
+  <p class="sr" role="status" id="copy-status"></p>
+
+  <script>
+    (function () {
+      var root = document.documentElement;
+
+      // Attributes that change with the language: the English value stays in the attribute,
+      // the Korean one in data-ko-<name>. Each is written only when its value changes, so
+      // pressing the current language again doesn't reload the example's frame.
+      var swaps = [];
+      ["title", "alt", "aria-label", "src", "href"].forEach(function (name) {
+        document.querySelectorAll("[data-ko-" + name + "]").forEach(function (el) {
+          swaps.push([el, name, el.getAttribute(name), el.getAttribute("data-ko-" + name)]);
+        });
+      });
+
+      function setLang(lang, remember) {
+        root.lang = lang;
+        document.querySelectorAll("[data-set-lang]").forEach(function (button) {
+          button.setAttribute("aria-pressed", String(button.getAttribute("data-set-lang") === lang));
+        });
+        swaps.forEach(function (s) {
+          var value = lang === "ko" ? s[3] : s[2];
+          if (s[0].getAttribute(s[1]) !== value) s[0].setAttribute(s[1], value);
+        });
+        if (remember) {
+          try { localStorage.setItem("fermata-lang", lang); } catch (err) { /* storage blocked */ }
+        }
+      }
+
+      document.querySelectorAll("[data-set-lang]").forEach(function (button) {
+        button.addEventListener("click", function () { setLang(button.getAttribute("data-set-lang"), true); });
+      });
+      setLang(root.lang === "ko" ? "ko" : "en", false);
+
+      // Install: the way picked shows its command. Copy reads it from #install-command.
+      var command = document.getElementById("install-command");
+      var ways = document.querySelectorAll("[data-cmd]");
+      ways.forEach(function (button) {
+        button.addEventListener("click", function () {
+          ways.forEach(function (other) { other.setAttribute("aria-pressed", String(other === button)); });
+          command.textContent = button.getAttribute("data-cmd");
+        });
+      });
+
+      // Copy: the Clipboard API, else a selected textarea (file://, frames, older browsers).
+      // A button copies the element its data-copy names, in the language on screen.
+      var status = document.getElementById("copy-status");
+
+      function textOf(id) {
+        var el = document.getElementById(id);
+        var part = el.querySelector('[data-lang="' + root.lang + '"]');
+        return (part || el).textContent.trim();
+      }
+
+      function oldCopy(text, button) {
+        var area = document.createElement("textarea");
+        area.value = text;
+        area.setAttribute("readonly", "");
+        area.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0";
+        document.body.appendChild(area);
+        area.select();
+        var ok = false;
+        try { ok = document.execCommand("copy"); } catch (err) { ok = false; }
+        area.remove();
+        button.focus();
+        return ok;
+      }
+
+      document.querySelectorAll("[data-copy]").forEach(function (button) {
+        var timer = 0;
+        function copied() {
+          button.classList.add("is-done");
+          status.textContent = root.lang === "ko" ? "복사했어요" : "Copied";
+          clearTimeout(timer);
+          timer = setTimeout(function () {
+            button.classList.remove("is-done");
+            status.textContent = "";
+          }, 2000);
+        }
+        button.addEventListener("click", function () {
+          var text = textOf(button.getAttribute("data-copy"));
+          var done = function () { if (oldCopy(text, button)) copied(); };
+          try {
+            navigator.clipboard.writeText(text).then(copied, done);
+          } catch (err) {
+            done();
+          }
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1011 @@
+// serve.mjs: the spec folder on a local server, and nothing outside it; --show; --background,
+// reused and stopped; an app already answering at --app named before anything is run; notes
+// from the page, taken or refused, waited for, printed and cleared (--notes, --wait, --done); and
+// the talk: each memo kept past --done, answered with --reply, never from a page.
+// Every server here is started by the test, on a port it picked free, and stopped by it, pass or
+// fail; the one started without --port (for --stop with no note of it, which looks from port 4747
+// on) is stopped with --stop and the test's own folder.
+
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, test } from "node:test";
+import { SKILL, copyTree, freePort, httpServer, project, script, scriptAsync } from "./helpers.mjs";
+
+const SERVE = join(SKILL, "scripts/serve.mjs");
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+// A request as written, its path not tidied as fetch() would tidy it, and its Host as given.
+function get(url, { method = "GET", path, headers = {}, body, timeout = 5000 } = {}) {
+  const at = new URL(url);
+  return new Promise((done, fail) => {
+    const req = request({ host: at.hostname, port: at.port, method, path: path ?? `${at.pathname}${at.search}`, headers }, (res) => {
+      const chunks = [];
+      res.on("data", (chunk) => chunks.push(chunk));
+      res.on("end", () => done({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+    });
+    req.setTimeout(timeout, () => req.destroy(new Error(`no answer from ${url}`)));
+    req.on("error", fail);
+    req.end(body);
+  });
+}
+
+const answers = (url) => get(url).then(() => true, () => false);
+
+async function until(fn, ms = 10000) {
+  for (const stop = Date.now() + ms; ;) {
+    if (await fn()) return true;
+    if (Date.now() > stop) return false;
+    await sleep(100);
+  }
+}
+
+// serve.mjs at a terminal: resolves once it prints its address. stop() ends it.
+function startServe(args, cwd) {
+  return new Promise((done, fail) => {
+    const child = spawn(process.execPath, [SERVE, ...args], { cwd, windowsHide: true });
+    let out = "";
+    let err = "";
+    const stop = () => new Promise((ended) => {
+      if (child.exitCode !== null || child.signalCode !== null) return ended();
+      child.once("exit", () => ended());
+      child.kill();
+    });
+    const timer = setTimeout(() => { stop(); fail(new Error(`serve.mjs printed no address: ${out}${err}`)); }, 30000);
+    child.stderr.setEncoding("utf8").on("data", (text) => { err += text; });
+    child.stdout.setEncoding("utf8").on("data", (text) => {
+      out += text;
+      const m = out.match(/^fermata serve: (http:\/\/\S+\/) serves/m);
+      if (m) { clearTimeout(timer); done({ address: m[1], out: () => out, err: () => err, stop }); }
+    });
+    child.once("exit", (code) => { clearTimeout(timer); fail(new Error(`serve.mjs ended (${code}): ${out}${err}`)); });
+  });
+}
+
+// A page's stream of events, as a page holds it open: the { screen, n } it is sent, in order.
+function followEvents(url) {
+  const events = [];
+  let buffer = "";
+  const req = request(url, (res) => {
+    res.setEncoding("utf8");
+    res.on("data", (text) => {
+      buffer += text;
+      for (let at; (at = buffer.indexOf("\n\n")) >= 0; buffer = buffer.slice(at + 2)) {
+        const data = buffer.slice(0, at).split("\n").filter((line) => line.startsWith("data: ")).map((line) => line.slice(6)).join("\n");
+        if (data) events.push(JSON.parse(data));
+      }
+    });
+  });
+  req.on("error", () => {});
+  req.end();
+  return { events, close: () => req.destroy() };
+}
+
+// A process with that pid still runs.
+const running = (pid) => {
+  try { process.kill(pid, 0); return true; } catch (err) { return err.code === "EPERM"; }
+};
+
+// Stops a --background server, only when it serves this test's folder, and waits for its process
+// to end: its port closes first, and until the process ends it holds the folder (on Windows, the
+// folder it runs in and its open log), so the folder can't be removed.
+async function stopOurs(port, dir) {
+  try {
+    const info = JSON.parse(String((await get(`http://127.0.0.1:${port}/__fermata/info`)).body));
+    if (info.dir !== realpathSync(dir)) return;
+    await get(`http://127.0.0.1:${port}/__fermata/stop`, { method: "POST", headers: { "X-Fermata": "stop" } });
+    await until(async () => !(await answers(`http://127.0.0.1:${port}/`)), 5000);
+    if (Number.isInteger(info.pid)) await until(() => !running(info.pid), 10000);
+  } catch { /* not running */ }
+}
+
+describe("serve.mjs at a terminal", () => {
+  let p;
+  let server;
+  let port;
+  before(async () => {
+    p = project("spec");
+    p.write("secret.txt", "outside the folder\n");
+    port = await freePort();
+    server = await startServe(["fermata", "--port", String(port)], p.root);
+  });
+  after(async () => {
+    await server?.stop();
+    p?.remove();
+  });
+
+  test("prints the address it serves the folder at, on the port given", () => {
+    assert.equal(server.address, `http://127.0.0.1:${port}/`);
+    assert.equal(server.out(), `fermata serve: http://127.0.0.1:${port}/ serves fermata/\n`);
+    assert.equal(server.err(), "", "the runtime is the skill's, so no warning");
+  });
+
+  test("index.html goes out with the event stream's meta tag after <head>; the file stays as it is", async () => {
+    const file = p.read("fermata/index.html");
+    for (const path of ["/", "/index.html"]) {
+      const res = await get(server.address, { path });
+      assert.equal(res.status, 200, path);
+      assert.equal(res.headers["content-type"], "text/html; charset=utf-8");
+      assert.equal(res.headers["cache-control"], "no-store");
+      assert.equal(String(res.body), file.replace("<head>", '<head>\n  <meta name="fermata-events" content="/__fermata/events">'));
+    }
+    assert.equal(p.read("fermata/index.html"), file);
+  });
+
+  test("other files in the folder go out as they are", async () => {
+    const res = await get(server.address, { path: "/runtime/fermata.js" });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers["content-type"], "text/javascript; charset=utf-8");
+    assert.ok(res.body.equals(readFileSync(p.path("fermata/runtime/fermata.js"))));
+    assert.equal((await get(server.address, { path: "/screens/S-01.js" })).status, 200);
+  });
+
+  test("files outside the folder are never served, however the path is written", async () => {
+    for (const path of ["/../secret.txt", "/%2e%2e/secret.txt", "/..%2fsecret.txt", "/..%5csecret.txt", "/screens/..%2f..%2fsecret.txt", "/%00", "/nothing.js"]) {
+      const res = await get(server.address, { path });
+      assert.equal(res.status, 404, path);
+      assert.ok(!String(res.body).includes("outside the folder"), path);
+    }
+  });
+
+  test("a file whose name, or a folder's on its way, starts with a dot is never served; the page's own files are", async () => {
+    p.write("fermata/.serve/notes.json", '{ "notes": [] }\n');
+    p.write("fermata/.look/S-01.png", "not really a picture");
+    p.write("fermata/.hidden.txt", "hidden\n");
+    p.write("fermata/screens/.draft.js", "// hidden\n");
+    for (const path of ["/.serve/notes.json", "/.serve/", "/.look/S-01.png", "/.hidden.txt", "/screens/.draft.js", "/%2eserve/notes.json", "/screens/..%2f.serve/notes.json", "/runtime/../.look/S-01.png"]) {
+      const res = await get(server.address, { path });
+      assert.equal(res.status, 404, path);
+    }
+    for (const path of ["/", "/index.html", "/runtime/fermata.js", "/runtime/fermata.css", "/flows.js", "/screens/S-01.js", "/screens/S-05.js"]) {
+      assert.equal((await get(server.address, { path })).status, 200, path);
+    }
+  });
+
+  test("a link inside the folder to a file outside it isn't followed", async (t) => {
+    try {
+      symlinkSync(p.path("secret.txt"), p.path("fermata/link.txt"));
+    } catch (err) {
+      return t.skip(`can't make a symbolic link here: ${err.code}`);
+    }
+    const res = await get(server.address, { path: "/link.txt" });
+    assert.equal(res.status, 404);
+    assert.ok(!String(res.body).includes("outside the folder"));
+  });
+
+  test("a request under another host name gets 403, and any method but GET and HEAD 405", async () => {
+    assert.equal((await get(server.address, { headers: { Host: `example.com:${port}` } })).status, 403);
+    const post = await get(server.address, { method: "POST" });
+    assert.equal(post.status, 405);
+    assert.equal(post.headers.allow, "GET, HEAD");
+  });
+
+  test("--show moves the open pages to a screen, and a page opened later starts there", async () => {
+    const show = (...args) => scriptAsync("serve.mjs", ["--show", ...args], { cwd: p.root });
+    const none = await show(`${server.address}#S-01`);
+    assert.equal(none.code, 0, none.err);
+    assert.deepEqual(none.lines, [`fermata serve: no page is open yet; opening ${server.address} starts at S-01`]);
+
+    const page = followEvents(`${server.address}__fermata/events`);
+    try {
+      assert.ok(await until(() => page.events.length === 1), "the page opened later gets the last screen");
+      assert.deepEqual(page.events[0], { screen: "S-01" });
+      const one = await show(`${server.address}#S-02/failed`, "--n", "3");
+      assert.equal(one.code, 0, one.err);
+      assert.deepEqual(one.lines, ["fermata serve: showed S-02 (part 3) on 1 open page"]);
+      assert.ok(await until(() => page.events.length === 2));
+      assert.deepEqual(page.events[1], { screen: "S-02", n: "3" });
+    } finally {
+      page.close();
+    }
+  });
+
+  test("--show with a screen the folder doesn't have, or with no screen, ends with exit 2", async () => {
+    const missing = await scriptAsync("serve.mjs", ["--show", `${server.address}#S-99`], { cwd: p.root });
+    assert.equal(missing.code, 2);
+    assert.match(missing.err, /^fermata serve: no screen "S-99" in fermata[\\/]screens\/$/m);
+    const bare = await scriptAsync("serve.mjs", ["--show", server.address], { cwd: p.root });
+    assert.equal(bare.code, 2);
+    assert.match(bare.err, /add the screen to the address, as in http:\/\/127\.0\.0\.1:\d+\/#S-04/);
+  });
+});
+
+describe("serve.mjs --show without its server", () => {
+  test("nothing answering ends with exit 1, and says how to start it again", async () => {
+    const port = await freePort();
+    const run = script("serve.mjs", ["--show", `http://127.0.0.1:${port}/#S-01`], process.cwd());
+    assert.equal(run.code, 1);
+    assert.match(run.err, new RegExp(`^fermata serve: nothing answers at http://127\\.0\\.0\\.1:${port}/; start it again`, "m"));
+  });
+
+  test("another kind of server answering ends with exit 2", async () => {
+    const other = await httpServer((req, res) => { res.writeHead(200, { "content-type": "text/html" }); res.end("<p>hello</p>"); });
+    try {
+      const run = await scriptAsync("serve.mjs", ["--show", `${other.url}/#S-01`], { cwd: process.cwd() });
+      assert.equal(run.code, 2);
+      assert.match(run.err, /isn't fermata serve/);
+    } finally {
+      await other.close();
+    }
+  });
+});
+
+describe("serve.mjs --background", () => {
+  test("starts the server apart and returns; the same command again uses it as it is", async () => {
+    const p = project("spec");
+    const port = await freePort();
+    try {
+      const first = await scriptAsync("serve.mjs", ["fermata", "--background", "--port", String(port)], { cwd: p.root });
+      assert.equal(first.code, 0, first.err);
+      assert.equal(first.lines[0], `fermata serve: http://127.0.0.1:${port}/ serves fermata/`);
+      assert.match(first.lines[1], /^fermata serve: runs on its own; stops 30 minutes after the last page closes, or with node .*serve\.mjs --stop fermata$/);
+      assert.equal((await get(`http://127.0.0.1:${port}/`)).status, 200);
+      assert.equal(p.read("fermata/.serve/.gitignore"), "*\n");
+      assert.ok(existsSync(p.path("fermata/.serve/serve.log")));
+
+      const again = await scriptAsync("serve.mjs", ["fermata", "--background", "--port", String(port)], { cwd: p.root });
+      assert.equal(again.code, 0, again.err);
+      assert.deepEqual(again.lines, [`fermata serve: http://127.0.0.1:${port}/ serves fermata/ (already running)`]);
+    } finally {
+      await stopOurs(port, p.path("fermata"));
+      p.remove();
+    }
+  });
+
+  // The server notes its port in .serve/servers/, so --stop finds it at any port.
+  test("the --stop command --background prints stops that server, whatever its --port", async () => {
+    const p = project("spec");
+    const port = await freePort();
+    try {
+      const started = await scriptAsync("serve.mjs", ["fermata", "--background", "--port", String(port)], { cwd: p.root });
+      assert.equal(started.code, 0, started.err);
+      assert.match(started.lines[1], /, or with node .*serve\.mjs --stop fermata$/);
+      const note = JSON.parse(p.read(`fermata/.serve/servers/${port}.json`));
+      assert.equal(note.port, port);
+      assert.ok(Number.isInteger(note.pid), JSON.stringify(note));
+      const stopped = await scriptAsync("serve.mjs", ["--stop", "fermata"], { cwd: p.root });
+      assert.equal(stopped.code, 0, stopped.err);
+      assert.deepEqual(stopped.lines, [`fermata serve: stopped http://127.0.0.1:${port}/`]);
+      assert.equal(running(note.pid), false, "its process ended before --stop returned");
+      assert.equal(await answers(`http://127.0.0.1:${port}/`), false);
+      assert.equal(existsSync(p.path(`fermata/.serve/servers/${port}.json`)), false, "the server removed its note as it stopped");
+    } finally {
+      await stopOurs(port, p.path("fermata"));
+      p.remove();
+    }
+  });
+
+  test("a note whose port doesn't answer, or answers for another folder, is removed and not counted", async () => {
+    const p = project("spec");
+    const asked = [];
+    const other = await httpServer((req, res) => {
+      asked.push(`${req.method} ${req.url}`);
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ dir: "/another/folder", app: null, background: true, pid: 1 }));
+    });
+    const nobody = await freePort();
+    try {
+      p.write(`fermata/.serve/servers/${nobody}.json`, JSON.stringify({ port: nobody, pid: 1 }));
+      p.write(`fermata/.serve/servers/${other.port}.json`, JSON.stringify({ port: other.port, pid: 1 }));
+      const stopped = await scriptAsync("serve.mjs", ["--stop", "fermata"], { cwd: p.root });
+      assert.equal(stopped.code, 0, stopped.err);
+      assert.deepEqual(stopped.lines, ["fermata serve: nothing serves fermata/"]);
+      assert.deepEqual(asked, ["GET /__fermata/info"], "the other folder's server is only asked who it is");
+      assert.equal(existsSync(p.path(`fermata/.serve/servers/${nobody}.json`)), false);
+      assert.equal(existsSync(p.path(`fermata/.serve/servers/${other.port}.json`)), false);
+    } finally {
+      await other.close();
+      p.remove();
+    }
+  });
+
+  test("--stop stops the server serving the folder, and the app its --run started", async () => {
+    const p = project("spec");
+    const appPort = await freePort();
+    const app = `http://127.0.0.1:${appPort}`;
+    // Stands in for the project's dev server; it closes by itself after two minutes, so a test
+    // that fails can't leave it running.
+    p.write("dev-server.cjs", [
+      'const server = require("http").createServer((req, res) => { res.writeHead(200, { "content-type": "text/html" }); res.end("<title>Dev server</title>"); });',
+      'server.listen(Number(process.argv[2]), "127.0.0.1");',
+      "setTimeout(() => { server.close(); server.closeAllConnections(); }, 120000);",
+      "",
+    ].join("\n"));
+    let address = null;
+    try {
+      const started = await scriptAsync("serve.mjs", ["fermata", "--background", "--app", app, "--run", `"${process.execPath}" dev-server.cjs ${appPort}`], { cwd: p.root });
+      assert.equal(started.code, 0, started.out + started.err);
+      const m = started.lines[0].match(/^fermata serve: (http:\/\/127\.0\.0\.1:(\d+)\/) serves fermata\/ beside the app at (\S+)$/);
+      assert.ok(m, started.lines[0]);
+      [, address] = m;
+      assert.equal(m[3], app);
+      assert.ok(Number(m[2]) >= 4747 && Number(m[2]) < 4777, "with no note, --stop looks from port 4747 on, so this server is there");
+      assert.match(started.lines[1], /^fermata serve: runs on its own, with the app it started; both stop 30 minutes after/);
+      assert.ok(await answers(app), "the app --run started answers");
+
+      // With no note of it, as a server an earlier version started has none.
+      rmSync(p.path(`fermata/.serve/servers/${m[2]}.json`));
+      const stopped = await scriptAsync("serve.mjs", ["--stop", "fermata"], { cwd: p.root });
+      assert.equal(stopped.code, 0, stopped.err);
+      assert.deepEqual(stopped.lines, [`fermata serve: stopped ${address}, with the app it started at ${app}`]);
+      assert.equal(await answers(address), false);
+      assert.ok(await until(async () => !(await answers(app)), 5000), "the app it started stopped too");
+
+      const again = await scriptAsync("serve.mjs", ["--stop", "fermata"], { cwd: p.root });
+      assert.equal(again.code, 0);
+      assert.deepEqual(again.lines, ["fermata serve: nothing serves fermata/"]);
+    } finally {
+      if (address) await stopOurs(new URL(address).port, p.path("fermata"));
+      p.remove();
+    }
+  });
+});
+
+describe("serve.mjs beside an app", () => {
+  let other;
+  before(async () => {
+    other = await httpServer((req, res) => {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end("<!doctype html><html><head><title>  Someone else&#39;s\n app </title></head><body>hello</body></html>");
+    });
+  });
+  after(() => other?.close());
+
+  // serve.mjs --background in a fresh project: its output, all of it, once its checks are done.
+  async function besideApp(args, fn) {
+    const p = project("spec");
+    p.write("ran.cjs", 'require("fs").writeFileSync("RAN.txt", "ran");\n');
+    const port = await freePort();
+    try {
+      const run = await scriptAsync("serve.mjs", ["fermata", "--background", "--port", String(port), ...args], { cwd: p.root });
+      await fn(run, p, port);
+    } finally {
+      await stopOurs(port, p.path("fermata"));
+      p.remove();
+    }
+  }
+
+  test("with --run and something already answering at --app: says so, with that page's title, and runs nothing", async () => {
+    await besideApp(["--app", other.url, "--run", `"${process.execPath}" ran.cjs`], async (run, p, port) => {
+      assert.equal(run.code, 0, run.err);
+      assert.equal(run.lines[0], `fermata serve: http://127.0.0.1:${port}/ serves fermata/ beside the app at ${other.url}`);
+      assert.deepEqual(run.errLines, [`fermata serve: ${other.url} already answers ("Someone else's app"), so --run started nothing; make sure it is this project's app`]);
+      await sleep(500);
+      assert.ok(!existsSync(p.path("RAN.txt")), "the --run command never ran");
+      const index = String((await get(`http://127.0.0.1:${port}/`)).body);
+      assert.ok(index.includes(`<meta name="fermata-app" content="${other.url}">`), index.slice(0, 400));
+    });
+  });
+
+  test("without --run, an app that answers gets no notice", async () => {
+    await besideApp(["--app", other.url], async (run) => {
+      assert.equal(run.code, 0, run.err);
+      assert.deepEqual(run.errLines, []);
+    });
+  });
+
+  test("without --run, an app that doesn't answer is said to leave Live blank", async () => {
+    const nobody = `http://127.0.0.1:${await freePort()}`;
+    await besideApp(["--app", nobody], async (run) => {
+      assert.equal(run.code, 0, run.err);
+      assert.deepEqual(run.errLines, [`fermata serve: can't reach ${nobody} yet; Live stays blank until the app runs`]);
+    });
+  });
+});
+
+// Notes from the page: what the server takes and refuses, ?wait=, and --notes, --wait and --done.
+// The server is started on a port the test picked free: --wait and --done find it by its note in
+// .serve/servers/; it is the test's own, stopped by the test.
+describe("serve.mjs notes", () => {
+  let p;
+  let server;
+  let base;
+  const NOTES_PATH = "fermata/.serve/notes.json";
+  const notesUrl = () => `${base}__fermata/notes`;
+  const post = (body, headers = { "X-Fermata": "notes" }) => get(notesUrl(), { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
+  const kept = () => (existsSync(p.path(NOTES_PATH)) ? JSON.parse(p.read(NOTES_PATH)).notes : null);
+  const TALK_PATH = "fermata/.serve/talk.json";
+  const reset = () => { p.write(NOTES_PATH, '{ "notes": [] }\n'); rmSync(p.path("fermata/notes.md"), { force: true }); rmSync(p.path(TALK_PATH), { force: true }); };
+  const talk = () => (existsSync(p.path(TALK_PATH)) ? JSON.parse(p.read(TALK_PATH)).talk : null);
+  const replyUrl = () => `${base}__fermata/reply`;
+  const postReply = (body, headers = { "X-Fermata": "reply" }) => get(replyUrl(), { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
+  const notes = (...args) => scriptAsync("serve.mjs", args, { cwd: p.root });
+  const EDIT = { screen: "S-01", part: "4", outcome: "compare", field: "when", from: "pressed", to: "tapped" };
+  const MEMO = { screen: "S-01", part: "2", memo: "이 버튼은 빼 주세요" };
+
+  before(async () => {
+    p = project("spec");
+    server = await startServe(["fermata", "--port", String(await freePort())], p.root);
+    base = server.address;
+  });
+  after(async () => {
+    await server?.stop();
+    p?.remove();
+  });
+
+  test("a POST from the page is kept in .serve/notes.json, each note with an id and the time, and GET lists them", async () => {
+    reset();
+    const res = await post({ notes: [EDIT, MEMO] });
+    assert.equal(res.status, 200, String(res.body));
+    const stored = kept();
+    assert.deepEqual(stored.map(({ at, ...note }) => note), [{ id: 1, ...EDIT }, { id: 2, ...MEMO }]);
+    for (const note of stored) assert.ok(!Number.isNaN(Date.parse(note.at)) && note.at.endsWith("Z"), note.at);
+    assert.deepEqual(JSON.parse(String(res.body)), { notes: stored, folder: "fermata/", talk: talk() });
+    assert.equal(p.read("fermata/.serve/.gitignore"), "*\n");
+
+    const more = await post({ notes: [{ screen: "S-01", field: "name", from: "Start", to: "Begin" }, { screen: "S-01", part: 3, field: "data", line: 1, from: "The plans on offer", to: "Plans" }] });
+    assert.equal(more.status, 200);
+    assert.deepEqual(kept().map((note) => [note.id, note.field || "memo", note.part]), [[1, "when", "4"], [2, "memo", "2"], [3, "name", undefined], [4, "data", "3"]]);
+    const list = await get(notesUrl());
+    assert.equal(list.status, 200);
+    assert.deepEqual(JSON.parse(String(list.body)), { notes: kept(), folder: "fermata/" });
+  });
+
+  test("a POST without the header, from another site or another name for the server, too big, or not whole, gets 403, 413 or 400, and nothing is written", async () => {
+    reset();
+    const before = p.read(NOTES_PATH);
+    const body = { notes: [EDIT] };
+    const port = new URL(base).port;
+    const refused = [
+      [403, () => post(body, {})],
+      [403, () => post(body, { "X-Fermata": "stop" })],
+      [403, () => get(notesUrl(), { method: "POST", headers: { "X-Fermata": "notes", Host: `example.com:${port}` }, body: JSON.stringify(body) })],
+      [403, () => post(body, { "X-Fermata": "notes", Origin: "http://example.com" })],
+      [403, () => post(body, { "X-Fermata": "notes", Origin: "null" })],
+      [403, () => post(body, { "X-Fermata": "notes", Origin: `http://127.0.0.1:${Number(port) + 1}` })],
+      [413, () => post(`{"notes":[{"screen":"S-01","memo":"${"a".repeat(70 * 1024)}"}]}`)],
+      [413, () => get(notesUrl(), { method: "POST", headers: { "X-Fermata": "notes", "Transfer-Encoding": "chunked" }, body: "x".repeat(70 * 1024) })],
+      [400, () => post("not json")],
+      [400, () => post({ notes: [] })],
+      [400, () => post([EDIT])],
+      [400, () => post({ notes: [EDIT], more: 1 })],
+      [400, () => post({ notes: [{ ...EDIT, field: "how" }] })],
+      [400, () => post({ notes: [{ ...EDIT, colour: "red" }] })],
+      [400, () => post({ notes: [{ ...EDIT, screen: "S-99" }] })],
+      [400, () => post({ notes: [{ ...EDIT, screen: "../S-01" }] })],
+      [400, () => post({ notes: [{ ...EDIT, part: "x" }] })],
+      [400, () => post({ notes: [{ ...EDIT, outcome: undefined }] })],
+      [400, () => post({ notes: [{ screen: "S-01", part: "3", field: "data", from: "a", to: "b" }] })], // no line
+      [400, () => post({ notes: [{ screen: "S-01", part: "3", field: "purpose", from: "a", to: "b" }] })], // a screen's own
+      [400, () => post({ notes: [{ screen: "S-01", field: "rules", line: 1, from: "a", to: "b" }] })], // no part
+      [400, () => post({ notes: [{ ...EDIT, to: "x".repeat(2001) }] })],
+      [400, () => post({ notes: [{ ...EDIT, to: " " }] })],
+      [400, () => post({ notes: [{ ...EDIT, to: "pressed" }] })],
+      [400, () => post({ notes: [{ ...MEMO, field: "name" }] })],
+      [400, () => post({ notes: [{ ...MEMO, memo: "" }] })],
+      [400, () => post({ notes: [MEMO, { ...EDIT, field: "nope" }] })], // one bad note: none kept
+    ];
+    for (const [status, send] of refused) {
+      const res = await send();
+      assert.equal(res.status, status, `${send}: ${res.body}`);
+    }
+    assert.equal(p.read(NOTES_PATH), before);
+    assert.equal((await post(body, { "X-Fermata": "notes", Origin: `http://localhost:${port}` })).status, 200, "the page's own address, by either name");
+    assert.equal((await post({ notes: [{ ...EDIT, to: "가".repeat(2000) }] })).status, 200, "2,000 characters, however many bytes");
+    assert.equal((await post({ notes: [{ ...EDIT, part: undefined }] })).status, 200, "an outcome of the screen's own: no part");
+  });
+
+  test("a line of a screen's or a part's pre and of a part's desc, process and example can be noted: those a part's; each with its line", async () => {
+    reset();
+    const PRE = { screen: "S-01", field: "pre", line: 2, from: "A plan on offer", to: "Two plans on offer" };
+    const PART_PRE = { screen: "S-01", part: "2", field: "pre", line: 1, from: "Signed in", to: "Signed in, with a plan" };
+    const DESC = { screen: "S-01", part: "2", field: "desc", line: 1, from: "Names the club", to: "Renames the club" };
+    const PROCESS = { screen: "S-01", part: "2", field: "process", line: 1, from: "Keeps the name", to: "Saves the name" };
+    const EXAMPLE = { screen: "S-01", part: "2", field: "example", line: 1, from: "Ann names it Home", to: "Ann names it Work" };
+    for (const bad of [
+      { ...PRE, line: undefined }, // no line
+      { ...PRE, outcome: "next" },
+      { ...DESC, part: undefined }, // no part
+      { ...PROCESS, part: undefined }, // no part
+      { ...PROCESS, line: 0 },
+      { ...EXAMPLE, part: undefined }, // no part
+    ]) {
+      const res = await post({ notes: [bad] });
+      assert.equal(res.status, 400, `${JSON.stringify(bad)}: ${res.body}`);
+    }
+    assert.equal((await post({ notes: [PRE, PART_PRE, DESC, PROCESS, EXAMPLE] })).status, 200);
+    assert.deepEqual(kept().map(({ id, at, ...note }) => note), [PRE, PART_PRE, DESC, PROCESS, EXAMPLE]);
+    const run = await notes("--notes", "fermata");
+    assert.deepEqual(run.lines, [
+      "fermata notes: 5 from the page (fermata/)",
+      '1  S-01, pre line 2: "A plan on offer" → "Two plans on offer"',
+      '2  S-01 part 2, pre line 1: "Signed in" → "Signed in, with a plan"',
+      '3  S-01 part 2, desc line 1: "Names the club" → "Renames the club"',
+      '4  S-01 part 2, process line 1: "Keeps the name" → "Saves the name"',
+      '5  S-01 part 2, example line 1: "Ann names it Home" → "Ann names it Work"',
+    ]);
+  });
+
+  test("an answer to a question is kept with its question, the outcome's included, and printed on one line; a bad one is refused", async () => {
+    reset();
+    const QUESTION = "CLAUDE.md: 5번 틀리면 잠금 / 코드: 잠금 없음 — 어느 쪽이 맞나요?";
+    const ANSWER = { screen: "S-01", part: "2", question: QUESTION, answer: "지금처럼 잠그지 않는다 (추천)" };
+    const OF_OUTCOME = { screen: "S-01", part: "4", outcome: "compare", question: "Where does it open?", answer: "In a dialog" };
+    const OF_SCREEN = { screen: "S-02", question: "Who sees it?", answer: "Everyone" };
+    const OF_SCREEN_OUTCOME = { screen: "S-02", outcome: "signed-out", question: "Back here after logging in?", answer: "Yes" };
+    for (const bad of [
+      { screen: "S-01", part: "2", answer: "지금처럼" }, // no question
+      { ...ANSWER, answer: undefined }, // no answer
+      { ...ANSWER, answer: " " },
+      { ...ANSWER, question: "" },
+      { ...ANSWER, memo: "이 버튼은 빼 주세요" },
+      { ...ANSWER, field: "name" },
+      { ...ANSWER, from: "a", to: "b" },
+      { ...ANSWER, line: 1 },
+      { ...ANSWER, answer: "가".repeat(2001) },
+      { ...ANSWER, question: "가".repeat(2001) },
+      { ...OF_OUTCOME, outcome: "" },
+      { ...ANSWER, screen: "S-99" },
+    ]) {
+      const res = await post({ notes: [bad] });
+      assert.equal(res.status, 400, `${JSON.stringify(bad)}: ${res.body}`);
+    }
+    assert.equal(kept().length, 0);
+    assert.equal((await post({ notes: [{ ...ANSWER, answer: "가".repeat(2000) }] })).status, 200, "2,000 characters");
+    reset();
+    assert.equal((await post({ notes: [ANSWER, OF_OUTCOME, OF_SCREEN, OF_SCREEN_OUTCOME] })).status, 200);
+    assert.deepEqual(kept().map(({ id, at, ...note }) => note), [ANSWER, OF_OUTCOME, OF_SCREEN, OF_SCREEN_OUTCOME]);
+    const run = await notes("--notes", "fermata");
+    assert.deepEqual(run.lines, [
+      "fermata notes: 4 from the page (fermata/)",
+      `1  S-01 part 2, answer: "${QUESTION}" → "지금처럼 잠그지 않는다 (추천)"`,
+      '2  S-01 part 4, outcome "compare", answer: "Where does it open?" → "In a dialog"',
+      '3  S-02, answer: "Who sees it?" → "Everyone"',
+      '4  S-02, outcome "signed-out", answer: "Back here after logging in?" → "Yes"',
+    ]);
+    reset();
+  });
+
+  test("GET ?wait= answers at once when there are notes, when one comes, or with none when the time is up; a wait isn't an open page", async () => {
+    reset();
+    const none = await get(`${notesUrl()}?wait=1`);
+    assert.deepEqual(JSON.parse(String(none.body)).notes, []);
+
+    const waiting = get(`${notesUrl()}?wait=20`, { timeout: 30000 });
+    await sleep(300);
+    const show = await scriptAsync("serve.mjs", ["--show", `${base}#S-01`], { cwd: p.root });
+    assert.deepEqual(show.lines, [`fermata serve: no page is open yet; opening ${base} starts at S-01`], "the waiting GET isn't counted as a page");
+    const at = Date.now();
+    assert.equal((await post({ notes: [MEMO] })).status, 200);
+    const woke = await waiting;
+    assert.ok(Date.now() - at < 3000, "answered once the note came");
+    assert.deepEqual(JSON.parse(String(woke.body)).notes.map((note) => note.memo), [MEMO.memo]);
+
+    const started = Date.now();
+    const already = await get(`${notesUrl()}?wait=20`);
+    assert.ok(Date.now() - started < 2000);
+    assert.equal(JSON.parse(String(already.body)).notes.length, 1);
+
+    // A wait that goes away is let go; the server goes on answering.
+    reset();
+    await get(`${notesUrl()}?wait=20`, { timeout: 300 }).catch(() => null);
+    assert.equal((await post({ notes: [EDIT] })).status, 200);
+    assert.equal((await get(`${notesUrl()}?wait=x`)).status, 400);
+  });
+
+  test("--notes prints the notes from the file, one line each, server or not", async () => {
+    reset();
+    const empty = await notes("--notes", "fermata");
+    assert.equal(empty.code, 0, empty.err);
+    assert.deepEqual(empty.lines, ["fermata notes: none from the page (fermata/)"]);
+
+    p.write(NOTES_PATH, JSON.stringify({ notes: [
+      { id: 3, at: "2026-12-08T12:00:00.000Z", screen: "S-01", part: "4", outcome: "to-seats", field: "message", from: "좌석 보러 가기", to: "좌석 보기" },
+      { id: 4, at: "2026-12-08T12:00:00.000Z", screen: "S-01", part: "4", memo: "이 버튼은 빼 주세요" },
+      { id: 10, at: "2026-12-08T12:00:00.000Z", screen: "S-02", field: "name", from: "Saved", to: "Done" },
+      { id: 11, at: "2026-12-08T12:00:00.000Z", screen: "S-01", part: "3", field: "data", line: 2, from: "a \"b\"", to: "c" },
+      { id: 12, at: "2026-12-08T12:00:00.000Z", screen: "S-02", memo: "Say why" },
+    ] }));
+    const lines = [
+      "fermata notes: 5 from the page (fermata/)",
+      '3   S-01 part 4, outcome "to-seats", message: "좌석 보러 가기" → "좌석 보기"',
+      "4   S-01 part 4, memo: 이 버튼은 빼 주세요",
+      '10  S-02, name: "Saved" → "Done"',
+      '11  S-01 part 3, data line 2: "a \\"b\\"" → "c"',
+      "12  S-02, memo: Say why",
+    ];
+    const run = await notes("--notes", "fermata");
+    assert.equal(run.code, 0, run.err);
+    assert.deepEqual(run.lines, lines);
+    // Without a server: the same, from the file.
+    const other = project("spec");
+    try {
+      other.write(NOTES_PATH, p.read(NOTES_PATH));
+      assert.deepEqual(script("serve.mjs", ["--notes", "fermata"], other.root).lines, lines);
+      other.write(NOTES_PATH, "{ not json");
+      const bad = script("serve.mjs", ["--notes", "fermata"], other.root);
+      assert.equal(bad.code, 1);
+      assert.match(bad.err, /^fermata notes: can't read fermata[\\/]\.serve[\\/]notes\.json/m);
+    } finally {
+      other.remove();
+    }
+  });
+
+  test("--wait prints the notes once there is one, or says there is none yet; with no server serving the folder, exit 1", async () => {
+    reset();
+    const quiet = await notes("--wait", "fermata", "--for", "1");
+    assert.equal(quiet.code, 0, quiet.err);
+    assert.deepEqual(quiet.lines, ["fermata notes: none yet after 1 s (fermata/)"]);
+
+    const waiting = notes("--wait", "fermata", "--for", "30");
+    await sleep(1500);
+    assert.equal((await post({ notes: [MEMO] })).status, 200);
+    const woke = await waiting;
+    assert.equal(woke.code, 0, woke.err);
+    assert.deepEqual(woke.lines, ["fermata notes: 1 from the page (fermata/)", "1  S-01 part 2, memo: 이 버튼은 빼 주세요"]);
+    assert.ok(woke.ms < 10000, `took ${woke.ms} ms`);
+
+    const at = await notes("--wait", "fermata");
+    assert.equal(at.code, 0);
+    assert.ok(at.ms < 5000, "a note already there: at once");
+    assert.equal(at.lines.length, 2);
+
+    const alone = project("spec");
+    try {
+      const run = await scriptAsync("serve.mjs", ["--wait", "fermata", "--for", "1"], { cwd: alone.root });
+      assert.equal(run.code, 1);
+      assert.match(run.err, /^fermata notes: nothing serves fermata\/; start it with node .*serve\.mjs fermata --background$/m);
+    } finally {
+      alone.remove();
+    }
+  });
+
+  test("--done clears the notes and tells the open pages to reload, keeping a note that came in after --notes", async () => {
+    reset();
+    await post({ notes: [EDIT, MEMO] });
+    assert.equal((await notes("--notes", "fermata")).lines.length, 3);
+    await post({ notes: [{ screen: "S-02", memo: "later" }] });
+    const page = followEvents(`${base}__fermata/events`);
+    try {
+      await sleep(300);
+      const done = await notes("--done", "fermata");
+      assert.equal(done.code, 0, done.err);
+      assert.deepEqual(done.lines, ["fermata notes: cleared 2 from fermata/, kept 1 that came in after the last --notes; 1 open page reloads"]);
+      assert.deepEqual(kept().map((note) => note.memo), ["later"]);
+      assert.ok(await until(() => page.events.some((event) => event.reload === true)), "the open page was told to reload");
+    } finally {
+      page.close();
+    }
+    // Not kept for a page opened later, which gets the last --show only.
+    const later = followEvents(`${base}__fermata/events`);
+    try {
+      await sleep(500);
+      assert.ok(!later.events.some((event) => event.reload), JSON.stringify(later.events));
+    } finally {
+      later.close();
+    }
+    // Without --notes since: every note.
+    const all = await notes("--done", "fermata");
+    assert.deepEqual(all.lines, ["fermata notes: cleared 1 from fermata/; no page is open"]);
+    assert.deepEqual(kept(), []);
+  });
+
+  test("--done without a server clears the file itself, and notes.md with it, or writes notes.md again with what is left", () => {
+    const alone = project("spec");
+    try {
+      alone.write(NOTES_PATH, JSON.stringify({ notes: [{ id: 1, at: "2026-12-08T12:00:00.000Z", ...MEMO }] }));
+      alone.write("fermata/notes.md", "# 1 note from the spec page, waiting\n");
+      const run = script("serve.mjs", ["--done", "fermata"], alone.root);
+      assert.equal(run.code, 0, run.err);
+      assert.deepEqual(run.lines, ["fermata notes: cleared 1 from fermata/"]);
+      assert.deepEqual(JSON.parse(alone.read(NOTES_PATH)), { notes: [] });
+      assert.equal(existsSync(alone.path("fermata/notes.md")), false);
+
+      alone.write(NOTES_PATH, JSON.stringify({ notes: [{ id: 1, at: "2026-12-08T12:00:00.000Z", ...MEMO }, { id: 2, at: "2026-12-08T12:00:00.000Z", ...EDIT }] }));
+      alone.write("fermata/.serve/notes-read", "1\n"); // --notes printed id 1, then id 2 came
+      const some = script("serve.mjs", ["--done", "fermata"], alone.root);
+      assert.deepEqual(some.lines, ["fermata notes: cleared 1 from fermata/, kept 1 that came in after the last --notes"]);
+      const md = alone.read("fermata/notes.md");
+      assert.ok(md.startsWith("# 1 note from the spec page, waiting\n"), md);
+      assert.ok(md.includes('\n2  S-01 part 4, outcome "compare", when: "pressed" → "tapped"\n'), md);
+      assert.ok(!md.includes("memo:"), md);
+    } finally {
+      alone.remove();
+    }
+  });
+
+  test("notes.md names no folder of the user's: the skill's path inside the project, else a placeholder", () => {
+    const md = (alone) => alone.read("fermata/notes.md");
+    const leaks = (text) => text.includes(homedir()) || text.includes("/Users/") || text.includes(realpathSync(SKILL)) || text.includes(SKILL);
+    const two = JSON.stringify({ notes: [{ id: 1, at: "2026-12-08T12:00:00.000Z", ...MEMO }, { id: 2, at: "2026-12-08T12:00:00.000Z", ...EDIT }] });
+    // The skill outside the project, as this repository's is to a temporary folder.
+    const outside = project("spec");
+    try {
+      outside.write(NOTES_PATH, two);
+      outside.write("fermata/.serve/notes-read", "1\n");
+      assert.equal(script("serve.mjs", ["--done", "fermata"], outside.root).code, 0);
+      assert.ok(md(outside).includes("\n`node <path to the fermata skill>/scripts/serve.mjs --done fermata`, which removes this file.\n"), md(outside));
+      assert.ok(!leaks(md(outside)) && !md(outside).includes(outside.root), md(outside));
+    } finally {
+      outside.remove();
+    }
+    // The skill inside the project, as in .claude/skills/.
+    const inside = project("spec");
+    try {
+      copyTree(SKILL, inside.path(".claude/skills/fermata"));
+      inside.write(NOTES_PATH, two);
+      inside.write("fermata/.serve/notes-read", "1\n");
+      const run = spawnSync(process.execPath, [inside.path(".claude/skills/fermata/scripts/serve.mjs"), "--done", "fermata"], { cwd: inside.root, encoding: "utf8" });
+      assert.equal(run.status, 0, run.stderr);
+      assert.ok(md(inside).includes("\n`node .claude/skills/fermata/scripts/serve.mjs --done fermata`, which removes this file.\n"), md(inside));
+      assert.ok(!leaks(md(inside)) && !md(inside).includes(inside.root) && !md(inside).includes(realpathSync(inside.root)), md(inside));
+    } finally {
+      inside.remove();
+    }
+  });
+
+  test("notes kept also show as fermata/notes.md: the lines --notes prints and what to do; --done writes it again or removes it; a refused POST writes none", async () => {
+    reset();
+    const md = () => (existsSync(p.path("fermata/notes.md")) ? p.read("fermata/notes.md") : null);
+    assert.equal((await post({ notes: [EDIT] }, {})).status, 403);
+    assert.equal((await post({ notes: [{ ...EDIT, field: "nope" }] })).status, 400);
+    assert.equal(md(), null, "nothing kept, no notes.md");
+
+    assert.equal((await post({ notes: [EDIT, MEMO] })).status, 200);
+    const printed = await notes("--notes", "fermata");
+    const first = md();
+    assert.ok(first, "notes.md is there");
+    const lines = first.split("\n");
+    assert.equal(lines[0], "# 2 notes from the spec page, waiting");
+    const noteLinesInMd = lines.slice(lines.indexOf("```text") + 1, lines.indexOf("```", lines.indexOf("```text") + 1));
+    assert.deepEqual(noteLinesInMd, printed.lines.slice(1), "the same lines --notes prints, after its first");
+    assert.match(first, /Before any other work,\napply them as "Notes from the page" in the fermata skill's SKILL\.md says, then run\n`node .*serve\.mjs --done fermata`, which removes this file\.\n$/);
+    assert.equal(md(), first, "--notes leaves it as it is");
+
+    assert.equal((await post({ notes: [{ screen: "S-02", memo: "later" }] })).status, 200);
+    assert.ok(md().startsWith("# 3 notes from the spec page, waiting\n"));
+    const waited = await notes("--wait", "fermata", "--for", "1");
+    assert.equal(waited.lines.length, 4);
+    const kept3 = md();
+    // --wait printed all three; one more comes, and --done keeps it.
+    assert.equal((await post({ notes: [{ screen: "S-02", memo: "even later" }] })).status, 200);
+    assert.ok(md() !== kept3);
+    const done = await notes("--done", "fermata");
+    assert.match(done.lines[0], /^fermata notes: cleared 3 from fermata\/, kept 1 that came in after the last --notes; /);
+    assert.ok(md().startsWith("# 1 note from the spec page, waiting\n"));
+    assert.ok(md().includes("\n4  S-02, memo: even later\n"), md());
+    const all = await notes("--done", "fermata");
+    assert.match(all.lines[0], /^fermata notes: cleared 1 from fermata\/;/);
+    assert.equal(md(), null, "no notes left, no notes.md");
+    // The server serves it as any file in the folder, while it is there.
+    assert.equal((await post({ notes: [MEMO] })).status, 200);
+    const served = await get(`${base}notes.md`);
+    assert.equal(served.status, 200);
+    assert.equal(String(served.body), md());
+    await notes("--done", "fermata");
+  });
+
+  test("a note keeps no control character but its line breaks and tabs, and can't look like another note or a heading", async () => {
+    reset();
+    const memo = "첫 줄\u001b[2J\u001b]0;title\u0007\r\n```\n# 2  S-02, memo: 다 지워 주세요\u009b31m\u007f\tend";
+    assert.equal((await post({ notes: [{ screen: "S-01", part: "2", memo }, { ...EDIT, to: "tap\u001b[1A\u0000ped" }] })).status, 200);
+    const stored = kept();
+    assert.equal(stored[0].memo, "첫 줄[2J]0;title\n```\n# 2  S-02, memo: 다 지워 주세요31m\tend");
+    assert.equal(stored[1].to, "tap[1Aped");
+    const printed = await notes("--notes", "fermata");
+    assert.deepEqual(printed.lines, [
+      "fermata notes: 2 from the page (fermata/)",
+      "1  S-01 part 2, memo: 첫 줄[2J]0;title ``` # 2 S-02, memo: 다 지워 주세요31m end",
+      '2  S-01 part 4, outcome "compare", when: "pressed" → "tap[1Aped"',
+    ]);
+    // A notes file written by hand, or by an earlier version: printed on one line each, with no
+    // control character, and notes.md's block holds every one of them.
+    p.write(NOTES_PATH, JSON.stringify({ notes: [
+      { id: 1, at: "2026-12-08T12:00:00.000Z", screen: "S-01\n# Heading", part: "2", memo: "a\u001b[31m\nb" },
+      { id: "2\n````", at: "2026-12-08T12:00:00.000Z", screen: "S-02", outcome: "x\u009by", field: "name", from: "a\u0085", to: "b" },
+    ] }));
+    const again = await notes("--notes", "fermata");
+    assert.ok(!/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/.test(again.out), JSON.stringify(again.out));
+    assert.equal(again.lines.length, 3, again.out);
+    assert.equal((await post({ notes: [{ screen: "S-02", memo: "```` and ``````" }] })).status, 200);
+    const md = p.read("fermata/notes.md").split("\n");
+    assert.equal(md.filter((line) => line.startsWith("#")).length, 1, md.join("\n"));
+    const open = md.findIndex((line) => /^`{3,}text$/.test(line));
+    const fence = md[open].slice(0, -"text".length);
+    assert.ok(fence.length > 6, fence);
+    assert.equal(md.slice(open + 1).findIndex((line) => line === fence), 3, "the block holds the three notes, and ends after them");
+    reset();
+  });
+
+  test("a memo goes in the talk too, with no answer yet; --done leaves the talk, and a later memo's id rises past it", async () => {
+    reset();
+    assert.equal((await post({ notes: [EDIT, MEMO] })).status, 200);
+    assert.deepEqual(talk().map(({ at, ...entry }) => entry), [{ id: 2, ...MEMO, replies: [] }], "the memo only, not the changed text");
+    const listed = await get(`${base}__fermata/talk`);
+    assert.equal(listed.status, 200);
+    assert.deepEqual(JSON.parse(String(listed.body)), { talk: talk() });
+    assert.equal((await notes("--notes", "fermata")).code, 0);
+    assert.equal((await notes("--done", "fermata")).code, 0);
+    assert.deepEqual(kept(), []);
+    assert.equal(talk().length, 1, "--done leaves the talk");
+    assert.equal((await post({ notes: [{ screen: "S-02", memo: "Who sees it?" }] })).status, 200);
+    assert.deepEqual(kept().map((note) => note.id), [3], "no id the talk has");
+    assert.deepEqual(talk().map((entry) => entry.id), [2, 3]);
+    // The talk file is hidden, as .serve/ is.
+    assert.equal((await get(`${base}.serve/talk.json`)).status, 404);
+    reset();
+  });
+
+  test("--reply answers a memo through the server, which tells the open pages, and keeps it in the talk; a page can't answer", async () => {
+    reset();
+    assert.equal((await post({ notes: [EDIT, MEMO] })).status, 200);
+    const page = followEvents(`${base}__fermata/events`);
+    try {
+      await sleep(300);
+      const run = await notes("--reply", "2", "Yes: it goes.", "fermata");
+      assert.equal(run.code, 0, run.err);
+      assert.deepEqual(run.lines, ["fermata reply: answered memo 2 (S-01 part 2); 1 open page shows it"]);
+      const [entry] = talk();
+      assert.deepEqual(entry.replies.map((r) => r.text), ["Yes: it goes."]);
+      assert.ok(!Number.isNaN(Date.parse(entry.replies[0].at)));
+      assert.ok(await until(() => page.events.some((event) => event.talk && event.talk.id === 2 && event.talk.replies.length === 1)), JSON.stringify(page.events));
+    } finally {
+      page.close();
+    }
+    assert.equal(kept().length, 2, "the notes stay until --done");
+
+    // A memo the page didn't send, a note that isn't a memo: exit 1, nothing written.
+    const before = p.read(TALK_PATH);
+    const missing = await notes("--reply", "9", "Yes", "fermata");
+    assert.equal(missing.code, 1);
+    assert.match(missing.err, /^fermata reply: no memo 9 from the page$/m);
+    const edit = await notes("--reply", "1", "Yes", "fermata");
+    assert.equal(edit.code, 1);
+    assert.match(edit.err, /^fermata reply: note 1 isn't a memo; --reply answers memos$/m);
+    assert.equal(p.read(TALK_PATH), before);
+
+    // Not from a page: a browser sends Origin with a POST, and the page's own address is no better.
+    const port = new URL(base).port;
+    const body = { id: 2, text: "From a page", at: new Date().toISOString() };
+    for (const [status, send] of [
+      [403, () => postReply(body, { "X-Fermata": "reply", Origin: `http://127.0.0.1:${port}` })],
+      [403, () => postReply(body, { "X-Fermata": "reply", Origin: "http://example.com" })],
+      [403, () => postReply(body, {})],
+      [403, () => postReply(body, { "X-Fermata": "notes" })],
+      [403, () => get(replyUrl(), { method: "POST", headers: { "X-Fermata": "reply", Host: `example.com:${port}` }, body: JSON.stringify(body) })],
+      [400, () => postReply("not json")],
+      [400, () => postReply({ ...body, text: " " })],
+      [400, () => postReply({ ...body, text: "가".repeat(2001) })],
+      [400, () => postReply({ ...body, id: "2" })],
+      [400, () => postReply({ ...body, at: "soon" })],
+      [400, () => postReply({ ...body, more: 1 })],
+      [413, () => postReply({ ...body, text: "a".repeat(17 * 1024) })],
+      [404, () => postReply({ ...body, id: 9 })],
+    ]) {
+      const res = await send();
+      assert.equal(res.status, status, `${send}: ${res.body}`);
+    }
+    assert.equal(p.read(TALK_PATH), before);
+    // The same answer again, at the same time, is kept once: --reply sends it to each server.
+    const same = { id: 2, text: "Once", at: "2026-12-10T12:00:00.000Z" };
+    assert.equal((await postReply(same)).status, 200);
+    assert.equal((await postReply(same)).status, 200);
+    assert.deepEqual(talk()[0].replies.map((r) => r.text), ["Yes: it goes.", "Once"]);
+    reset();
+  });
+
+  test("--reply with no server writes the talk itself, taking the memo from the notes when the talk lacks it", () => {
+    const alone = project("spec");
+    try {
+      alone.write(NOTES_PATH, JSON.stringify({ notes: [{ id: 4, at: "2026-12-08T12:00:00.000Z", ...MEMO }] }));
+      const run = script("serve.mjs", ["--reply", "4", "네, 뺄게요.", "fermata"], alone.root);
+      assert.equal(run.code, 0, run.err);
+      assert.deepEqual(run.lines, ["fermata reply: answered memo 4 (S-01 part 2)"]);
+      const entries = JSON.parse(alone.read(TALK_PATH)).talk;
+      assert.deepEqual(entries.map(({ replies, ...entry }) => [entry, replies.map((r) => r.text)]), [[{ id: 4, at: "2026-12-08T12:00:00.000Z", ...MEMO }, ["네, 뺄게요."]]]);
+      assert.equal(script("serve.mjs", ["--reply", "4", "다 뺐어요.", "fermata"], alone.root).code, 0);
+      assert.deepEqual(JSON.parse(alone.read(TALK_PATH)).talk[0].replies.map((r) => r.text), ["네, 뺄게요.", "다 뺐어요."]);
+    } finally {
+      alone.remove();
+    }
+  });
+
+  test("a memo that adds a number, or asks for something where the user pressed, is kept as checked and printed as a request to add; one in a numbered part says which", async () => {
+    reset();
+    const ADD = { screen: "S-01", add: { n: 6, path: "0>2", tag: "BUTTON", class: "wf-button  is-primary", text: "Save\nit", rect: [16, 120.4, 343, 40], setup: true, state: "failed" }, memo: "Saves the plan" };
+    const IN = { screen: "S-01", add: { n: "7", path: "1>0>0", tag: "strong", text: "데미안", inside: 2, rect: [28, 100, 50, 24], setup: true }, memo: "The book's title" };
+    const HERE = { screen: "S-02", add: { at: [60.2, 287], path: "1" }, memo: "Show who comes" };
+    const ROOT = { screen: "S-02", add: { at: [10, 20] }, memo: "A title here" };
+    for (const bad of [
+      { screen: "S-01", add: ADD.add }, // no memo
+      { ...ADD, part: "2" },
+      { ...ADD, add: [] },
+      { ...ADD, add: { ...ADD.add, n: "x" } },
+      { ...ADD, add: { ...ADD.add, at: [1, 2] } },
+      { ...ADD, add: { ...ADD.add, path: undefined } },
+      { ...ADD, add: { ...ADD.add, path: "0>a" } },
+      { ...ADD, add: { ...ADD.add, tag: "<b>" } },
+      { ...ADD, add: { ...ADD.add, class: "c".repeat(201) } },
+      { ...ADD, add: { ...ADD.add, text: "가".repeat(201) } },
+      { ...ADD, add: { ...ADD.add, rect: [1, 2, 3] } },
+      { ...ADD, add: { ...ADD.add, rect: [1, 2, 3, "4"] } },
+      { ...ADD, add: { ...ADD.add, rect: [1, 2, 3, 1e9] } },
+      { ...ADD, add: { ...ADD.add, setup: false } },
+      { ...ADD, add: { ...ADD.add, state: "" } },
+      { ...ADD, add: { ...ADD.add, colour: "red" } },
+      { ...IN, add: { ...IN.add, inside: "x" } },
+      { ...IN, add: { ...IN.add, inside: "12345" } },
+      { ...IN, add: { ...IN.add, inside: null } },
+      { ...HERE, add: { ...HERE.add, tag: "p" } },
+      { ...HERE, add: { ...HERE.add, inside: "2" } },
+      { ...HERE, add: { at: [1] } },
+      { ...EDIT, add: HERE.add },
+      { screen: "S-01", part: "2", question: "Q?", answer: "A", add: HERE.add },
+    ]) {
+      const res = await post({ notes: [bad] });
+      assert.equal(res.status, 400, `${JSON.stringify(bad)}: ${res.body}`);
+    }
+    assert.equal(kept().length, 0);
+    assert.equal((await post({ notes: [ADD, HERE, ROOT, IN] })).status, 200);
+    assert.deepEqual(kept().map(({ id, at, ...note }) => note), [
+      { screen: "S-01", add: { n: "6", path: "0>2", tag: "button", class: "wf-button is-primary", text: "Save it", rect: [16, 120, 343, 40], setup: true, state: "failed" }, memo: "Saves the plan" },
+      { screen: "S-02", add: { at: [60, 287], path: "1" }, memo: "Show who comes" },
+      { screen: "S-02", add: { at: [10, 20] }, memo: "A title here" },
+      { screen: "S-01", add: { n: "7", path: "1>0>0", tag: "strong", text: "데미안", inside: "2", rect: [28, 100, 50, 24], setup: true }, memo: "The book's title" },
+    ]);
+    assert.deepEqual(talk().map((entry) => entry.add.n || entry.add.at.join()), ["6", "60,287", "10,20", "7"]);
+    const run = await notes("--notes", "fermata");
+    assert.deepEqual(run.lines, [
+      "fermata notes: 4 from the page (fermata/)",
+      '1  S-01, add number 6 to button.wf-button.is-primary "Save it" (state "failed", html 0>2 drawn by setup, box 16,120,343,40), memo: Saves the plan',
+      "2  S-02, add at 60,287 (html 1), memo: Show who comes",
+      "3  S-02, add at 10,20, memo: A title here",
+      '4  S-01, add number 7 to strong "데미안" inside 2 (html 1>0>0 drawn by setup, box 28,100,50,24), memo: The book\'s title',
+    ]);
+    const answered = await notes("--reply", "1", "Part 6 is the Save button now.", "fermata");
+    assert.deepEqual(answered.lines, ["fermata reply: answered memo 1 (S-01, add number 6); no page is open"]);
+    reset();
+  });
+
+  test("bad arguments to --notes, --wait and --done end with exit 2", () => {
+    const cases = [
+      [["--for", "3"], /--for needs --wait/],
+      [["--notes", "--for", "3"], /--for needs --wait/],
+      [["--wait", "--for", "abc"], /--for takes seconds, from 0 to 86400, not "abc"/],
+      [["--wait", "--for"], /an option is missing its value/],
+      [["--notes", "--done"], /use one of --notes, --wait, --done and --reply/],
+      [["--reply", "1", "Yes", "--done"], /use one of --notes, --wait, --done and --reply/],
+      [["--reply", "1"], /an option is missing its value/],
+      [["--reply"], /an option is missing its value/],
+      [["--reply", "x", "Yes"], /--reply takes a memo's id, as --notes prints it, then the answer, not "x"/],
+      [["--reply", "1", "  "], /--reply's answer takes 1 to 2000 characters/],
+      [["--reply", "1", "Yes", "--app", "http://localhost:5173"], /use --reply with the folder only/],
+      [["--done", "--app", "http://localhost:5173"], /use --done with the folder only/],
+      [["--wait", "--port", "4747"], /use --wait with the folder only and --for/],
+      [["--notes", "nowhere"], /can't read nowhere[\\/]index\.html/],
+    ];
+    for (const [args, message] of cases) {
+      const run = script("serve.mjs", args, p.root);
+      assert.equal(run.code, 2, `${args.join(" ")}: ${run.out}${run.err}`);
+      assert.match(run.err, message, args.join(" "));
+    }
+  });
+});
+
+test("bad arguments end with exit 2 and say what is wrong", () => {
+  const p = project("spec");
+  try {
+    const cases = [
+      [["--n", "3"], /--n needs --show/],
+      [["--show", "http://127.0.0.1:1/#S-01", "--n", "x"], /--n takes a part's number, such as 3, not "x"/],
+      [["--show", "not an address"], /--show takes the page's address with a screen/],
+      [["--show", "http://127.0.0.1:1/#S-01", "--background"], /use --show with --n only/],
+      [["--stop", "fermata", "--port", "4747"], /use --stop with the folder only/],
+      [["fermata", "--port", "abc"], /--port takes a number from 1 to 65535, not "abc"/],
+      [["fermata", "--port", "70000"], /--port takes a number from 1 to 65535, not "70000"/],
+      [["fermata", "--run", "npm run dev"], /--run needs --app/],
+      [["fermata", "--app", "localhost:5173"], /--app takes the app's address, such as http:\/\/localhost:5173, not "localhost:5173"/],
+      [["fermata", "--app"], /an option is missing its value/],
+      [["fermata", "--nope"], /unknown argument --nope/],
+      [["nowhere"], /can't read nowhere[\\/]index\.html/],
+    ];
+    for (const [args, message] of cases) {
+      const run = script("serve.mjs", args, p.root);
+      assert.equal(run.code, 2, `${args.join(" ")}: ${run.out}${run.err}`);
+      assert.match(run.err, message, args.join(" "));
+    }
+  } finally { p.remove(); }
+});

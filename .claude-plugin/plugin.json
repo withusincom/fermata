@@ -1,0 +1,13 @@
+{
+  "name": "fermata",
+  "description": "Click through every screen before your agent writes the code. fermata draws the screens first, as a screen spec (화면설계서) you can click, with every case, and stops. It builds when you tell it to.",
+  "version": "0.1.0",
+  "author": {
+    "name": "withusin",
+    "url": "https://github.com/withusincom"
+  },
+  "homepage": "https://withusincom.github.io/fermata/",
+  "repository": "https://github.com/withusincom/fermata",
+  "license": "Apache-2.0",
+  "keywords": ["wireframe", "prototype", "screen-spec", "ui-spec", "design", "agent-skills"]
+}

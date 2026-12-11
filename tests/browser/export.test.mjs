@@ -1,0 +1,451 @@
+// export.mjs in a browser: a PDF with a cover and every screen, and an SVG for each screen and
+// state, which a browser reads as SVG, made of shapes and text only, with the parts, marks and
+// numbers in their groups and its boxes where the page draws them; a scoped run that keeps the
+// other screens' files, a whole run that removes those of screens gone, units with no screen and
+// skeletons, the spec's other files as they were and no temporary file left. One browser for each
+// run of export.mjs, and one of the tests' own to read the files and the page.
+
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { pathToFileURL } from "node:url";
+import { after, before, describe, test } from "node:test";
+import { SKILL, project, removeDir, scriptAsync, tempDir } from "../helpers.mjs";
+import { launch } from "./cdp.mjs";
+import { RUN_MS, SKIP } from "./support.mjs";
+
+const WANT = "#d13d00"; // --fm-want in fermata.css
+// The wireframe's own grays (--wf-* in fermata.css, after Figma's Simple Design System).
+const WF = { ink: "#1e1e1e", muted: "#757575", hint: "#b3b3b3", line: "#d9d9d9", fill: "#f5f5f5", primary: "#2c2c2c" };
+
+// export.mjs with a temporary folder of its own (TMPDIR, TEMP, TMP): `browsers` counts the folders
+// it made there for a browser, `left` lists what of its own it left behind.
+async function exporter(args, cwd) {
+  const temp = tempDir("fermata-test-tmp-");
+  const seen = new Set();
+  const poll = () => {
+    try { for (const name of readdirSync(temp)) if (name.startsWith("fermata-export-")) seen.add(name); } catch { /* removed */ }
+  };
+  const timer = setInterval(poll, 20);
+  try {
+    const run = await scriptAsync("export.mjs", args, { cwd, timeout: RUN_MS, env: { TMPDIR: temp, TEMP: temp, TMP: temp } });
+    poll();
+    return { ...run, browsers: seen.size, left: readdirSync(temp).filter((name) => name.startsWith("fermata-")) };
+  } finally {
+    clearInterval(timer);
+    removeDir(temp);
+  }
+}
+
+// Every file under root but those in fermata/export, with a hash of its bytes.
+function snapshot(root) {
+  const files = new Map();
+  const walk = (folder) => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      const path = join(folder, entry.name);
+      const rel = relative(root, path).split("\\").join("/");
+      if (rel === "fermata/export") continue;
+      if (entry.isDirectory()) walk(path);
+      else files.set(rel, createHash("sha1").update(readFileSync(path)).digest("hex"));
+    }
+  };
+  walk(root);
+  return files;
+}
+
+const unescape = (text) => text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+// The texts of an SVG, in order.
+const textsOf = (svg) => [...svg.matchAll(/<text\b[^>]*>([^<]*)<\/text>/g)].map((m) => unescape(m[1]));
+// What a group holds, from its opening tag to its closing one (groups of one level only nest
+// inside it, so the first closing tag at its depth ends it).
+function group(svg, id) {
+  const start = svg.indexOf(`<g id="${id}"`);
+  if (start < 0) return null;
+  if (svg.startsWith("/>", svg.indexOf(">", start) - 1)) return "";
+  let depth = 0;
+  const re = /<g\b[^>]*?(\/)?>|<\/g>/g;
+  re.lastIndex = start;
+  for (let m; (m = re.exec(svg));) {
+    if (m[0] === "</g>") depth -= 1;
+    else if (!m[1]) depth += 1;
+    if (depth === 0) return svg.slice(start, m.index + m[0].length);
+  }
+  return null;
+}
+const pagesIn = (file) => (readFileSync(file).toString("latin1").match(/\/Type\s*\/Page(?![A-Za-z])/g) || []).length;
+
+// The tests' own browser: whether a file reads as SVG, and where things are on the spec page and
+// in an SVG, each [left, top, width, height] from the device's top-left corner.
+async function reader() {
+  const browser = await launch();
+  const tab = await browser.open("about:blank", { width: 1400, height: 900 });
+  return {
+    close: () => browser.close(),
+    async svg(file) {
+      await tab.goto(pathToFileURL(file).href);
+      return tab.eval(`({
+        root: document.documentElement.localName,
+        ns: document.documentElement.namespaceURI,
+        errors: document.getElementsByTagName("parsererror").length,
+        title: document.querySelector("svg > title")?.textContent,
+      })`);
+    },
+    // The first shape of each part, and the circle of each number, against the frame's own shape.
+    async svgBoxes(file, parts, numbers) {
+      await tab.goto(pathToFileURL(file).href);
+      return tab.eval(`(() => {
+        const frame = document.querySelector("#device > :first-child").getBBox();
+        const box = (b) => [b.x - frame.x, b.y - frame.y, b.width, b.height];
+        return {
+          parts: ${JSON.stringify(parts)}.map((n) => box(document.querySelector("#part-" + n + " > :is(rect, circle, path)").getBBox())),
+          numbers: ${JSON.stringify(numbers)}.map((n) => box(document.querySelector("#number-" + n + " > circle:last-of-type").getBBox())),
+        };
+      })()`);
+    },
+    async pageBoxes(page, id, parts, numbers) {
+      await tab.goto(`${page}#${id}`);
+      await tab.until(`document.querySelector(".fm-badge") && [...document.querySelectorAll(".fm-badge")].every((b) => b.hidden || b.style.left)`);
+      await tab.eval("new Promise((done) => setTimeout(() => done(true), 300))");
+      return tab.eval(`(() => {
+        const device = document.querySelector(".fm-device").getBoundingClientRect();
+        const box = (el) => { const r = el.getBoundingClientRect(); return [r.left - device.left, r.top - device.top, r.width, r.height]; };
+        const badge = (n) => [...document.querySelectorAll(".fm-badge")].find((b) => b.textContent === String(n));
+        return {
+          parts: ${JSON.stringify(parts)}.map((n) => box([...document.querySelectorAll('.fm-screen [data-n="' + n + '"]')].find((el) => el.getClientRects().length))),
+          numbers: ${JSON.stringify(numbers)}.map((n) => box(badge(n))),
+        };
+      })()`);
+    },
+    // export-page.js run in the spec page, as export.mjs runs it, with notes the user left there.
+    async copies(page, id, notes) {
+      await tab.goto(`${page}#${id}`);
+      await tab.eval(`localStorage.setItem("fermata-notes:" + location.pathname.replace(/index\\.html?$/i, "") + ":" + document.title, ${JSON.stringify(JSON.stringify({ notes }))}), true`);
+      await tab.goto(`${page}#${id}`);
+      await tab.until(`document.querySelector(".fm-badge") && [...document.querySelectorAll(".fm-badge")].every((b) => b.hidden || b.style.left)`);
+      const shown = await tab.eval(`document.querySelector(".fm-spec").textContent`);
+      const code = readFileSync(join(SKILL, "scripts/export-page.js"), "utf8");
+      const got = await tab.eval(`(() => {\n${code}\nreturn fermataExport({ html: true });\n})()`);
+      return { shown, ...got };
+    },
+  };
+}
+
+// Each box within 2px of where the page has it: a shape's stroke sits half its width inside its box.
+function near(actual, expected, what) {
+  actual.forEach((box, i) => box.forEach((v, k) => {
+    assert.ok(Math.abs(v - expected[i][k]) <= 2, `${what} ${i}: ${JSON.stringify(box)} is not near ${JSON.stringify(expected[i])}`);
+  }));
+}
+
+describe("export.mjs on a spec", { skip: SKIP, timeout: 4 * RUN_MS }, () => {
+  let p;
+  let whole;
+  let scoped;
+  let before1;
+  let after1;
+  let read;
+  const svgDir = () => p.path("fermata/export/svg");
+  const svgOf = (name) => readFileSync(join(svgDir(), name), "utf8");
+  let first; // the SVGs the whole run made, before the scoped run
+
+  before(async () => {
+    p = project("spec");
+    // SVGs of a screen and a state the spec doesn't have, for the whole run to remove.
+    p.write("fermata/export/svg/S-99.svg", "<svg/>");
+    p.write("fermata/export/svg/S-02--gone.svg", "<svg/>");
+    before1 = snapshot(p.root);
+    whole = await exporter(["fermata"], p.root);
+    after1 = snapshot(p.root);
+    first = new Map(readdirSync(svgDir()).map((name) => [name, svgOf(name)]));
+    p.write("fermata/export/svg/S-99.svg", "<svg/>");
+    scoped = await exporter(["fermata", "--feature", "Save a plan"], p.root);
+    read = await reader();
+  });
+  after(async () => {
+    await read?.close();
+    p?.remove();
+  });
+
+  test("all screens: a PDF and an SVG for each screen and state, a line for each file, and one browser", () => {
+    assert.equal(whole.code, 0, whole.out + whole.err);
+    const pdf = join("fermata", "export", "Plans screen spec.pdf");
+    const svg = (name) => join("fermata", "export", "svg", name);
+    const pages = Number((whole.lines[1].match(/ {2}(\d+) pages$/) || [])[1]);
+    assert.deepEqual(whole.lines, [
+      "fermata export: fermata/ — all screens, PDF and SVG",
+      `${pdf}  ${pages} pages`,
+      svg("S-01.svg"), svg("S-02.svg"), svg("S-02--same.svg"), svg("S-02--failed.svg"), svg("S-02--failedSame.svg"),
+      svg("S-03.svg"), svg("S-04.svg"),
+      "SKIP  S-05  no screen: no SVG",
+      `8 files: a PDF of ${pages} pages and 7 SVGs`,
+    ]);
+    assert.equal(whole.browsers, 1);
+  });
+
+  test("the PDF: a cover, then each screen from a new page, with links from the cover to them", () => {
+    const file = p.path("fermata/export/Plans screen spec.pdf");
+    const bytes = readFileSync(file);
+    assert.equal(bytes.subarray(0, 4).toString("latin1"), "%PDF");
+    const pages = pagesIn(file);
+    assert.ok(pages >= 1 + 5, `${pages} pages`);
+    assert.match(whole.lines[1], new RegExp(`  ${pages} pages$`));
+    const text = bytes.toString("latin1");
+    for (const id of ["S-01", "S-02", "S-03", "S-04", "S-05"]) assert.match(text, new RegExp(`/Dest /fx-${id}\\b`), id);
+    assert.match(text, /\/Title \(Plans screen spec\)/);
+    // A screen's ways in link to those screens' pages too: S-01 is on the cover twice, and S-02 and
+    // S-03 are entered from it; S-04 is on the cover, and S-01 is entered from it.
+    const links = (id) => (text.match(new RegExp(`/Dest /fx-${id}\\b`, "g")) || []).length;
+    assert.deepEqual([links("S-01"), links("S-04")], [4, 2]);
+  });
+
+  test("a run of all screens removes the SVGs of screens and states the spec doesn't have", () => {
+    assert.deepEqual([...first.keys()].sort(), ["S-01.svg", "S-02--failed.svg", "S-02--failedSame.svg", "S-02--same.svg", "S-02.svg", "S-03.svg", "S-04.svg"]);
+  });
+
+  test("each SVG reads as SVG, holds shapes and text only, and is named after its screen", async () => {
+    for (const [name, svg] of first) {
+      const got = await read.svg(join(svgDir(), name));
+      assert.deepEqual([got.root, got.ns, got.errors], ["svg", "http://www.w3.org/2000/svg", 0], name);
+      assert.ok(!/<foreignObject|<image\b|<img\b|data:/i.test(svg), name);
+      assert.ok(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg" '), name);
+      for (const id of ["device", "screen", "marks", "numbers"]) assert.ok(group(svg, id) !== null, `${name} has ${id}`);
+      assert.ok(svg.lastIndexOf('<g id="numbers"') > svg.lastIndexOf('<g id="marks"'), `${name}: the numbers are on top`);
+    }
+    assert.equal((await read.svg(join(svgDir(), "S-01.svg"))).title, "S-01 Start");
+    assert.equal((await read.svg(join(svgDir(), "S-02--failed.svg"))).title, "S-02 Saved (Not saved)");
+  });
+
+  test("S-01: its words as text, each part a group, its numbers, and its wanted part's box in the page's color", () => {
+    const svg = first.get("S-01.svg");
+    assert.deepEqual(textsOf(group(svg, "screen")), ["Name", "Next", "Plan A", "Plan B", "Compare", "Version 1"]);
+    for (const id of ["part-1", "part-2", "part-3", "part-3.2", "part-4", "part-5"]) assert.ok(group(svg, id), id);
+    assert.ok(!svg.includes('id="part-3.3"'), "a hidden row has no group");
+    assert.deepEqual(textsOf(group(svg, "numbers")), ["1", "2", "3", "4", "5"]);
+    assert.match(group(svg, "number-3"), new RegExp(`fill="${WANT}"`));
+    assert.match(group(svg, "number-1"), /fill="#1b1b1b"/);
+    // Part 3 (two rows showing) has a want of its own: a solid box round each row.
+    const marks = group(svg, "marks").match(/<rect\b[^>]*>/g);
+    assert.equal(marks.length, 2);
+    for (const mark of marks) {
+      assert.match(mark, new RegExp(`stroke="${WANT}"`));
+      assert.ok(!mark.includes("stroke-dasharray"), mark);
+    }
+    assert.match(group(svg, "part-4"), /text-decoration="underline"[^>]*>Compare</);
+  });
+
+  test("a state's SVG has what that state shows", () => {
+    assert.ok(textsOf(first.get("S-02--failed.svg")).includes("Couldn't save"));
+    assert.ok(textsOf(first.get("S-02--failed.svg")).includes("Not saved"));
+    assert.ok(!textsOf(first.get("S-02.svg")).includes("Couldn't save"));
+  });
+
+  test("an SVG's boxes and numbers are where the page draws them", async () => {
+    const page = pathToFileURL(p.path("fermata/index.html")).href;
+    const parts = [1, 2];
+    const numbers = [1, 2, 3, 4, 5];
+    const want = await read.pageBoxes(page, "S-01", parts, numbers);
+    const got = await read.svgBoxes(join(svgDir(), "S-01.svg"), parts, numbers);
+    near(got.parts, want.parts, "part");
+    near(got.numbers, want.numbers, "number");
+  });
+
+  test("the spec's other files are as they were, and nothing is left in the temporary folder", () => {
+    assert.deepEqual(after1, before1);
+    assert.deepEqual(whole.left, []);
+    assert.deepEqual(scoped.left, []);
+  });
+
+  test("a feature's run makes its own PDF and rewrites its screens' SVGs only", () => {
+    assert.equal(scoped.code, 0, scoped.out + scoped.err);
+    const pdf = join("fermata", "export", "Plans screen spec - Save a plan.pdf");
+    const svg = (name) => join("fermata", "export", "svg", name);
+    assert.deepEqual(scoped.lines.slice(0, 2), ['fermata export: fermata/ — feature "Save a plan", PDF and SVG', `${pdf}  ${pagesIn(p.path(pdf))} pages`]);
+    assert.deepEqual(scoped.lines.slice(2, -1), [svg("S-01.svg"), svg("S-02.svg"), svg("S-02--same.svg"), svg("S-02--failed.svg"), svg("S-02--failedSame.svg")]);
+    assert.ok(pagesIn(p.path(pdf)) >= 1 + 2);
+    // S-02 is entered from S-01, in this PDF: a link, beside the cover's two. S-01 is entered from
+    // S-04, not in it: no link.
+    const text = readFileSync(p.path(pdf)).toString("latin1");
+    assert.equal((text.match(/\/Dest \/fx-S-01\b/g) || []).length, 3);
+    assert.ok(!text.includes("/Dest /fx-S-04"));
+    assert.equal(scoped.browsers, 1);
+    // The whole spec's PDF, the other screens' SVGs and a file of a screen not in the feature stay.
+    assert.ok(statSync(p.path("fermata/export/Plans screen spec.pdf")).size > 0);
+    for (const name of ["S-03.svg", "S-04.svg"]) assert.equal(svgOf(name), first.get(name), name);
+    assert.equal(svgOf("S-99.svg"), "<svg/>");
+  });
+});
+
+describe("export.mjs on rough places and skeletons", { skip: SKIP, timeout: 2 * RUN_MS }, () => {
+  let p;
+  let run;
+  const svgOf = (name) => readFileSync(p.path("fermata/export/svg", name), "utf8");
+  before(async () => {
+    p = project("rough");
+    run = await exporter(["fermata"], p.root);
+  });
+  after(() => p?.remove());
+
+  test("every screen, skeletons too, in the PDF and as SVGs", () => {
+    assert.equal(run.code, 0, run.out + run.err);
+    assert.match(run.lines[1], /Rough screen spec\.pdf {2}\d+ pages$/);
+    assert.ok(pagesIn(p.path("fermata/export/Rough screen spec.pdf")) >= 1 + 4);
+    assert.deepEqual(readdirSync(p.path("fermata/export/svg")).sort(), ["S-01.svg", "S-02.svg", "S-03.svg", "S-04--empty.svg", "S-04.svg"]);
+  });
+
+  test("a wf-rough is a gray dashed box; a part whose row isn't whole a dashed open circle for its number, in the page's color with a want too, and with a question a \"?\" on it; a want's box solid", () => {
+    const svg = svgOf("S-01.svg");
+    const rough = group(svg, "screen").match(/<rect\b[^>]*stroke-dasharray[^>]*>/g);
+    assert.equal(rough.length, 2);
+    for (const box of rough) assert.match(box, new RegExp(`stroke="${WF.muted}" stroke-width="1" stroke-dasharray`));
+    assert.ok(textsOf(svg).includes("위쪽 메뉴: 홈, 테마, 설정"));
+    const marks = group(svg, "marks").match(/<rect\b[^>]*>/g);
+    assert.equal(marks.length, 1);
+    assert.match(marks[0], new RegExp(`stroke="${WANT}" stroke-width="2"/>`));
+    const rings = group(svg, "numbers").match(/<circle\b[^>]*stroke=[^>]*>/g);
+    assert.equal(rings.length, 2);
+    assert.match(rings[0], /fill="#ffffff" stroke="#1b1b1b"[^>]*stroke-dasharray/);
+    assert.match(rings[1], new RegExp(`fill="#ffffff" stroke="${WANT}"[^>]*stroke-dasharray`));
+    // Each with a question: a "?" in white on an ink circle, at its top right, over the number.
+    for (const n of [1, 2]) {
+      const number = svg.match(new RegExp(`<g id="number-${n}">([\\s\\S]*?)</g>`))[1];
+      // The number's paper ring and circle, then the "?"'s paper ring and circle.
+      const [, ring, , dot] = [...number.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)" ([^>]*)\/>/g)];
+      assert.match(dot[4], /^fill="#1b1b1b"$/);
+      assert.ok(+dot[1] > +ring[1] && +dot[2] < +ring[2], number);
+      assert.match(number, /fill="#ffffff">\?<\/text>/);
+    }
+  });
+
+  test("a skeleton's SVG: its title and rough places, with no part and no number", () => {
+    const svg = svgOf("S-02.svg");
+    assert.deepEqual(textsOf(svg), ["테마", "테마 목록", "테마 표: 수집처 켜고 끄기, 걸음마다 나온 수"]);
+    assert.ok(!svg.includes('id="part-'));
+    assert.equal(group(svg, "numbers"), "");
+    assert.equal(group(svg, "marks"), "");
+  });
+});
+
+describe("export.mjs on a wireframe's controls", { skip: SKIP, timeout: 2 * RUN_MS }, () => {
+  let p;
+  let run;
+  let read;
+  let svg;
+  const svgOf = (name) => readFileSync(p.path("fermata/export/svg", name), "utf8");
+  before(async () => {
+    p = project("controls");
+    run = await exporter(["fermata"], p.root);
+    svg = svgOf("S-01.svg");
+    read = await reader();
+  });
+  after(async () => {
+    await read?.close();
+    p?.remove();
+  });
+
+  test("a title a file can't be named with makes a name it can; the cover links only the screens in the PDF", () => {
+    assert.equal(run.code, 0, run.out + run.err);
+    assert.deepEqual(run.lines.slice(1, -2), [
+      `${join("fermata", "export", "Controls a b spec.pdf")}  ${pagesIn(p.path("fermata/export/Controls a b spec.pdf"))} pages`,
+      join("fermata", "export", "svg", "S-01.svg"),
+      join("fermata", "export", "svg", "S-01--failed.svg"),
+      join("fermata", "export", "svg", "S-02.svg"),
+    ]);
+    assert.equal(run.lines.at(-2), "SKIP  S-03  no screen: no SVG");
+    // The cover, the profile and its other state, the members (device, then a table that runs on),
+    // and the unit with no screen.
+    assert.ok(pagesIn(p.path("fermata/export/Controls a b spec.pdf")) >= 6);
+    // flows.js lists S-04, which isn't written: named on the cover, but no link.
+    const text = readFileSync(p.path("fermata/export/Controls a b spec.pdf")).toString("latin1");
+    for (const id of ["S-01", "S-02", "S-03"]) assert.match(text, new RegExp(`/Dest /fx-${id}\\b`), id);
+    assert.ok(!text.includes("/Dest /fx-S-04"));
+  });
+
+  test("controls: values a script set, hints, the picked option, toggles on and off, ticks, an icon", async () => {
+    const texts = textsOf(svg);
+    for (const word of ["Profile &", "you", "Done", "Your name", "ann@example.com", "Weekly", "Reminders", "Sounds", "Show my plans", "Small", "Large", "Profile photo", "Badges earned, as the app lists them", "Delete", "Save"]) {
+      assert.ok(texts.includes(word), `${word} in ${JSON.stringify(texts)}`);
+    }
+    assert.ok(!texts.includes("Couldn't save the profile"));
+    assert.ok(textsOf(svgOf("S-01--failed.svg")).includes("Couldn't save the profile"));
+    // A field white with a light 1px border; a hint in light gray, a value in ink.
+    for (const part of ["part-2", "part-3", "part-4"]) {
+      assert.match(group(svg, part), new RegExp(`^<g id="${part}">\\s*<rect\\b[^>]*fill="#ffffff" stroke="${WF.line}" stroke-width="1"/>`), part);
+    }
+    assert.match(group(svg, "part-2"), new RegExp(`fill="${WF.hint}">Your name<`));
+    assert.match(group(svg, "part-3"), new RegExp(`fill="${WF.ink}">ann@example\\.com<`));
+    // A text that wraps: a line for each line the page drew (how many, the font decides), which
+    // put together say the whole text, no word lost or cut.
+    const help = textsOf(group(svg, "part-9"));
+    assert.ok(help.length >= 2, `one line: ${JSON.stringify(help)}`);
+    assert.equal(help.join(" "), "A line of help long enough to wrap onto a second line in the phone, kept where the page breaks it.");
+    // The dropdown's arrow, a triangle.
+    assert.match(group(svg, "part-4"), new RegExp(`<path d="M[\\d. ]+H[\\d.]+L[\\d. ]+Z" fill="${WF.ink}"/>`));
+    // Toggles: the track dark and the knob at the right when on, gray and at the left when off.
+    const facts = await read.svg(p.path("fermata/export/svg/S-01.svg"));
+    assert.deepEqual([facts.root, facts.errors], ["svg", 0]);
+    const knob = (part) => {
+      const g = group(svg, part);
+      const track = g.match(/<rect x="([\d.]+)"[^>]*width="([\d.]+)"[^>]*fill="(#\w+)"/);
+      const circle = g.match(/<circle cx="([\d.]+)"[^>]*fill="(#\w+)"/);
+      return { fill: track[3], right: Number(circle[1]) > Number(track[1]) + Number(track[2]) / 2, knob: circle[2] };
+    };
+    assert.deepEqual(knob("part-5"), { fill: WF.primary, right: true, knob: "#ffffff" });
+    assert.deepEqual(knob("part-6"), { fill: WF.line, right: false, knob: "#ffffff" });
+    // A ticked box in the main button's gray (the screen's accent-color), and the picked radio
+    // with its dot.
+    assert.match(group(svg, "part-7"), new RegExp(`<rect\\b[^>]*fill="${WF.primary}"/>\\s*<path d="[^"]+" fill="none"[^>]*stroke="#ffffff"`));
+    assert.equal((group(svg, "part-8.2").match(/<circle\b/g) || []).length, 2);
+    assert.match(group(svg, "part-8.2"), new RegExp(`<circle\\b[^>]*fill="${WF.primary}"/>`));
+    assert.equal((group(svg, "part-8").match(/<circle\b/g) || []).length, 1);
+    // A disabled button in SDS's disabled grays; the primary button dark, its icon in its color.
+    assert.match(group(svg, "part-12"), new RegExp(`<rect\\b[^>]*fill="${WF.line}" stroke="${WF.hint}" stroke-width="1"/>`));
+    assert.match(group(svg, "part-12"), new RegExp(`fill="${WF.hint}">Delete<`));
+    assert.match(group(svg, "part-13"), new RegExp(`^<g id="part-13">\\s*<rect\\b[^>]*fill="${WF.primary}" stroke="${WF.primary}" stroke-width="1"/>`));
+    assert.match(group(svg, "part-13"), /<g transform="translate\([\d. ]+\) scale\(0\.5 0\.5\)" fill="none" stroke="#f5f5f5" stroke-width="3">\s*<path d="M4 12l5 5L20 6"\/>/);
+    assert.match(group(svg, "part-1"), /text-decoration="underline"[^>]*>Done</);
+  });
+
+  test("a desktop's SVG: a row wider than the frame cut at it, a text area's lines, a picture's place", () => {
+    const desk = svgOf("S-02.svg");
+    assert.match(desk, /<clipPath id="clip-1">/);
+    assert.match(desk, /<g id="screen" clip-path="url\(#clip-1\)">/);
+    const texts = textsOf(desk);
+    for (const word of ["Members", "Ann Lee", "Joined 2026-11-02", "See you on Friday.", "Bring the book.", "A row wider than the frame"]) {
+      assert.ok(texts.includes(word), word);
+    }
+    // A picture's place in the screen's grays: a light box with a cross.
+    assert.match(group(desk, "part-15"), new RegExp(`<rect\\b[^>]*fill="${WF.fill}" stroke="${WF.line}" stroke-width="1"/>\\s*<path d="[^"]+" stroke="${WF.line}" stroke-width="1"/>`));
+    // A row's button filled, with a light 1px border, unlike a field.
+    assert.match(group(desk, "part-5"), new RegExp(`^<g id="part-5">\\s*<rect\\b[^>]*fill="${WF.fill}" stroke="${WF.line}" stroke-width="1"/>`));
+    // The desktop's frame: a thicker top, drawn as a ring.
+    assert.match(group(desk, "device"), /<path d="[^"]+" fill-rule="evenodd" fill="#1b1b1b"\/>/);
+  });
+
+  test("an SVG's controls are where the page draws them", async () => {
+    const page = pathToFileURL(p.path("fermata/index.html")).href;
+    const parts = [2, 3, 4, 5, 10, 12, 13];
+    const numbers = [1, 4, 7, 13];
+    const want = await read.pageBoxes(page, "S-01", parts, numbers);
+    const got = await read.svgBoxes(p.path("fermata/export/svg/S-01.svg"), parts, numbers);
+    near(got.parts, want.parts, "part");
+    near(got.numbers, want.numbers, "number");
+  });
+
+  test("the PDF's copy of the page has the values a script set, and none of the user's notes or the page's buttons", async () => {
+    const page = pathToFileURL(p.path("fermata/index.html")).href;
+    const got = await read.copies(page, "S-01", [
+      { screen: "S-01", part: "2", field: "name", from: "Name", to: "Full name" },
+    ]);
+    assert.ok(got.shown.includes("Full name"), "the page shows the note");
+    const spec = `${got.head}${got.table}`;
+    assert.ok(!spec.includes("Full name"), spec);
+    assert.ok(spec.includes("<strong><span class=\"fm-edit\">Name</span></strong>"), spec);
+    assert.ok(!/contenteditable|fm-undo|is-noted|is-picked/.test(spec));
+    assert.match(got.device, /<input class="wf-input" data-n="3" placeholder="E-mail" value="ann@example\.com">/);
+    assert.match(got.device, /<option selected="">Weekly<\/option>/);
+    assert.match(got.device, /<input type="checkbox" data-n="7" checked="">/);
+    assert.match(got.device, /<input type="checkbox" class="wf-toggle" data-n="6">/);
+    assert.ok(!/fm-toast/.test(got.device));
+  });
+});

@@ -1,0 +1,3471 @@
+/* fermata 0.1.0 */
+/*
+ * fermata runtime: one screen spec page.
+ * Top: from flows.js, the entry pages as tabs; under the selected one, its features, the selected
+ *      feature's `goal` in a faint line, and the
+ *      current screen between the screens of the selected feature that lead to it and those it
+ *      leads to, each a card with a small preview (and the units with no screen right beside it
+ *      in the list, each a card without one),
+ *      or else a tab per screen (when there are two or more). `#S-01` in the address opens that screen.
+ * Left: the screen's wireframe in a device frame, with numbered badges, and a toolbar above it:
+ *       Spec | Live (below), then its `states`, and last the button that adds a number (below).
+ * Right: the screen's own block, as a part's: its id, name and version on the first line; under
+ *        them its fields (what it does, its `purpose`; what must be true for it, `pre`; where it is
+ *        entered from: the other screens' parts that move to it, back moves left out, each screen's
+ *        id a link to it, a menu many screens share once, last, its screens in its tooltip), its
+ *        `want`, its own outcomes by case (what happens as it opens, each with how to test it
+ *        last), and its `unsure`;
+ *        then the description table built from `items` (none without items), a part a block, one
+ *        under another: on its first line its number, name and kind; under them, as
+ *        wide as the table, its fields in a functional spec's order (what it does `desc`, its own
+ *        `pre`, default, rules, data, processing `process`; `na`, the cases it can't have, not
+ *        shown), its `want`, its outcomes by case (byCase), each with how to test it last, then
+ *        its `unsure`, and last its `example`.
+ *        A screen the app has today (`source`) also shows whether it was checked in the running
+ *        app; its files and where the code says each thing (`from`) show only as a tooltip, on
+ *        that line or that part's name; `want` and `unsure` show as tagged boxes, the code places
+ *        in brackets in their texts only in the tooltip too. Each outcome: its tag and `when` on a
+ *        first line, what happens after `when` when it is one sentence, and under them when it is
+ *        more. A text of sentences shows a sentence a line (linesOf), its asides in brackets faint.
+ *        Beside the device when there is room for it, as tall as the toolbar and the device and
+ *        scrolling in that height; else in a panel at the window's right, over the device's right
+ *        side, which folds away (kept per page in localStorage); on a narrow page, under the device.
+ * Pressing a badge, or a number in the table, picks that part: a box in ink around it on the
+ * screen, a ring on its badge and its row's number, and its block in the spec on a light gray
+ * ground with an ink rule down its left, its row scrolled into view (the panel opened first), or,
+ * from the table, the part; and the talk box opens for it (below). The screen's id opens it for
+ * the screen, its own block on the same ground. The same number again, Esc, or another screen
+ * lets it go; another state of the screen keeps it. None of it on paper or in look mode.
+ * What isn't in the app yet shows in the page's one color (--fm-want in fermata.css): the `want`
+ * tag, the number of a part with a `want` on itself or an outcome, a box around a part with its
+ * own, and a dot beside the id of a screen that has a `want` or is new. Look mode shows none of it.
+ * What isn't written exactly or whole yet is gray and dashed: a `wf-rough` box on the wireframe
+ * (fermata.css alone), the card and tab of a skeleton, a screen with `wf-rough` and no items, and
+ * the number of a part whose row isn't whole yet (partGaps: what check.mjs warns about on a
+ * detailed feature's screens, held here on every screen but a unit with no screen), on its badge
+ * and in the table, an open dashed circle (in the page's color when the part has a `want` on it);
+ * and so, dashed, the id in the head of a screen whose own block isn't whole yet (screenGaps: a
+ * `pre` with no outcome or `na` for when it isn't true).
+ * A question (`unsure`) with no answer yet puts a small "?" on the top right of the number of its
+ * part (one on itself or an outcome), on its badge and in the table, or of the id of its screen
+ * (one of its own), in its head, its card and its tab; a "!" in its place while one of them is to
+ * be answered before building (`risky: true`). Once each of those questions has an answer, sent
+ * or not, the mark goes. Neither in look mode.
+ * A unit with no screen (`device: "none"`) shows only the right side, centred: no device, badges,
+ * states or Spec | Live, and its setup never runs.
+ * Look mode (`index.html?look#S-01`): only the device, for look.mjs's screenshots. With
+ * `&press=…` it first presses parts in order, by number (`4`, `1=text`) or by place on the image
+ * (`@512,830`, `@512,830=text`), and shows no badges (look.mjs --walk).
+ * Served by serve.mjs: with --app (<meta name="fermata-app">), a screen the app has today with an
+ * address in it gets Spec | Live in the toolbar, and Live shows the app there in the device;
+ * serve.mjs --show (<meta name="fermata-events">) moves the page to a screen. Opened as a file,
+ * neither shows.
+ * Notes: the user can change the table's texts in place (names, purpose, the lines of a screen's
+ * pre and of a part's desc, pre, default, rules, data, process and example, and an outcome's when,
+ * text and message, a screen's own outcomes included), and answer a question (`unsure`) under it, by
+ * picking one of its choices or writing an answer; a text shown a sentence a line shows whole
+ * while it is changed. The spec's files never change: each is a note, kept in this browser until
+ * sent, and drawn dashed in the page's color. Served by serve.mjs, the bar at the bottom sends
+ * them to the server for the agent, and the page shows them as sent until serve.mjs --done reloads
+ * it; opened as a file, it copies them as text to paste to the agent. Look mode shows none of it.
+ * The talk box, at the window's bottom in the middle: on its first line the part, the screen or
+ * the number to add, under it what the user and the AI said there in turn, and a line to write a
+ * question or request in. Served, Send posts it at once as a memo; three dots wait under it until
+ * the AI answers (serve.mjs --reply, an event) or is done with it, and what was said stays
+ * (GET /__fermata/talk). Opened as a file, Send copies it as a note to paste to the agent.
+ * Adding a number: with the toolbar's last button on, the screen's setup hears nothing, the
+ * innermost element under the pointer that shows is tinted, and pressing it puts the next number
+ * on it, dashed in the page's color, and opens the talk box for it, to say what it does; the box's
+ * first line lists it and the elements it is in, out to the screen's frame, and pressing one moves
+ * the number there. An element in a numbered part gets a number in that part; an element with a
+ * number of its own is picked, as its badge is; pressing the screen's frame itself opens the box
+ * for what to add to the screen there. Once sent, the dashed number stays until the AI is done
+ * (the page reloads). Neither in look mode or print.
+ *
+ * Classic script (no modules, no build) so it also runs from file://.
+ *   fermata.screen("S-01", { name, purpose, pre, outcomes, na, device, version, updated, states,
+ *                            html, items, setup, source, route, url, seen, want, unsure })
+ */
+(() => {
+  "use strict";
+
+  const BADGE = 22; // keep in sync with --fm-badge in fermata.css
+  const NO_BUBBLE = new Set(["focus", "blur", "mouseenter", "mouseleave", "load", "error", "scroll"]);
+  const CONTROLS = "input, select, textarea, button";
+  // A route's parameters (:id, [id], [...slug], {id}, *), as look.mjs reads them.
+  const ROUTE_PARAM = /:[\p{L}\p{N}_]+|\[[^\]]*\]|\{[^}]*\}|\*/u;
+  const HOT_MS = 5000; // how long a part named by serve.mjs --show --n stands out
+  // A part of one name that moves to a screen from this many other screens or more is a menu they
+  // share (a sidebar, a tab bar): its ways in show once, not a line per screen.
+  const MENU_SCREENS = 4;
+
+  // Look mode: fermata.css hides all but the device, and each badge placement writes
+  // the page's height to <html data-fm-height>, so look.mjs can size its screenshot.
+  const LOOK = new URLSearchParams(location.search).has("look");
+  if (LOOK) document.documentElement.classList.add("fm-look");
+  // Badges are placed before the next frame; in look mode on a timer instead, because a
+  // headless browser may read the page without drawing a frame (look.mjs's height pass).
+  const nextFrame = LOOK ? (fn) => setTimeout(fn) : (fn) => requestAnimationFrame(fn);
+  const cancelFrame = LOOK ? (id) => clearTimeout(id) : (id) => cancelAnimationFrame(id);
+  // The page's height from its top, as look mode writes it.
+  const pageHeight = (s) => Math.ceil(s.page.getBoundingClientRect().bottom + window.scrollY);
+
+  const LABELS = {
+    ko: {
+      no: "번호", item: "항목", desc: "설명", what: "기능 설명",
+      rules: "규칙", default: "기본 상태", data: "데이터", process: "시스템 처리",
+      pre: "사전조건", entered: "들어오는 곳",
+      how: "테스트", example: "예시", toast: "토스트", missing: "아직 없는 화면", before: "이전 화면", after: "다음 화면",
+      screens: (n) => `${n}개 화면`,
+      codeOnly: "코드로만 확인", checked: "실제 화면 확인", fresh: "새 화면", added: "새로 추가", want: "변경 예정", unsure: "확인 필요",
+      spec: "설계서", live: "라이브", newTab: "새 탭에서 열기", side: "설명 패널",
+      send: "보내기", copy: "복사", copied: "복사했어요", sendFailed: "보내지 못했어요", sent: "보냄", undo: "되돌리기",
+      reply: "직접 입력", close: "닫기", addNumber: "번호 추가",
+      ask: "묻거나 바꿀 것을 적어 주세요", askNew: "무슨 기능인지 적어 주세요", askHere: "여기에 더할 것을 적어 주세요",
+      // What an element is, in a word, where a number to add can move (stepText).
+      step: {
+        row: "행", list: "목록", item: "항목", bar: "막대", text: "글", title: "제목", button: "버튼", link: "링크",
+        input: "입력", select: "선택", toggle: "토글", area: "영역", message: "문구", table: "표", cell: "칸",
+        image: "그림", label: "라벨", line: "선", form: "양식", menu: "메뉴",
+      },
+      kind: {
+        input: "입력", button: "버튼", link: "링크", toggle: "토글", select: "선택",
+        list: "목록", item: "목록 항목", message: "문구", display: "표시", area: "영역",
+      },
+      // An outcome of no type in particular (other) has no tag.
+      type: {
+        success: "성공", failure: "실패", error: "통신 오류", exception: "예외", loading: "로딩", empty: "빈 상태",
+        other: "", back: "취소", info: "안내",
+      },
+    },
+    en: {
+      no: "No.", item: "Item", desc: "Description", what: "What it does",
+      rules: "Rules", default: "Default state", data: "Data", process: "System processing",
+      pre: "Precondition", entered: "Entered from",
+      how: "Test", example: "Example", toast: "toast", missing: "not built yet", before: "Screens before", after: "Screens after",
+      screens: (n) => `${n} screen${n === 1 ? "" : "s"}`,
+      codeOnly: "From code only", checked: "Checked in the app", fresh: "New screen", added: "New", want: "Planned", unsure: "To confirm",
+      spec: "Spec", live: "Live", newTab: "Open in a new tab", side: "Spec panel",
+      send: "Send", copy: "Copy", copied: "Copied", sendFailed: "Couldn't send", sent: "Sent", undo: "Undo",
+      reply: "Your answer", close: "Close", addNumber: "Add a number",
+      ask: "Ask, or say what to change", askNew: "Say what it does", askHere: "Say what to add here",
+      step: {
+        row: "Row", list: "List", item: "Item", bar: "Bar", text: "Text", title: "Title", button: "Button", link: "Link",
+        input: "Input", select: "Select", toggle: "Toggle", area: "Area", message: "Message", table: "Table", cell: "Cell",
+        image: "Image", label: "Label", line: "Line", form: "Form", menu: "Menu",
+      },
+      kind: {
+        input: "Input", button: "Button", link: "Link", toggle: "Toggle", select: "Select",
+        list: "List", item: "List item", message: "Message", display: "Display", area: "Area",
+      },
+      type: {
+        success: "Success", failure: "Failure", error: "Network error", exception: "Exception", loading: "Loading", empty: "Empty",
+        other: "", back: "Cancel", info: "Info",
+      },
+    },
+  };
+
+  const screens = new Map();
+  let T = LABELS.en;
+  let ready = false;
+  let current = null;
+  let tabBar = null;   // one tab per screen, when there is no flows.js
+  let entries = null;  // entry pages from flows.js
+  let entryIndex = 0;   // the selected entry page
+  let featureIndex = 0; // the selected feature of that entry page
+  let flowBox = null;   // entry pages, features, the current screen and its neighbours
+  let app = "";         // the running app's address (serve.mjs --app), or ""
+  let live = false;     // Live picked over Spec; kept from screen to screen
+  let folded = false;   // the spec's panel folded away; kept from screen to screen, and in localStorage
+
+  // ---------- small helpers ----------
+
+  function h(tag, props, ...kids) {
+    const el = document.createElement(tag);
+    for (const [key, value] of Object.entries(props || {})) {
+      if (value == null || value === false) continue;
+      if (key === "class") el.className = value;
+      else if (key === "text") el.textContent = value;
+      else el.setAttribute(key, value === true ? "" : value);
+    }
+    for (const kid of kids.flat(Infinity)) {
+      if (kid == null || kid === false || kid === "") continue;
+      el.append(kid);
+    }
+    return el;
+  }
+
+  const byNumber = (a, b) => a - b || String(a).localeCompare(String(b));
+  const numSelector = (n) => `[data-n="${CSS.escape(String(n))}"]`;
+  const sortedKeys = (items) => Object.keys(items).sort(byNumber);
+  const firstId = () => screens.keys().next().value;
+  // A field that takes a string or a list of strings, as a list of the non-empty ones.
+  const listOf = (value) => [].concat(value == null ? [] : value).filter((v) => typeof v === "string" && v.trim() !== "");
+  // `unsure`: a question, a string or { text, choices, risky }, or a list of them, as
+  // [{ text, choices, risky }] (a string's choices: none; risky: one to answer before building);
+  // what is neither is left out.
+  const questionsOf = (value) => [].concat(value == null ? [] : value)
+    .map((q) => (typeof q === "string" ? { text: q, choices: [], risky: false }
+      : q && typeof q === "object" && !Array.isArray(q) ? { text: q.text, choices: listOf(q.choices), risky: q.risky === true } : null))
+    .filter((q) => q && typeof q.text === "string" && q.text.trim() !== "");
+  // A unit's device: "desktop", "none" (a unit with no screen: only its spec shows) or "phone".
+  const deviceOf = (def) => (def && (def.device === "desktop" || def.device === "none") ? def.device : "phone");
+  const noScreen = (id) => screens.has(id) && deviceOf(screens.get(id)) === "none";
+
+  // ---------- what isn't in the app yet: the page's one color ----------
+
+  const hasWant = (part) => Boolean(part) && listOf(part.want).length > 0;
+  // A part has a `want` on it when it, or one of its outcomes, has one; so has a screen, by its own.
+  const wantOn = (item) => hasWant(item) || ((item && item.outcomes) || []).some(hasWant);
+
+  // A new screen, as origin() marks it: no `source`, in a spec that has screens with one.
+  const isNew = (def) => listOf(def.source).length === 0
+    && Array.from(screens.values()).some((other) => listOf(other.source).length > 0);
+
+  // What a screen's id is marked with, as the words for it: new (a unit with no screen is new,
+  // not a new screen, as in origin()), or changed by a `want` on itself or its own outcomes, a
+  // part or a part's outcome; null for neither.
+  function markOf(def) {
+    if (isNew(def)) return deviceOf(def) === "none" ? T.added : T.fresh;
+    return wantOn(def) || Object.values(def.items || {}).some(wantOn) ? T.want : null;
+  }
+
+  // The numbers of a screen's parts with a `want` of their own (own) and with one on them (on).
+  // None in look mode: its images show the screen, which has no color.
+  function wantParts(def) {
+    const items = def.items || {};
+    const keys = LOOK ? [] : sortedKeys(items);
+    return {
+      own: new Set(keys.filter((n) => hasWant(items[n]))),
+      on: new Set(keys.filter((n) => wantOn(items[n]))),
+    };
+  }
+
+  // ---------- what isn't written exactly yet: wf-rough, and skeletons ----------
+
+  // A `wf-rough` box in a class attribute of the screen's markup, as check.mjs finds it.
+  const ROUGH = /\bclass\s*=\s*["'][^"']*\bwf-rough\b/;
+  // A skeleton: a screen whose markup has wf-rough boxes and that has no items yet.
+  const isSkeleton = (def) => deviceOf(def) !== "none" && typeof def.html === "string" && ROUGH.test(def.html)
+    && Object.keys(def.items || {}).length === 0;
+
+  // What a part's row of a functional spec leaves out (format.md, A number is a row): "desc"; each
+  // of the five cases a part that processes something has in neither its outcomes nor its `na`; a
+  // list's "data" and "empty"; a link's "go", when no outcome says where it goes, by a go or in its
+  // text; a field's "rules". None: the row is whole.
+  // check.mjs has the same function, word for word, and warns about each of these on a detailed
+  // feature's screens; tests/part-gaps.test.mjs keeps the two the same.
+  function partGaps(item) {
+    const said = (v) => typeof v === "string" && v.trim() !== "";
+    const lines = (v) => said(v) || (Array.isArray(v) && v.length > 0 && v.every(said));
+    const isMap = (v) => v != null && typeof v === "object" && !Array.isArray(v);
+    if (!isMap(item)) return [];
+    const outcomes = Array.isArray(item.outcomes) ? item.outcomes.filter(isMap) : [];
+    const na = isMap(item.na) ? item.na : {};
+    const settled = (type) => outcomes.some((o) => o.type === type) || said(na[type]);
+    // An outcome that only moves: back, or a go with no message, slot or text.
+    const onlyMoves = (o) => o.type === "back" || (o.go != null && !said(o.message) && o.show == null && !said(o.text));
+    const acts = ["button", "input", "select", "toggle"].includes(item.kind);
+    const processes = acts && (lines(item.process) || outcomes.some((o) => !onlyMoves(o)));
+    return [
+      !said(item.desc) && "desc",
+      ...(processes ? ["success", "failure", "back", "error", "exception"].filter((type) => !settled(type)) : []),
+      item.kind === "list" && !lines(item.data) && "data",
+      item.kind === "list" && !settled("empty") && "empty",
+      item.kind === "link" && !outcomes.some((o) => o.go != null || said(o.text)) && "go",
+      item.kind === "input" && !lines(item.rules) && "rules",
+    ].filter(Boolean);
+  }
+
+  // What a screen's own block leaves out (format.md, A number is a row): "exception", when it has a
+  // `pre` and neither an outcome of its own of type exception nor an `na.exception`, so what
+  // happens when it opens while that isn't true goes unsaid. None: the block is whole. check.mjs
+  // has the same function, word for word, and warns about it on a detailed feature's screens;
+  // tests/part-gaps.test.mjs keeps the two the same.
+  function screenGaps(def) {
+    const said = (v) => typeof v === "string" && v.trim() !== "";
+    const lines = (v) => said(v) || (Array.isArray(v) && v.length > 0 && v.every(said));
+    const isMap = (v) => v != null && typeof v === "object" && !Array.isArray(v);
+    if (!isMap(def) || !lines(def.pre)) return [];
+    const outcomes = Array.isArray(def.outcomes) ? def.outcomes.filter(isMap) : [];
+    const na = isMap(def.na) ? def.na : {};
+    return outcomes.some((o) => o.type === "exception") || said(na.exception) ? [] : ["exception"];
+  }
+
+  // A screen whose own block isn't whole yet (screenGaps): its id in its head dashed. Not a unit
+  // with no screen, which check.mjs holds to no row either, nor in look mode.
+  const roughHead = (def) => !LOOK && deviceOf(def) !== "none" && screenGaps(def).length > 0;
+
+  // The numbers of a screen's parts whose row isn't whole yet (partGaps), each an open dashed
+  // circle on its badge and in the table. None on a unit with no screen, which check.mjs doesn't
+  // hold to its rows either, and none in look mode, whose images show the screen alone.
+  function roughParts(def) {
+    const items = def.items || {};
+    if (LOOK || deviceOf(def) === "none") return new Set();
+    return new Set(sortedKeys(items).filter((n) => partGaps(items[n]).length > 0));
+  }
+
+  // ---------- address: #S-01, or #S-01/state ----------
+
+  const decode = (text) => { try { return decodeURIComponent(text); } catch (err) { return text; } };
+
+  function readHash() {
+    const raw = location.hash.slice(1);
+    const cut = raw.indexOf("/");
+    return cut < 0
+      ? { id: decode(raw), state: "" }
+      : { id: decode(raw.slice(0, cut)), state: decode(raw.slice(cut + 1)) };
+  }
+
+  const hashFor = (id, state) => `#${encodeURIComponent(id)}${state ? `/${encodeURIComponent(state)}` : ""}`;
+
+  // Replace the address (no history entry) or push it (a new entry, so Back returns).
+  function setAddress(hash, push) {
+    if (location.hash === hash) return;
+    try {
+      if (push) location.hash = hash;
+      else location.replace(hash);
+    } catch (err) { /* stay without an address */ }
+  }
+
+  // ---------- states: cases a user can't cause on the page ----------
+
+  // A unit with no screen has none: there is nothing for a state to change.
+  const stateKeys = (def) => (deviceOf(def) !== "none" && def.states && typeof def.states === "object" ? Object.keys(def.states) : []);
+
+  // A known key, else the first (default) key, else null for a screen without states.
+  function stateOf(def, key) {
+    const keys = stateKeys(def);
+    if (!keys.length) return null;
+    return keys.includes(key) ? key : keys[0];
+  }
+
+  // What the address shows for a state: nothing for the default one.
+  const addressState = (def, state) => (state && state !== stateKeys(def)[0] ? state : "");
+
+  // ---------- navigation: entry pages, features and screens (flows.js), or one tab per screen ----------
+
+  function syncNav() {
+    if (entries) {
+      if (tabBar) tabBar.remove();
+      tabBar = null;
+      buildFlows();
+    } else {
+      if (flowBox) flowBox.remove();
+      flowBox = null;
+      syncTabs();
+    }
+  }
+
+  function markNav() {
+    if (flowBox) markFlows();
+    else markTab();
+  }
+
+  function setCurrent(el, on, value) {
+    el.classList.toggle("is-current", on);
+    if (on) el.setAttribute("aria-current", value);
+    else el.removeAttribute("aria-current");
+  }
+
+  // Keep a marked element in view when its row scrolls sideways.
+  function keepInView(row, el) {
+    const box = row.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    if (r.left < box.left) row.scrollLeft -= box.left - r.left + 16;
+    else if (r.right > box.right) row.scrollLeft += r.right - box.right + 16;
+  }
+
+  function syncTabs() {
+    if (screens.size < 2) {
+      if (tabBar) tabBar.remove();
+      tabBar = null;
+      return;
+    }
+    if (!tabBar) {
+      tabBar = h("nav", { class: "fm-tabs" });
+      document.body.prepend(tabBar);
+    }
+    tabBar.replaceChildren(...Array.from(screens, ([id, def]) => {
+      const mark = markOf(def); // a dot beside the id (fermata.css); its words for the tooltip
+      const tabClass = ["fm-tab", mark && "is-want", isSkeleton(def) && "is-rough"].filter(Boolean).join(" ");
+      return h("a", { class: tabClass, href: hashFor(id), "data-screen": id, title: mark },
+        h("span", { class: ["fm-tab-id", ...markClasses(screenMark(id))].filter(Boolean).join(" "), text: id }),
+        def.name ? ` ${def.name}` : "");
+    }));
+    markTab();
+  }
+
+  function markTab() {
+    if (!tabBar) return;
+    let on = null;
+    for (const tab of tabBar.children) {
+      const isCurrent = Boolean(current) && tab.getAttribute("data-screen") === current.id;
+      setCurrent(tab, isCurrent, "page");
+      if (isCurrent) on = tab;
+    }
+    if (on) keepInView(tabBar, on);
+  }
+
+  // flows.js: fermata.flows([{ name, features: [{ name, status, screens: ["S-01", …] }] }]),
+  // one item per entry page.
+  function readFlows(list) {
+    const ok = Array.isArray(list) && list.every((entry) =>
+      entry && typeof entry.name === "string" && Array.isArray(entry.features) &&
+      entry.features.every((feature) =>
+        feature && typeof feature.name === "string" && Array.isArray(feature.screens) &&
+        feature.screens.every((sid) => typeof sid === "string")));
+    if (!ok) {
+      console.warn('fermata: flows.js should call fermata.flows([{ name, features: [{ name, status, screens: ["S-01"] }] }]). Showing tabs instead.');
+      return null;
+    }
+    return list.length ? list : null;
+  }
+
+  const entryHas = (entry, id) => entry.features.some((feature) => feature.screens.includes(id));
+
+  // The first registered screen of an entry page, in feature order.
+  function firstScreenOf(entry) {
+    for (const feature of entry.features) {
+      for (const sid of feature.screens) if (screens.has(sid)) return sid;
+    }
+    return null;
+  }
+
+  const startsAt = (entry, id) => entry.features.length > 0 && entry.features[0].screens[0] === id;
+
+  // Opening the page: the entry page that starts at the screen, else the first one that has it.
+  // Moving between screens: keep the selected entry page if it has the screen, else the same as opening.
+  // Returns true when the selection changed.
+  function pickEntry(id, opening) {
+    if (!entries) return false;
+    if (!opening && entryHas(entries[entryIndex], id)) return false;
+    let i = entries.findIndex((entry) => startsAt(entry, id));
+    if (i < 0) i = entries.findIndex((entry) => entryHas(entry, id));
+    if (i < 0 || i === entryIndex) return false;
+    entryIndex = i;
+    return true;
+  }
+
+  // Keep the selected feature if it has the screen; else the first feature that does;
+  // else keep the index, clamped to the entry page's features.
+  function pickFeature(id) {
+    const features = entries[entryIndex].features;
+    featureIndex = Math.max(0, Math.min(featureIndex, features.length - 1));
+    if (features.length && features[featureIndex].screens.includes(id)) return;
+    const i = features.findIndex((feature) => feature.screens.includes(id));
+    if (i >= 0) featureIndex = i;
+  }
+
+  // Entry page by D16, then the feature; a new entry page picks from its first feature.
+  // Returns true when either changed.
+  function pickFlow(id, opening) {
+    if (!entries) return false;
+    const entryChanged = pickEntry(id, opening);
+    if (entryChanged) featureIndex = 0;
+    const before = featureIndex;
+    pickFeature(id);
+    return entryChanged || featureIndex !== before;
+  }
+
+  function buildFlows() {
+    if (!flowBox) {
+      flowBox = h("header", { class: "fm-flows" });
+      flowBox.addEventListener("click", onFlowClick);
+      document.body.prepend(flowBox);
+    }
+    const entry = entries[entryIndex];
+    flowBox.replaceChildren(
+      h("nav", { class: "fm-entries" }, entries.map((item, i) =>
+        h("button", { type: "button", class: "fm-entry", "data-entry": i, text: item.name }))),
+      h("div", { class: "fm-panel" },
+        h("div", { class: "fm-features" }, entry.features.map((item, i) =>
+          h("button", { type: "button", class: "fm-feature", "data-feature": i, text: item.name }))),
+        h("p", { class: "fm-goal", hidden: true }),
+        h("div", { class: "fm-path" })));
+    markFlows();
+  }
+
+  // Mark the selected entry page and feature, each kept in view in its row, and say the feature's
+  // goal under them (none without one); then lay out the current screen with its neighbours,
+  // again only when the feature or the screen changed.
+  function markFlows() {
+    if (!flowBox) return;
+    const rows = [
+      [".fm-entry", (el) => Number(el.getAttribute("data-entry")) === entryIndex],
+      [".fm-feature", (el) => Number(el.getAttribute("data-feature")) === featureIndex],
+    ];
+    for (const [selector, isCurrent] of rows) {
+      let on = null;
+      for (const el of flowBox.querySelectorAll(selector)) {
+        const yes = isCurrent(el);
+        setCurrent(el, yes, "true");
+        if (yes && !on) on = el;
+      }
+      if (on) keepInView(on.parentElement, on);
+    }
+    const feature = entries[entryIndex].features[featureIndex];
+    const goal = flowBox.querySelector(".fm-goal");
+    const said = feature && typeof feature.goal === "string" ? feature.goal.trim() : "";
+    if (goal.textContent !== said) goal.textContent = said;
+    goal.hidden = !said;
+    const path = flowBox.querySelector(".fm-path");
+    const key = current ? `${entryIndex} ${featureIndex} ${current.id}` : "";
+    if (path.getAttribute("data-for") !== key) path.replaceWith(pathFor(key));
+  }
+
+  // A screen's moves to other screens, back moves left out: { go, n, when } by item number,
+  // then outcome order. `when` says which way: the item's name when it has one move, else the
+  // outcome's `when` (or the name, without one). A unit with no screen moves nowhere.
+  function movesOf(def) {
+    const items = (def && deviceOf(def) !== "none" && def.items) || {};
+    const moves = [];
+    for (const n of sortedKeys(items)) {
+      const item = items[n] || {};
+      const own = (item.outcomes || []).filter((o) => o && o.go && o.type !== "back");
+      for (const o of own) {
+        const when = own.length === 1 ? item.name || o.when : o.when || item.name;
+        moves.push({ go: String(o.go), n, when: when || "" });
+      }
+    }
+    return moves;
+  }
+
+  // A screen's neighbours in a feature's screens: the later ones it goes to (after) and the
+  // earlier ones that go to it (before), each once, with the first way there. The units with no
+  // screen right after it and right before it in the list are neighbours too, with no way, since
+  // no move leads to them: first among those after, last among those before. With none of these,
+  // the screen right after or before it, with no way. None for a screen outside the feature.
+  function around(id, list) {
+    const at = list.indexOf(id);
+    const before = [];
+    const after = [];
+    if (at < 0) return { before, after };
+    const later = list.slice(at + 1);
+    const has = (side, sid) => side.some((way) => way.sid === sid);
+    for (let i = at + 1; i < list.length && noScreen(list[i]); i++) {
+      if (list[i] !== id && !has(after, list[i])) after.push({ sid: list[i] });
+    }
+    for (const move of movesOf(screens.get(id))) {
+      if (move.go !== id && later.includes(move.go) && !has(after, move.go)) {
+        after.push({ sid: move.go, n: move.n, when: move.when });
+      }
+    }
+    for (const sid of list.slice(0, at)) {
+      const move = !has(before, sid) && movesOf(screens.get(sid)).find((m) => m.go === id);
+      if (move) before.push({ sid, n: move.n, when: move.when });
+    }
+    let first = at;
+    while (first > 0 && noScreen(list[first - 1])) first -= 1;
+    for (const sid of list.slice(first, at)) {
+      if (sid !== id && !has(before, sid)) before.push({ sid });
+    }
+    if (!after.length && later.length) after.push({ sid: later[0] });
+    if (!before.length && at > 0) before.push({ sid: list[at - 1] });
+    return { before, after };
+  }
+
+  // The current screen, in bold, between the cards before and after it in the selected feature;
+  // an empty side goes, with its arrow.
+  function pathFor(key) {
+    const feature = entries[entryIndex].features[featureIndex];
+    const { before, after } = current && feature ? around(current.id, feature.screens) : { before: [], after: [] };
+    const arrow = () => h("span", { class: "fm-path-arrow", "aria-hidden": "true", text: "→" });
+    const mark = current && markOf(current.def);
+    const nowClass = current && ["fm-now", mark && "is-want", isSkeleton(current.def) && "is-rough"].filter(Boolean).join(" ");
+    return h("div", { class: "fm-path", "data-for": key },
+      before.length > 0 && [h("div", { class: "fm-col", role: "group", "aria-label": T.before }, before.map(card)), arrow()],
+      current && h("div", { class: nowClass, "data-screen": current.id, title: mark },
+        h("span", { class: "fm-card-head" }, cardId(current.id), current.def.name ? ` ${current.def.name}` : ""),
+        current.def.purpose && h("span", { class: "fm-now-purpose", text: current.def.purpose })),
+      after.length > 0 && [arrow(), h("div", { class: "fm-col", role: "group", "aria-label": T.after }, after.map(card))]);
+  }
+
+  // A screen before or after the current one: a link with a preview, its id and name, and the
+  // part and `when` that go there. A unit with no screen: the same, without a preview. A screen
+  // with no file yet: a dashed card with its id only; a skeleton: dashed, with all the rest. A new
+  // or changed screen has a dot beside its id, and its words in the tooltip (markOf); its preview
+  // stays gray.
+  function card(way) {
+    const def = screens.get(way.sid);
+    const href = hashFor(way.sid);
+    if (!def) {
+      return h("a", { class: "fm-card is-missing", href, "data-screen": way.sid, "aria-label": `${way.sid} · ${T.missing}` },
+        h("span", { class: "fm-card-id", text: way.sid }));
+    }
+    const none = deviceOf(def) === "none";
+    const mark = markOf(def);
+    return h("a", { class: ["fm-card", none && "is-none", mark && "is-want", isSkeleton(def) && "is-rough"].filter(Boolean).join(" "), href, "data-screen": way.sid, title: mark },
+      !LOOK && !none && preview(def),
+      h("span", { class: "fm-card-text" },
+        h("span", { class: "fm-card-head" }, cardId(way.sid), def.name ? ` ${def.name}` : ""),
+        way.n != null && h("span", { class: "fm-cue" }, h("span", { class: "fm-cue-n", text: way.n }), way.when ? ` ${way.when}` : "")));
+  }
+
+  // A screen's id on its card: a "?" or "!" on it while it has a question of its own with no
+  // answer yet (screenMark).
+  const cardId = (sid) => h("span", { class: ["fm-card-id", ...markClasses(screenMark(sid))].filter(Boolean).join(" "), text: sid });
+
+  // A screen's wireframe as it first shows (no setup, no badges), scaled down to a card's
+  // thumbnail by fermata.css. It sits in a shadow root, so lookups across the document (the
+  // runtime's, a screen's setup) never reach it; the page's stylesheets are linked in again
+  // there, and it shows once they load. Inert, so a press on it is the card's.
+  function preview(def) {
+    const device = deviceOf(def);
+    const box = h("span", { class: `fm-thumb is-${device}`, inert: true, "aria-hidden": "true" });
+    const screen = h("div", { class: "fm-screen" });
+    screen.innerHTML = def.html || "";
+    const mini = h("div", { class: `fm-mini is-${device}` }, screen);
+    const styles = Array.from(document.head.querySelectorAll('link[rel~="stylesheet"], style'), (el) => el.cloneNode(true));
+    let loading = 0;
+    for (const link of styles.filter((el) => el.localName === "link")) {
+      loading += 1;
+      const loaded = () => { loading -= 1; if (!loading) mini.hidden = false; };
+      link.addEventListener("load", loaded, { once: true });
+      link.addEventListener("error", loaded, { once: true });
+    }
+    mini.hidden = loading > 0;
+    box.attachShadow({ mode: "open" }).append(...styles, mini);
+    return box;
+  }
+
+  // Cards are plain links (#S-NN); buttons and not-yet-written screens need a hand.
+  function onFlowClick(event) {
+    const entryButton = event.target.closest(".fm-entry");
+    if (entryButton) {
+      entryIndex = Number(entryButton.getAttribute("data-entry"));
+      featureIndex = 0;
+      const first = firstScreenOf(entries[entryIndex]);
+      if (first && current && first === current.id) pickFeature(first);
+      buildFlows();
+      if (first && (!current || first !== current.id)) go(first);
+      return;
+    }
+    const featureButton = event.target.closest(".fm-feature");
+    if (featureButton) {
+      featureIndex = Number(featureButton.getAttribute("data-feature"));
+      buildFlows();
+      const feature = entries[entryIndex].features[featureIndex];
+      if (current && feature.screens.includes(current.id)) return;
+      const first = feature.screens.find((sid) => screens.has(sid));
+      if (first) go(first);
+      return;
+    }
+    const missing = event.target.closest(".fm-card.is-missing");
+    if (missing) {
+      event.preventDefault();
+      if (current) toast([`${missing.getAttribute("data-screen")} · ${T.missing}`]);
+    }
+  }
+
+  // ---------- texts: a sentence a line, asides faint ----------
+
+  // A text the spec writes as sentences (a screen's purpose and pre, a part's rules, default,
+  // data and process, an outcome's text, and want and unsure) shows a sentence a line: each in a
+  // .fm-line, the white space between them kept in them, so the text reads back whole from the
+  // element's textContent. A box of them (.fm-split) with two lines or more is a list
+  // (.fm-lines), which fermata.css draws with a dot before each line; with one, a plain text. An
+  // aside in round brackets is .fm-aside, and in want and unsure a sentence that says what the app
+  // does today (지금은…) is .is-now: both faint. Names, `when`, messages and memos stay whole.
+
+  // Brackets and quotes, by the character that opens them; a straight quote opens and closes.
+  const PAIRS = { "(": ")", "[": "]", "{": "}", "（": "）", "“": "”", "‘": "’", "「": "」", "『": "』", "《": "》", "〈": "〉", "【": "】" };
+  const CLOSERS = new Set(Object.values(PAIRS));
+  // Words a full stop follows without ending a sentence ("Dr. Kim", "approx. 5"), lower case.
+  const ABBREVIATIONS = new Set(["approx", "ca", "cf", "dr", "ex", "fig", "jr", "mr", "mrs", "ms", "no", "nos", "p", "pp", "prof", "sr", "st", "vol", "vs"]);
+  // A sentence that says what the app does today, in a want or unsure.
+  const TODAY = /^(?:지금은|Today\b|Currently\b)/;
+
+  // A straight quote opens after white space, a bracket or the text's start, before a character;
+  // it closes after a character, before what isn't a Latin letter or digit ('검색'이다 closes,
+  // plan's doesn't).
+  const opensQuote = (text, i) => (i === 0 || /[\s([{“‘「『《〈【:]/.test(text[i - 1])) && /\S/.test(text[i + 1] || "");
+  const closesQuote = (text, i) => /\S/.test(text[i - 1] || "") && !/[A-Za-z0-9]/.test(text[i + 1] || "");
+
+  // The brackets and quotes in a text that close, as [open, close] indexes. One that never closes
+  // is none: "1) 첫째" or "(저장 단추 없음" leaves the rest of the text as it is.
+  function pairsIn(text) {
+    const pairs = [];
+    const open = []; // [the character that closes it, its index]
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (c === '"' || c === "'") {
+        const top = open[open.length - 1];
+        if (top && top[0] === c && closesQuote(text, i)) { open.pop(); pairs.push([top[1], i]); }
+        else if (opensQuote(text, i)) open.push([c, i]);
+      } else if (PAIRS[c]) {
+        open.push([PAIRS[c], i]);
+      } else if (CLOSERS.has(c)) {
+        let at = open.length - 1;
+        while (at >= 0 && open[at][0] !== c) at--;
+        if (at >= 0) { pairs.push([open[at][1], i]); open.length = at; }
+      }
+    }
+    return pairs;
+  }
+
+  // Whether the full stop at text[at] ends a sentence: not after a number on its own ("1."), a
+  // Latin letter on its own ("A."), a short abbreviation with stops inside ("e.g.", "i.e.") or one
+  // of ABBREVIATIONS. What comes next isn't a lower-case letter: the caller sees to that.
+  function stopEnds(text, at) {
+    const word = text.slice(0, at).split(/\s/).pop().replace(/^[([{“‘「『《〈【"']+/, "");
+    if (/^\d+$/.test(word) || /^[A-Za-z]$/.test(word)) return false;
+    if (/^(?:[A-Za-z]{1,2}\.)+[A-Za-z]{1,2}$/.test(word)) return false;
+    return !ABBREVIATIONS.has(word.toLowerCase());
+  }
+
+  // A text's sentences, as [start, end] indexes without the white space around them: one ends
+  // after . ! or ? (or a run of them) followed by white space and more text, never in brackets
+  // or quotes (pairs), inside a number (1.5) or an address (example.com), before a lower-case
+  // Latin letter, or at an ellipsis ("..."). A text with no end in it is one sentence.
+  function sentencesIn(text, pairs) {
+    const inside = (i) => pairs.some(([a, b]) => a < i && i < b);
+    const ranges = [];
+    let start = text.search(/\S/);
+    if (start < 0) return ranges;
+    for (const m of text.matchAll(/[.!?]+(?=\s+(\S))/g)) {
+      const end = m.index + m[0].length;
+      if (m.index < start || inside(m.index) || /\.\./.test(m[0]) || /[a-z]/.test(m[1])) continue;
+      if (m[0][0] === "." && !stopEnds(text, m.index)) continue;
+      ranges.push([start, end]);
+      start = text.slice(end).search(/\S/) + end;
+    }
+    ranges.push([start, text.trimEnd().length]);
+    return ranges;
+  }
+
+  // An aside: round brackets that hold something, not glued to a short word's end ("item(s)").
+  const isAside = (text, a, b) => (text[a] === "(" || text[a] === "（") && b > a + 1
+    && !(/[A-Za-z0-9]/.test(text[a - 1] || "") && b - a - 1 <= 3);
+
+  // A text as the lines that show it a sentence a line (see above), each with the white space
+  // after it (the first with any before it too): an editable text keeps white space (pre-wrap),
+  // and white space between two lines would make a line of its own. With today, a sentence that
+  // starts with TODAY is .is-now.
+  function linesOf(value, today) {
+    const text = String(value);
+    const pairs = pairsIn(text);
+    const asides = pairs.filter(([a, b]) => isAside(text, a, b) && !pairs.some(([c, d]) => c < a && b < d));
+    const ranges = sentencesIn(text, pairs);
+    if (!ranges.length) return [text];
+    return ranges.map(([start, end], i) => {
+      const kids = [];
+      let from = i ? start : 0;
+      for (const [a, b] of asides) {
+        if (a < start || b >= end) continue;
+        kids.push(text.slice(from, a), h("span", { class: "fm-aside", text: text.slice(a, b + 1) }));
+        from = b + 1;
+      }
+      kids.push(text.slice(from, i + 1 < ranges.length ? ranges[i + 1][0] : text.length));
+      const now = today && TODAY.test(text.slice(start, end));
+      return h("span", { class: now ? "fm-line is-now" : "fm-line" }, kids);
+    });
+  }
+
+  // A box of lines: a list with two or more of them. Returns the box.
+  function markLines(box) {
+    if (box) box.classList.toggle("fm-lines", box.querySelectorAll(".fm-line").length > 1);
+    return box;
+  }
+
+  // ---------- description table ----------
+
+  // The screen's own block, as a part's (itemRow), then the table: a part a block. A screen with no
+  // items yet (a skeleton) has no table: a head over no rows says nothing.
+  function renderSpec(id, def) {
+    const items = def.items || {};
+    const keys = sortedKeys(items);
+    const meta = [def.version != null && `v${def.version}`, def.updated].filter(Boolean).join(" · ");
+    const none = deviceOf(def) === "none";
+    // Where a note on the screen goes (null in look mode): its name, its purpose, a line of its
+    // pre, its outcomes' texts, the answers to its questions and its outcomes'.
+    if (NOTES_ON) readMarks();
+    const at = (more) => notePlace(id, null, more);
+    const rough = roughParts(def);
+    // Its id: dashed while its own block isn't whole (roughHead); a "?" or "!" while a question of
+    // its own, or of one of its outcomes, has no answer (screenMark).
+    const idClass = ["fm-id", roughHead(def) && "is-rough", ...markClasses(screenMark(id))].filter(Boolean).join(" ");
+
+    return h("section", { class: "fm-spec" },
+      h("div", { class: "fm-own" },
+        h("header", { class: "fm-head" },
+          h("span", { class: idClass, text: id }),
+          h("span", { class: "fm-head-text" },
+            textField("h1", null, def.name || id, textOf(def.name) !== null && at({ field: "name" })),
+            meta && h("span", { class: "fm-ver", text: meta }))),
+        screenDesc(id, def, none, at)),
+      keys.length > 0 && h("div", { class: "fm-table" },
+        keys.map((n) => itemRow(id, n, items[n] || {}, none, rough.has(n)))));
+  }
+
+  // Under the screen's first line, as under a part's: its fields, a sentence a line (what it does,
+  // its `purpose`; what must be true for it to show or work, `pre`, whose lines take notes as the
+  // table's do; and where it is entered from: a line per screen, then the menus on one line);
+  // whether the app has it today; its planned change; its own outcomes by case (byCase), each with
+  // how to test it last; and its questions. at: the screen's places, null in look mode.
+  function screenDesc(id, def, none, at) {
+    const pre = def.pre == null || def.pre === "" ? [] : [].concat(def.pre);
+    const { ways, menus } = enteredFrom(id);
+    const entered = ways.length > 0 || menus.length > 0;
+    const fields = (def.purpose || pre.length > 0 || entered) && h("dl", { class: "fm-fields fm-facts" },
+      def.purpose && [
+        h("dt", { text: T.what }),
+        markLines(textField("dd", { class: "fm-purpose fm-split" }, def.purpose, textOf(def.purpose) !== null && at({ field: "purpose" }), true)),
+      ],
+      pre.length > 0 && [
+        h("dt", { text: T.pre }),
+        markLines(h("dd", { class: "fm-split" }, pre.map((line, i) => textField("div", null, line, textOf(line) !== null && at({ field: "pre", line: i + 1 }), true)))),
+      ],
+      entered && [
+        h("dt", { text: T.entered }),
+        h("dd", null, ways.map(wayIn), menus.length > 0 && h("div", { class: "fm-menus" }, menus.map(menuIn))),
+      ]);
+    const outcomes = byCase(Array.isArray(def.outcomes) ? def.outcomes.filter(Boolean) : []).map((o) => outcomeLine(o, none, at));
+    const [want, unsure] = notes({ want: def.want, unsure: def.unsure }, at);
+    return h("div", { class: "fm-desc" },
+      fields,
+      origin(def),
+      want,
+      outcomes.length > 0 && h("ul", { class: "fm-ocs" }, outcomes),
+      unsure);
+  }
+
+  // A part's name, as menus are told apart by it: null without one.
+  function partName(def, n) {
+    const item = ((def && def.items) || {})[n];
+    return item && typeof item.name === "string" && item.name.trim() !== "" ? item.name.trim() : null;
+  }
+
+  // The other screens with parts that move to a screen, back moves left out, each with those parts:
+  // each screen and part once, in the order the screens were loaded and their parts are numbered
+  // (ways). A part of one name that moves there from MENU_SCREENS screens or more is a menu: its
+  // name and those screens, each with its parts of that name, in the same order (menus), in the
+  // order the menus were met; the ways keep the other parts, and a screen left with none goes.
+  // A unit with no screen moves nowhere, and nothing moves to one.
+  function enteredFrom(id) {
+    const all = [];
+    const named = new Map(); // a part's name → the ways in with parts of that name
+    for (const [sid, def] of screens) {
+      if (sid === id) continue;
+      const parts = Array.from(new Set(movesOf(def).filter((move) => move.go === id).map((move) => move.n)));
+      if (!parts.length) continue;
+      all.push({ sid, def, parts });
+      for (const n of parts) {
+        const name = partName(def, n);
+        if (name === null) continue;
+        if (!named.has(name)) named.set(name, []);
+        const on = named.get(name);
+        const last = on[on.length - 1];
+        if (last && last.sid === sid) last.parts.push(n);
+        else on.push({ sid, def, parts: [n] });
+      }
+    }
+    const menus = Array.from(named, ([name, on]) => ({ name, on })).filter((menu) => menu.on.length >= MENU_SCREENS);
+    const shared = new Set(menus.map((menu) => menu.name));
+    const ways = all
+      .map((way) => ({ ...way, parts: way.parts.filter((n) => !shared.has(partName(way.def, n))) }))
+      .filter((way) => way.parts.length > 0);
+    return { ways, menus };
+  }
+
+  // One screen's ways in, on a line: its id, a link to it, its name, then each part's number and name.
+  function wayIn({ sid, def, parts }) {
+    const items = def.items || {};
+    return h("div", { class: "fm-way" },
+      h("a", { class: "fm-way-id", href: hashFor(sid), text: sid }),
+      def.name ? ` ${def.name}` : "",
+      parts.map((n) => [h("span", { class: "fm-cue-n", text: n }), items[n] && items[n].name ? ` ${items[n].name}` : ""]));
+  }
+
+  // A menu many screens share: its parts' numbers, its name and how many screens. Which screens is
+  // in its tooltip, a line each: the id and name, and the part's number there when the numbers
+  // differ. Printed, where nothing has a tooltip, their ids show under it (fermata.css), each a
+  // link to the screen, by number when the numbers differ.
+  function menuIn({ name, on }) {
+    const numbers = Array.from(new Set(on.flatMap((way) => way.parts))).sort(byNumber);
+    const differ = numbers.length > 1;
+    const tip = on.map(({ sid, def, parts }) => `${sid}${def.name ? ` ${def.name}` : ""}${differ ? ` · ${parts.join(", ")}` : ""}`);
+    const ids = (list) => list.flatMap(({ sid }, i) => [i ? ", " : "", h("a", { class: "fm-way-id", href: hashFor(sid), text: sid })]);
+    return h("span", { class: "fm-menu", title: tip.join("\n") },
+      numbers.map((n) => h("span", { class: "fm-cue-n", text: n })),
+      ` ${name} · ${T.screens(on.length)}`,
+      h("span", { class: "fm-menu-ids" }, differ
+        ? numbers.map((n) => h("span", { class: "fm-menu-by" }, h("span", { class: "fm-cue-n", text: n }), " ", ids(on.filter((way) => way.parts.includes(n)))))
+        : ids(on)));
+  }
+
+  // A screen the app has today (one with `source`): whether it was checked in the running app or
+  // read from the code only, with its files in the line's tooltip. Once a spec has such screens,
+  // the others are new (a unit with no screen: new, not a new screen), in the page's color.
+  function origin(def) {
+    const sources = listOf(def.source);
+    if (!sources.length) {
+      const label = deviceOf(def) === "none" ? T.added : T.fresh;
+      return isNew(def) && h("div", { class: "fm-origin" }, h("span", { class: "fm-seen is-want", text: label }));
+    }
+    return h("div", { class: "fm-origin", title: placesOf(sources) },
+      h("span", { class: "fm-seen", text: def.seen ? `${T.checked} · ${def.seen}` : T.codeOnly }));
+  }
+
+  // Where the code says it (`source`, or `from`: one or more "path:line"), a line each, for a
+  // tooltip: the page shows it only on pointing at that line or part. null with none.
+  const placesOf = (from) => listOf(from).join("\n") || null;
+
+  // A move: an arrow and the screen's id, then its name once that screen is written.
+  function goTo(go) {
+    const sid = String(go);
+    const def = screens.get(sid);
+    return h("span", { class: "fm-go" },
+      h("span", { class: "fm-go-id", text: `→ ${sid}` }),
+      def && def.name ? ` ${def.name}` : "");
+  }
+
+  // A planned change (`want`) and questions still open (`unsure`): a box each, its tag on the
+  // first line and each text under it a sentence a line, what the app does today faint (linesOf);
+  // the code places in brackets in a text in its tooltip, not in its lines (placesIn). Under each
+  // question, its choices and a line to answer it in (answerBox); at: where a note on the part
+  // goes, or null.
+  function notes(part, at) {
+    const box = (kind, label, list, draw) => list.length > 0 && markLines(h("div", { class: `fm-note is-${kind} fm-split` },
+      h("span", { class: `fm-tag is-${kind}`, text: label }),
+      list.map(draw)));
+    const said = (text) => {
+      const { shown, places } = placesIn(text);
+      return h("div", { class: "fm-note-text", title: places.length ? places.join("\n") : null }, linesOf(shown, true));
+    };
+    return [
+      box("want", T.want, listOf(part.want), said),
+      box("unsure", T.unsure, questionsOf(part.unsure), (q) => [said(q.text), answerBox(q, at)]),
+    ];
+  }
+
+  // Where an answer to a question goes, or null where none can (notePlace): at most NOTE_CHARS
+  // characters of question, as serve.mjs takes them.
+  const questionPlace = (at, text) => (at && Array.from(text).length <= NOTE_CHARS ? at({ question: text }) : null);
+
+  // Under a question: its choices, a button each, in a group the question names, and a line to
+  // write an answer in, with the answer given drawn on them (drawAnswer). With no place for an
+  // answer (look mode), the choices only, which can't be pressed.
+  function answerBox(q, at) {
+    const place = questionPlace(at, q.text);
+    const label = placesIn(q.text).shown;
+    const choices = q.choices.map((choice) => h("button", { type: "button", class: "fm-choice", disabled: !place, text: choice }));
+    if (!place) return choices.length > 0 && h("div", { class: "fm-choices", role: "group", "aria-label": label }, choices);
+    const reply = h("span", { class: "fm-edit fm-reply", role: "textbox", "aria-label": T.reply, "aria-placeholder": T.reply });
+    const group = h("div", { class: "fm-choices", role: "group", "aria-label": label }, choices, reply);
+    for (const el of [group, reply, ...choices]) places.set(el, place);
+    drawAnswer(group);
+    return group;
+  }
+
+  // A code place, "path:line": a path of letters, digits and _ . @ ~ + -, in parts between / or \.
+  const PLACE = String.raw`[\p{L}\p{N}_.@~+\-]+(?:[\/\\][\p{L}\p{N}_.@~+\-]+)*:\d+`;
+  // Brackets that hold code places only, commas between, with the spaces before them.
+  const BRACKETED = new RegExp(String.raw`\s*\(\s*(${PLACE}(?:\s*,\s*${PLACE})*)\s*\)`, "gu");
+  // The code places a `want` or `unsure` text gives in brackets, as SKILL.md has the agent say what
+  // the app does today ("지금은 5개까지다 (src/cart.js:12)"): taken out of the text shown, with the
+  // space before them, for the tooltip. A place's path has a letter, and a / \ or . (so "(10:30)"
+  // or "(1.5:1)" isn't one); brackets that hold anything else stay. A text that would be left with
+  // nothing stays whole. Only these texts: the ones a note changes (names, purpose, lines, an
+  // outcome's when, text and message, pre, process) stay as the spec writes them.
+  function placesIn(text) {
+    const places = [];
+    const shown = String(text).replace(BRACKETED, (whole, group) => {
+      const list = group.split(/\s*,\s*/);
+      const real = list.every((place) => {
+        const path = place.slice(0, place.lastIndexOf(":"));
+        return /\p{L}/u.test(path) && /[./\\]/.test(path);
+      });
+      if (!real) return whole;
+      places.push(...list);
+      return "";
+    }).trim();
+    return places.length && shown ? { shown, places } : { shown: text, places: [] };
+  }
+
+  // A part as a block of the table: on its first line its number, name and kind; under them, as
+  // wide as the table, what describes it. rough: its row isn't whole yet (roughParts).
+  function itemRow(id, n, item, none, rough) {
+    // Where a note on the part goes (null in look mode): its name, a line of its fields, an
+    // outcome's text, the answers to its questions and its outcomes'.
+    const at = (more) => notePlace(id, n, more);
+    // Fields a name and its lines each, in a list of them (a dl).
+    const fieldsOf = (keys, className) => {
+      const dl = h("dl", { class: className });
+      for (const key of keys) {
+        if (item[key] == null || item[key] === "") continue;
+        const lines = [].concat(item[key]).map((line, i) => textField("div", null, line, textOf(line) !== null && at({ field: key, line: i + 1 }), true));
+        dl.append(h("dt", { text: T[key === "desc" ? "what" : key] }), markLines(h("dd", { class: "fm-split" }, lines)));
+      }
+      return dl.childElementCount > 0 && dl;
+    };
+    const outcomes = byCase(item.outcomes || []).map((o) => outcomeLine(o, none, at));
+    const [want, unsure] = notes(item, at);
+
+    // Its fields, its planned change, its outcomes, its questions, then an example last. With none
+    // of them, nothing under its first line (fermata.css).
+    const desc = h("div", { class: "fm-desc" },
+      fieldsOf(LINES, "fm-fields"),
+      want,
+      outcomes.length > 0 && h("ul", { class: "fm-ocs" }, outcomes),
+      unsure,
+      fieldsOf(["example"], "fm-fields fm-example"));
+
+    // A part with a `want` on it, or on an outcome: its number in the page's color, as its badge;
+    // its row not whole yet (rough), an open dashed circle; a question not answered yet, a "?" or
+    // "!" on it (partMark), as on its badge. Where the code sets its fields (`from`): in its name's
+    // tooltip.
+    const numClass = ["fm-num", wantOn(item) && "is-want", rough && "is-rough", ...markClasses(partMark(id, n))].filter(Boolean).join(" ");
+    return h("div", { class: "fm-row", "data-row": n },
+      h("div", { class: "fm-row-head" },
+        h("span", { class: numClass, text: n }),
+        h("span", { class: "fm-item", title: placesOf(item.from) },
+          textField("strong", null, item.name || "", textOf(item.name) !== null && at({ field: "name" })),
+          item.kind && h("span", { class: "fm-kind", text: T.kind[item.kind] || item.kind }))),
+      desc);
+  }
+
+  // An outcome on a top line and under it: on top, its type's tag and, beside it, `when`, and what
+  // happens when that is a sentence, as it shows (a note's included), a space after `when`, the
+  // lines going on from where `when` starts; under them, set in, what happens when it is two
+  // sentences or more, a sentence a line, the "message" (where it shows), the next screen and its
+  // name, any planned change or open question, and last how to test it. An outcome that only
+  // moves (a `go`, no text or message) keeps the move on the top line. Where the code says it is in
+  // its tooltip. An outcome of no type in particular (other) has no tag. On a unit with no screen
+  // (none) a message has no where: nothing toasts there. Its when, text and message take notes
+  // when it has an id to point them at (at, the part's places: null in look mode), and so do its
+  // questions; a text changed to more sentences or fewer moves (textMoves).
+  const isNamed = (o) => typeof o.id === "string" && o.id !== "" && o.id.length <= 200;
+  // A part's outcomes in the order of the cases a functional spec lists (success, failure, cancel,
+  // network error, exception), then the rest as written. Only the order shown: ids, setup and
+  // what an outcome does stay as they are.
+  const CASES = ["success", "failure", "back", "error", "exception"];
+  const caseRank = (o) => { const i = CASES.indexOf(o && o.type); return i < 0 ? CASES.length : i; };
+  const byCase = (list) => list.map((o, i) => ({ o, i })).sort((a, b) => caseRank(a.o) - caseRank(b.o) || a.i - b.i).map(({ o }) => o);
+  function outcomeLine(o, none, at) {
+    const type = o.type || "other";
+    const hasMessage = o.message != null && o.message !== "";
+    const named = isNamed(o);
+    const spot = (key) => (named && textOf(o[key]) !== null && at({ outcome: o.id, field: key })) || null;
+    const when = spot("when");
+    const onlyGo = Boolean(o.go) && !o.text && !hasMessage;
+    const tag = type !== "other" && h("span", { class: `fm-tag is-${type}`, text: T.type[type] || type });
+    const whenText = o.when != null && o.when !== "" && (when ? editable("span", { class: "fm-when" }, textOf(o.when), when) : h("span", { class: "fm-when", text: o.when }));
+    const text = o.text ? editable("span", { class: "fm-text fm-split" }, o.text, spot("text"), true) : null;
+    const textEl = text && (text.nodeType === 11 ? text.firstElementChild : text); // with a note, its undo after it
+    const inline = Boolean(text) && Boolean(tag || whenText) && textEl.querySelectorAll(".fm-line").length <= 1;
+    const say = [whenText, inline && whenText && " ", inline && text, onlyGo && goTo(o.go)].filter(Boolean);
+    const top = [tag, say.length > 0 && h("span", { class: "fm-oc-say" }, say)].filter(Boolean);
+    const under = [
+      !inline && text,
+      hasMessage && h("div", { class: "fm-said" },
+        editable("q", { class: "fm-msg" }, o.message, spot("message")),
+        o.show != null ? h("span", { class: "fm-ref", text: o.show }) : !none && h("span", { class: "fm-where", text: T.toast })),
+      !onlyGo && o.go && goTo(o.go),
+      notes(o, named ? (more) => at(Object.assign({ outcome: o.id }, more)) : null),
+      o.how && h("span", { class: "fm-how" }, h("span", { class: "fm-k", text: T.how }), o.how),
+    ].flat().filter(Boolean);
+    return h("li", { class: "fm-oc", title: placesOf(o.from) },
+      top.length > 0 && h("div", { class: "fm-oc-top" }, top),
+      under.length > 0 && h("div", { class: top.length ? "fm-oc-under" : "fm-oc-under is-alone" }, under));
+  }
+
+  // ---------- page ----------
+
+  function render(id, wantedState) {
+    const def = screens.get(id);
+    if (!def) return;
+    const opening = !current; // the first screen this page shows
+    const sameScreen = Boolean(current) && current.id === id;
+    const state = stateOf(def, wantedState);
+    if (editing) finishEdit(false); // a text being changed keeps what was typed
+    if (current) current.stop();
+    if (island && island.place.screen !== id) closeIsland(true); // another screen: the talk box closes
+
+    const device = deviceOf(def);
+    if (device === "none") { renderSpecOnly(id, def, opening, sameScreen); return; }
+    const root = h("div", { class: "fm-screen" });
+    root.innerHTML = def.html || "";
+    const want = wantParts(def);
+    // The boxes around parts with a `want` of their own sit in the badges' layer, not on the
+    // parts: a change inside root would make the MutationObserver place the badges again, and the
+    // layer hides with the badges (a walk, Live). First in it, so the badges cover them.
+    const outlines = want.own.size > 0 ? h("div", { class: "fm-outlines" }) : null;
+    const layer = h("div", { class: "fm-badges", "aria-hidden": "true" }, outlines);
+    const toastBox = h("div", { class: "fm-toast", role: "status" });
+    const frame = h("div", { class: `fm-device is-${device}` }, root, layer, toastBox);
+    const keys = stateKeys(def);
+    const stateRow = keys.length > 1 && h("div", { class: "fm-states" }, keys.map((key) =>
+      h("button", { type: "button", class: "fm-state", "data-state": key, text: String(def.states[key]) })));
+    const appUrl = appAddress(def);
+    // The button that adds a number, last; none in look mode, where nothing is pressed.
+    const adder = NOTES_ON && h("button", { type: "button", class: "fm-add", title: T.addNumber, "aria-label": T.addNumber, "aria-pressed": "false" },
+      h("span", { text: "+" }));
+    // The toolbar: Spec | Live, then the states, then the button that adds a number; none with
+    // none of them. Live shows the app's address to open where the states were.
+    const tools = (appUrl || stateRow || adder) && h("div", { class: "fm-tools" },
+      appUrl && h("div", { class: "fm-switch" }, ["spec", "live"].map((view) =>
+        h("button", { type: "button", class: "fm-view", "data-view": view, text: T[view] }))),
+      stateRow,
+      appUrl && h("a", { class: "fm-open", href: appUrl, target: "_blank", rel: "noopener", title: T.newTab, "aria-label": T.newTab, text: "↗" }),
+      adder);
+    const stage = h("section", { class: "fm-stage" }, tools, frame);
+    const spec = renderSpec(id, def);
+    // The button that folds the spec's panel away (fermata.css shows it only on a panel).
+    const fold = !LOOK && h("button", { type: "button", class: "fm-fold", "aria-label": T.side });
+    const side = h("div", { class: "fm-side" }, fold, spec);
+    const page = h("main", { class: `fm-page is-${device}` }, stage, side);
+
+    const s = {
+      id, def, state, root, layer, toastBox, page, stage, frame, appUrl, spec, side, fold, adder,
+      layout: "", // how the spec stands to the device (layOut)
+      keys: sortedKeys(def.items || {}),
+      badges: new Map(),
+      want,     // the numbers of the parts with a `want` (wantParts)
+      rough: roughParts(def), // the numbers of the parts whose row isn't whole yet
+      outlines, // the boxes around those with their own, or null
+      outcomes: indexOutcomes(id, def),
+      raf: 0,
+      toastTimer: 0,
+      liveFrame: null, // the app, once Live is picked on this screen
+      hot: null,       // the part serve.mjs --show --n named
+      hotTimer: 0,
+      pick: sameScreen ? current.pick : null, // the part picked (pick), kept from state to state
+      picks: null,     // the boxes around its elements, once one is picked
+      handled: new Set(), // the numbers setup listens on (screen.on), which a walk can press
+      news: null,      // the numbers to add, dashed, and their boxes (drawNews)
+      newPlaces: new Map(), // each of those numbers → the talk box's place
+      hover: null,     // the tint on the element under the pointer, while adding a number
+      tinted: null,    // the element it is on
+    };
+    s.schedule = () => { if (!s.raf) s.raf = nextFrame(() => placeBadges(s)); };
+    s.api = {
+      el: (n) => root.querySelector(numSelector(n)),
+      els: (n) => Array.from(root.querySelectorAll(numSelector(n))),
+      // Delegated on the screen root, so it also covers elements rendered later.
+      on(n, type, handler) {
+        const sel = numSelector(n);
+        s.handled.add(String(n));
+        root.addEventListener(type, (event) => {
+          const el = event.target && event.target.closest ? event.target.closest(sel) : null;
+          if (el && root.contains(el)) handler(event, el);
+        }, NO_BUBBLE.has(type));
+      },
+      outcome: (oid, values) => runOutcome(s, oid, values),
+      state,
+    };
+
+    if (stateRow) {
+      for (const button of stateRow.children) setCurrent(button, button.getAttribute("data-state") === state, "true");
+      stateRow.addEventListener("click", (event) => {
+        const button = event.target.closest(".fm-state");
+        const key = button && button.getAttribute("data-state");
+        if (!key || key === s.state || s !== current) return;
+        setAddress(hashFor(id, addressState(def, key)), false);
+        render(id, key);
+      });
+    }
+
+    if (appUrl) {
+      showView(s, live);
+      tools.addEventListener("click", (event) => {
+        const button = event.target.closest(".fm-view");
+        if (!button || s !== current) return;
+        live = button.getAttribute("data-view") === "live";
+        showView(s, live);
+      });
+    }
+
+    if (adder) {
+      showAdding(s);
+      adder.addEventListener("click", () => { if (s === current) setAdding(!adding); });
+      // While adding a number, the screen hears nothing: each event in it stops at the frame,
+      // before the screen's own listeners, and the page takes the pointer's.
+      for (const type of ADD_EVENTS) frame.addEventListener(type, (event) => onAddEvent(s, event), true);
+    }
+
+    if (fold) {
+      showFold(s);
+      fold.addEventListener("click", () => {
+        if (s !== current) return;
+        folded = !folded;
+        saveFold();
+        showFold(s);
+      });
+    }
+
+    markPick(s);
+    mount(s, opening, sameScreen);
+
+    if (typeof def.setup === "function") {
+      s.setting = true;
+      try { def.setup(s.api); } catch (err) { console.error(err); }
+      s.setting = false;
+    }
+
+    // Badges follow the content: DOM changes, size changes (window resize, fonts).
+    const mo = new MutationObserver(s.schedule);
+    mo.observe(root, { childList: true, subtree: true, attributes: true, characterData: true });
+    const ro = new ResizeObserver(s.schedule);
+    ro.observe(root);
+    s.stop = () => {
+      mo.disconnect();
+      ro.disconnect();
+      cancelFrame(s.raf);
+      clearTimeout(s.toastTimer);
+      clearTimeout(s.hotTimer);
+    };
+    s.schedule();
+  }
+
+  // A unit with no screen: its spec alone, and a box for the page's toasts. No device, badges,
+  // states or setup; in look mode it still writes the page's height (placeBadges).
+  function renderSpecOnly(id, def, opening, sameScreen) {
+    const toastBox = h("div", { class: "fm-toast", role: "status" });
+    const spec = renderSpec(id, def);
+    const page = h("main", { class: "fm-page is-none" }, spec, toastBox);
+    const s = { id, def, state: null, root: null, toastBox, page, spec, raf: 0, toastTimer: 0, hot: null, hotTimer: 0 };
+    s.schedule = () => { if (!s.raf) s.raf = nextFrame(() => placeBadges(s)); };
+    s.stop = () => {
+      cancelFrame(s.raf);
+      clearTimeout(s.toastTimer);
+      clearTimeout(s.hotTimer);
+    };
+    mount(s, opening, sameScreen);
+    s.schedule();
+  }
+
+  // Puts a page in place of the current one, makes it current, marks it in the navigation, and
+  // lays it out. Another state of the same screen keeps its spec's panel where it was scrolled to.
+  function mount(s, opening, sameScreen) {
+    const scrolled = sameScreen ? current.spec.scrollTop : 0;
+    if (current) {
+      current.page.replaceWith(s.page);
+      if (!sameScreen) window.scrollTo(0, 0);
+    } else {
+      document.body.append(s.page);
+    }
+    current = s;
+    if (pickFlow(s.id, opening)) buildFlows();
+    else markNav();
+    layOut(s);
+    if (scrolled) s.spec.scrollTop = scrolled;
+  }
+
+  // ---------- layout: the spec beside the device, over it, or under it ----------
+
+  const SIDE_MIN = 360; // the narrowest the spec stands beside the device
+  const NARROW = 640;   // a page this wide or narrower has the spec under the device, as fermata.css's narrow page
+  const SLACK = 24;     // a scrollbar's width and more: one coming or going leaves the spec beside the device
+
+  // Beside the device when the page's room holds the device at its width and the spec at least
+  // SIDE_MIN wide beside it (a device narrower than its width, on a small window, has none); else,
+  // on a page wider than NARROW, in a panel over the device's right side; else under the device.
+  // fermata.css draws each (is-beside, is-over, is-under). Not in look mode, which shows the
+  // device only, nor for a unit with no screen, whose spec is alone in the window (stickUnder).
+  function layOut(s) {
+    if (LOOK) return;
+    if (!s.side) { stickUnder(s, true); return; }
+    const style = getComputedStyle(s.page);
+    const width = s.page.clientWidth;
+    const room = width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const beside = room - s.frame.offsetWidth - parseFloat(style.columnGap);
+    const layout = width <= NARROW ? "under"
+      : beside >= SIDE_MIN - (s.layout === "beside" ? SLACK : 0) ? "beside" : "over";
+    if (layout !== s.layout) {
+      for (const name of ["beside", "over", "under"]) s.page.classList.toggle(`is-${name}`, name === layout);
+      s.layout = layout;
+    }
+    stickUnder(s, layout === "under");
+    placeSide(s);
+    placeIsland(); // in what the panel leaves of the window
+  }
+
+  // Where a part's first line stays as the spec scrolls (--fm-stick in fermata.css): where the
+  // window scrolls it (under the device, or a unit with no screen), under the screens' tabs, which
+  // stay at the window's top; beside the device or in the panel, at the spec's own top.
+  function stickUnder(s, windowScrolls) {
+    const stick = `${windowScrolls && tabBar ? tabBar.getBoundingClientRect().height : 0}px`;
+    if (s.page.style.getPropertyValue("--fm-stick") !== stick) s.page.style.setProperty("--fm-stick", stick);
+    markStuck(s);
+  }
+
+  // A part's first line while it stays at the top, its block scrolled up under it: is-stuck, a
+  // rule under it in fermata.css. It has left the block's top then, where it stands otherwise
+  // (under the rule between blocks), and not yet reached the end of its block, where it goes with
+  // the block.
+  function markStuck(s) {
+    if (LOOK || !s || !s.spec) return;
+    for (const row of s.spec.querySelectorAll(".fm-table > .fm-row")) {
+      const head = row.firstElementChild;
+      if (!head) continue;
+      const r = row.getBoundingClientRect();
+      const h = head.getBoundingClientRect();
+      const end = r.bottom - (parseFloat(getComputedStyle(row).paddingBottom) || 0);
+      head.classList.toggle("is-stuck", h.top > r.top + row.clientTop + 0.5 && h.bottom < end - 0.5);
+    }
+  }
+
+  // Any scroll, the spec's or the window's, marks the first lines again, once a frame.
+  function listenForStuck() {
+    let frame = 0;
+    document.addEventListener("scroll", () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => { frame = 0; markStuck(current); });
+    }, { capture: true, passive: true });
+  }
+
+  // The panel's top: the page's, under the navigation, until the page scrolls past it; then the
+  // window's, or the bottom of the screens' tabs, which stay at the window's top. And how far the
+  // toolbar and the device are below the page's top, for the panel's button to stand level with
+  // the toolbar and the folded panel's tab to start level with the device (--fm-tools-top and
+  // --fm-fold-top in fermata.css): the device stands in the middle of the page's height, and the
+  // toolbar above it, if any, takes one line or more.
+  function placeSide(s) {
+    if (s.layout !== "over") return;
+    const page = s.page.getBoundingClientRect().top;
+    const top = `${Math.max(0, tabBar ? tabBar.getBoundingClientRect().bottom : 0, page)}px`;
+    const offsets = { "--fm-tools-top": s.stage, "--fm-fold-top": s.frame };
+    if (s.side.style.top !== top) s.side.style.top = top;
+    for (const [name, el] of Object.entries(offsets)) {
+      const value = `${el.getBoundingClientRect().top - page}px`;
+      if (s.side.style.getPropertyValue(name) !== value) s.side.style.setProperty(name, value);
+    }
+  }
+
+  // Folding or unfolding widens or narrows the toolbar (fermata.css), which may take more or fewer
+  // lines and so move the device: the panel is placed again.
+  function showFold(s) {
+    s.page.classList.toggle("is-folded", folded);
+    s.fold.setAttribute("aria-expanded", String(!folded));
+    placeSide(s);
+    placeIsland();
+  }
+
+  // Where this page keeps a thing in localStorage: its path, since every page opened as a file
+  // shares one origin, and its title, since a server's port may serve another spec later.
+  const pageKey = (kind) => `fermata-${kind}:${location.pathname.replace(/index\.html?$/i, "")}:${document.title}`;
+
+  function readFold() {
+    try { return localStorage.getItem(pageKey("fold")) === "1"; } catch (err) { return false; }
+  }
+
+  function saveFold() {
+    try {
+      if (folded) localStorage.setItem(pageKey("fold"), "1");
+      else localStorage.removeItem(pageKey("fold"));
+    } catch (err) { /* kept on this page only */ }
+  }
+
+  // How a scroll moves: smoothly when `smooth` asks for it and the user hasn't asked for less motion.
+  const scrollWay = (smooth) => (smooth && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "instant");
+
+  // The window's top and bottom, as far as the page shows in it: the screens' tabs stay at its
+  // top, and what is under them doesn't show.
+  const windowTop = () => (tabBar ? Math.max(0, tabBar.getBoundingClientRect().bottom) : 0);
+  const windowBottom = () => Math.min(document.documentElement.clientHeight, island ? island.box.getBoundingClientRect().top - 8 : Infinity);
+
+  // How far the window scrolls to show a box from top to bottom (where it is in the window now):
+  // none when it shows; else its middle to the window's middle (middle), or only as far as it
+  // takes, 16px clear of the edge; a box taller than the window, its top.
+  function pageShift(top, bottom, middle) {
+    const above = windowTop();
+    const below = windowBottom();
+    if (top >= above && bottom <= below) return 0;
+    if (middle && bottom - top <= below - above) return (top + bottom - above - below) / 2;
+    if (top < above || bottom - top > below - above - 32) return top - above - 16;
+    return bottom - below + 16;
+  }
+
+  // A row of the table in view. Beside the device and in the panel, the spec scrolls apart from
+  // the page: the row to the middle of what shows of the spec in the window, unless it shows
+  // already. With `page`, the window then scrolls too: beside the device only as far as it takes
+  // to show the row; under it, where the page is what scrolls, the row to the window's middle.
+  function showRow(s, n, { smooth = false, page = false } = {}) {
+    const row = s.spec.querySelector(`.fm-table .fm-row[data-row="${CSS.escape(n)}"]`);
+    if (!row) return;
+    const behavior = scrollWay(smooth);
+    const r = row.getBoundingClientRect();
+    let moved = 0; // how far the spec scrolls
+    if (s.layout === "beside" || s.layout === "over") {
+      const box = s.spec.getBoundingClientRect();
+      let top = Math.max(box.top, windowTop());
+      let bottom = Math.min(box.bottom, windowBottom());
+      if (bottom <= top) [top, bottom] = [box.top, box.bottom];
+      if (r.top < top || r.bottom > bottom) {
+        const most = s.spec.scrollHeight - s.spec.clientHeight;
+        const to = Math.min(Math.max(0, s.spec.scrollTop + r.top - top - Math.max(0, (bottom - top - r.height) / 2)), most);
+        moved = to - s.spec.scrollTop;
+        s.spec.scrollTo({ top: to, behavior });
+      }
+    }
+    if (!page || s.layout === "over") return; // the panel is in the window
+    const by = pageShift(r.top - moved, r.bottom - moved, s.layout === "under");
+    if (by) window.scrollBy({ top: by, behavior });
+  }
+
+  // A part in the window: its first element showing, scrolled to only as far as it takes.
+  function showPart(s, n) {
+    const el = Array.from(s.root.querySelectorAll(numSelector(n))).find((e) => e.getClientRects().length > 0);
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const by = pageShift(r.top, r.bottom, false);
+    if (by) window.scrollBy({ top: by, behavior: scrollWay(true) });
+  }
+
+  // The outcomes setup can run (screen.outcome), by id: the screen's own, then its parts', each
+  // with the others of its list (siblings), whose slots it clears.
+  function indexOutcomes(id, def) {
+    const index = new Map();
+    const items = def.items || {};
+    const lists = [Array.isArray(def.outcomes) ? def.outcomes : []].concat(sortedKeys(items).map((n) => (items[n] && items[n].outcomes) || []));
+    for (const list of lists) {
+      for (const o of list) {
+        if (!o) continue;
+        if (index.has(o.id)) console.warn(`fermata: ${id} has more than one outcome "${o.id}"`);
+        index.set(o.id, { o, siblings: list });
+      }
+    }
+    return index;
+  }
+
+  // ---------- badges ----------
+
+  // What a badge must not cover: rects of text and controls in the screen, each with its node.
+  function contentRects(root) {
+    const rects = [];
+    const range = document.createRange();
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (!node.textContent.trim()) continue;
+      range.selectNodeContents(node);
+      for (const r of range.getClientRects()) if (r.width && r.height) rects.push({ r, node });
+    }
+    for (const el of root.querySelectorAll("input, select, textarea, button, img, svg")) {
+      for (const r of el.getClientRects()) rects.push({ r, node: el });
+    }
+    return rects;
+  }
+
+  function placeBadges(s) {
+    s.raf = 0;
+    if (s !== current) return;
+    layOut(s); // the window, or the room the page has, may have changed since
+    // A unit with no screen has no badges; look mode still wants the page's height.
+    if (!s.root) {
+      if (LOOK) document.documentElement.setAttribute("data-fm-height", String(pageHeight(s)));
+      return;
+    }
+
+    // Read phase: every number in use, and the first visible element for each; and the box of
+    // each visible element of a part with a `want` of its own, and of the part picked, every row
+    // of a list included.
+    const numbers = new Set(s.keys);
+    const first = new Map();
+    const owned = [];
+    const picked = [];
+    for (const el of s.root.querySelectorAll("[data-n]")) {
+      const n = el.getAttribute("data-n");
+      numbers.add(n);
+      const visible = el.getClientRects().length > 0;
+      if (!first.has(n) && visible) first.set(n, el);
+      if (visible && s.want.own.has(n)) owned.push({ r: el.getBoundingClientRect() });
+      if (visible && n === s.pick) picked.push({ r: el.getBoundingClientRect() });
+    }
+    const base = s.layer.getBoundingClientRect();
+    const screen = s.root.getBoundingClientRect();
+    const pad = getComputedStyle(s.root);
+    const narrow = (s.root.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight)) * 0.45;
+    const roomLeft = screen.left - base.left + 2;
+    const roomRight = screen.right - base.left - 2;
+    const half = BADGE / 2 + 1;
+    const spots = [];
+    const placed = [];
+    let obstacles = null; // measured once, when first needed
+    const clear = (x, y) => !placed.some((p) => Math.hypot(p.x - x, p.y - y) < BADGE + 2);
+    // Whether a badge at x, y would cover text or a control, leaving out the nodes `skip` accepts.
+    const covers = (x, y, skip) => {
+      obstacles = obstacles || contentRects(s.root);
+      const left = x + base.left - half;
+      const right = x + base.left + half;
+      const top = y + base.top - half;
+      const bottom = y + base.top + half;
+      return obstacles.some(({ r, node }) => !skip(node)
+        && Math.min(right, r.right) - Math.max(left, r.left) > 0.5
+        && Math.min(bottom, r.bottom) - Math.max(top, r.top) > 0.5);
+    };
+    // Beside an element: anything inside it may be covered.
+    const free = (x, y, el) => !covers(x, y, (node) => el.contains(node));
+    // On or above an element: inside the screen, and covering no text or control, the
+    // element's own included; only the element itself may be covered, if it is a control.
+    const open = (x, y, el) => {
+      const self = el.matches(CONTROLS) ? el : null;
+      return x - BADGE / 2 >= screen.left - base.left && x + BADGE / 2 <= screen.right - base.left
+        && y - BADGE / 2 >= screen.top - base.top && y + BADGE / 2 <= screen.bottom - base.top
+        && !covers(x, y, (node) => node === self);
+    };
+    // Look mode: the page's height, written after the badges.
+    const height = LOOK ? pageHeight(s) : 0;
+    for (const n of Array.from(numbers).sort(byNumber)) {
+      const el = first.get(n);
+      if (!el) { spots.push({ n }); continue; }
+      const r = el.getBoundingClientRect();
+      let x = null;
+      let y = null;
+      // Narrow elements (links, small buttons, short labels): just outside the right edge,
+      // level with the middle, so the badge sits beside the text instead of on it; if the
+      // element ends at the screen's right edge, just outside its left edge instead.
+      if (r.width <= narrow) {
+        y = r.top + r.height / 2 - base.top;
+        const right = r.right - base.left + BADGE / 2 + 3;
+        const left = r.left - base.left - BADGE / 2 - 3;
+        if (right + BADGE / 2 <= roomRight && clear(right, y) && free(right, y, el)) x = right;
+        else if (left - BADGE / 2 >= roomLeft && clear(left, y) && free(left, y, el)) x = left;
+      }
+      // Then the top-right corner, the top-left corner, along the top edge leftwards from
+      // the right corner, and just above the element at its right end, then its left end:
+      // the first spot clear of other badges that covers nothing.
+      if (x == null) {
+        const top = r.top - base.top;
+        const above = top - 2 - BADGE / 2;
+        const rightEdge = r.right - base.left;
+        const leftEdge = r.left - base.left;
+        const tries = [[rightEdge, top], [leftEdge, top]];
+        for (let along = rightEdge - BADGE - 2; along - BADGE / 2 >= leftEdge; along -= BADGE + 2) tries.push([along, top]);
+        tries.push([rightEdge - BADGE / 2, above], [leftEdge + BADGE / 2, above]);
+        const spot = tries.find(([tx, ty]) => clear(tx, ty) && open(tx, ty, el));
+        if (spot) [x, y] = spot;
+      }
+      // Nothing fits: the top-right corner anyway. A nested element can sit right under
+      // its parent's badge: use its top-left corner, then slide further left.
+      if (x == null) {
+        y = r.top - base.top;
+        x = r.right - base.left;
+        if (!clear(x, y)) x = r.left - base.left;
+        while (!clear(x, y)) x -= BADGE + 2;
+      }
+      x = Math.min(Math.max(x, BADGE / 2), base.width - BADGE / 2); // never outside the frame
+      placed.push({ x, y });
+      spots.push({ n, x, y });
+    }
+
+    // Write phase. The boxes of the part picked go after the others, further out, and under the
+    // badges; made the first time a part is picked.
+    if (s.outlines) drawBoxes(s.outlines, owned, base, "fm-outline");
+    if (picked.length && !s.picks) {
+      s.picks = h("div", { class: "fm-picks" });
+      if (s.outlines) s.outlines.after(s.picks);
+      else s.layer.prepend(s.picks);
+    }
+    if (s.picks) drawBoxes(s.picks, picked, base, "fm-pick");
+    for (const spot of spots) {
+      let badge = s.badges.get(spot.n);
+      if (!badge) {
+        badge = h("span", { class: ["fm-badge", s.want.on.has(spot.n) && "is-want", s.rough.has(spot.n) && "is-rough"].filter(Boolean).join(" "), text: spot.n });
+        s.badges.set(spot.n, badge);
+        s.layer.append(badge);
+      }
+      badge.hidden = spot.x == null;
+      showMark(badge, partMark(s.id, spot.n));
+      badge.classList.toggle("is-hot", spot.n === s.hot);
+      badge.classList.toggle("is-picked", spot.n === s.pick);
+      if (spot.x != null) {
+        badge.style.left = `${spot.x}px`;
+        badge.style.top = `${spot.y}px`;
+      }
+    }
+    drawNews(s, base);
+    if (s.hover && !s.hover.hidden) tint(s, s.tinted && s.tinted.isConnected ? s.tinted : adding ? addingEl(s) : null);
+    if (LOOK) document.documentElement.setAttribute("data-fm-height", String(height));
+  }
+
+  // One box of the given class per element, at its place in the layer (base); fermata.css draws
+  // the border a little outside it: for an outline, solid in the page's color, for a `want`; for
+  // the part picked, in ink, further out. Boxes are reused, so a list redrawn by setup only moves
+  // them.
+  function drawBoxes(box, rects, base, kind) {
+    while (box.childElementCount > rects.length) box.lastElementChild.remove();
+    while (box.childElementCount < rects.length) box.append(h("span", { class: kind }));
+    rects.forEach(({ r }, i) => {
+      const { style } = box.children[i];
+      style.left = `${r.left - base.left}px`;
+      style.top = `${r.top - base.top}px`;
+      style.width = `${r.width}px`;
+      style.height = `${r.height}px`;
+    });
+  }
+
+  // ---------- a part picked: its badge, or its number in the table, pressed ----------
+
+  // Picks part n of a screen, or none (null). Its row's number and its badge get a ring; the boxes
+  // around its elements come as the badges are placed (placeBadges), so they follow the screen.
+  function pick(s, n) {
+    s.pick = n;
+    markPick(s);
+    s.schedule();
+  }
+
+  // The rings, and the block in the spec on a ground of its own: the part picked's, and the
+  // screen's own (its id ringed) while the talk box is the screen's.
+  function markPick(s) {
+    for (const row of s.spec.querySelectorAll(".fm-table .fm-row[data-row]")) row.classList.toggle("is-picked", row.getAttribute("data-row") === s.pick);
+    for (const [n, badge] of s.badges || []) badge.classList.toggle("is-picked", n === s.pick);
+    const own = Boolean(island) && island.place.screen === s.id && island.place.part == null && !island.place.add;
+    for (const el of s.spec.querySelectorAll(".fm-own, .fm-head .fm-id")) el.classList.toggle("is-picked", own);
+  }
+
+  // A badge pressed picks its part, opens the panel if it is folded, and brings its row into
+  // view; a number in the table picks its part and brings the part into the window. Either opens
+  // the talk box for it, and the screen's id for the screen; a number to add (dashed) for it. The
+  // number picked already, pressed again, lets it go and closes the box; so does Esc, unless it
+  // ends a change to a text. Not in look mode: nothing there is pressed but the screen's own parts.
+  function listenForPicks() {
+    document.addEventListener("click", (event) => {
+      const s = current;
+      const target = event.target instanceof Element ? event.target : null;
+      if (!s || !s.spec || !target) return;
+      const fresh = s.layer ? target.closest(".fm-badge.is-new") : null;
+      if (fresh && s.layer.contains(fresh)) {
+        const place = s.newPlaces.get(fresh);
+        if (place) toggleIsland(s, place);
+        return;
+      }
+      const id = target.closest(".fm-head .fm-id");
+      if (id && s.spec.contains(id)) {
+        if (s.pick != null) pick(s, null);
+        toggleIsland(s, { screen: s.id });
+        return;
+      }
+      const badge = s.layer ? target.closest(".fm-badge") : null;
+      const num = !badge && target.closest(".fm-num");
+      const row = num && s.spec.contains(num) ? num.closest(".fm-row[data-row]") : null;
+      const n = badge && s.layer.contains(badge) ? badge.textContent : row ? row.getAttribute("data-row") : null;
+      if (n != null) pressPart(s, n, Boolean(row));
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || editing) return;
+      if (island) { event.preventDefault(); closeIsland(); } else if (current && current.pick != null) pick(current, null);
+    });
+  }
+
+  // Part n pressed: its badge, its number in the table (row), or, adding a number, its element.
+  // Picks it and opens the talk box for it; picked already, lets it go.
+  function pressPart(s, n, row) {
+    if (n === s.pick) { closeIsland(); return; }
+    pick(s, n);
+    openIsland({ screen: s.id, part: n });
+    if (row) { if (s.root) showPart(s, n); return; }
+    if (s.layout === "over" && folded) {
+      folded = false;
+      saveFold();
+      showFold(s);
+    }
+    showRow(s, n, { smooth: true, page: true });
+  }
+
+  // ---------- outcomes ----------
+
+  // `{key}` in a message is filled from screen.outcome(id, { key: value }); a key with no value stays as it is.
+  const PLACEHOLDER = /\{([\p{L}\p{N}_]+)\}/gu;
+  function fill(message, values) {
+    if (!values || typeof values !== "object") return message;
+    return message.replace(PLACEHOLDER, (whole, key) =>
+      (Object.prototype.hasOwnProperty.call(values, key) && values[key] != null ? String(values[key]) : whole));
+  }
+
+  function runOutcome(s, oid, values) {
+    if (s !== current) return;
+    const hit = s.outcomes.get(oid);
+    if (!hit) {
+      console.warn(`fermata: ${s.id} has no outcome "${oid}"`);
+      return;
+    }
+    const { o, siblings } = hit;
+    const hasMessage = o.message != null && o.message !== "";
+    const message = hasMessage ? fill(String(o.message), values) : "";
+    const leaving = Boolean(o.go && screens.has(o.go));
+
+    // Outcomes of one item are alternatives: clear the slots the others use.
+    for (const other of siblings) {
+      if (other === o || other.show == null || other.show === o.show) continue;
+      const slot = s.api.el(other.show);
+      if (slot) slot.hidden = true;
+    }
+
+    const lines = [];
+    const slot = o.show != null && !leaving ? s.api.el(o.show) : null;
+    if (slot) {
+      if (hasMessage) slot.textContent = message;
+      slot.hidden = false;
+    } else if (hasMessage) {
+      lines.push(message);
+    }
+    if (o.go && !leaving) lines.push(`${o.go} · ${T.missing}`);
+
+    // Run from setup (a screen's own outcome under a state, say), the move waits until this
+    // screen is drawn, and goes only if it is still the one showing.
+    const move = () => {
+      if (leaving) go(o.go);
+      if (lines.length) toast(lines); // after go(), so it shows on the new screen
+    };
+    if (leaving && s.setting) setTimeout(() => { if (s === current) move(); });
+    else move();
+  }
+
+  // Moving to another screen adds a history entry (#S-NN), so Back returns; it opens
+  // in its default state. The hash is set first and the screen rendered right away;
+  // the hashchange that follows finds the screen already current and does nothing.
+  function go(id) {
+    if (current && current.id !== id) setAddress(hashFor(id), true);
+    else if (current && readHash().state) setAddress(hashFor(id), false);
+    render(id);
+  }
+
+  // An unknown state, or the default one spelled out, is rewritten to the plain address.
+  function tidyAddress(id, asked) {
+    if (!asked || !current || current.id !== id) return;
+    const shown = addressState(current.def, current.state);
+    if (asked !== shown) setAddress(hashFor(id, shown), false);
+  }
+
+  // One toast at a time; a new one replaces the old. Later lines are muted.
+  function toast(lines) {
+    // On a walk it isn't shown: the walk reports it on the press that caused it.
+    if (PRESS) { toasted = lines.join(" · "); return; }
+    const s = current;
+    const box = s.toastBox;
+    box.replaceChildren(...lines.map((line) => h("span", { text: line })));
+    box.classList.remove("is-on");
+    placeToast(box, !s.root); // reads its size, which also restarts the fade-in
+    box.classList.add("is-on");
+    clearTimeout(s.toastTimer);
+    s.toastTimer = setTimeout(() => box.classList.remove("is-on"), 2600);
+  }
+
+  // The toast is fixed to the window, so it shows even when the device runs past the
+  // window's bottom: 32px above the device's bottom edge when that edge is in the window
+  // (with room for the toast), else 32px above the window's bottom edge. Centred on the
+  // device and no wider than it minus 32px, kept inside the window. On a unit with no
+  // screen (onPage) there is no device: 32px above the window's bottom edge, centred on the page.
+  function placeToast(box, onPage) {
+    const frame = box.parentElement.getBoundingClientRect();
+    const viewWidth = document.documentElement.clientWidth;
+    const viewHeight = document.documentElement.clientHeight;
+    box.style.maxWidth = `${Math.max(0, Math.min(frame.width, viewWidth) - 32)}px`;
+    const width = box.offsetWidth;
+    const inView = !onPage && frame.bottom <= viewHeight && frame.bottom - 32 - box.offsetHeight >= 0;
+    // Above the talk box, when it is open.
+    const above = island ? viewHeight - island.box.getBoundingClientRect().top + 8 : 0;
+    box.style.bottom = `${Math.max((inView ? viewHeight - frame.bottom : 0) + 32, above)}px`;
+    box.style.left = `${Math.min(Math.max(frame.left + (frame.width - width) / 2, 16), viewWidth - 16 - width)}px`;
+  }
+
+  // ---------- beside the running app: serve.mjs --app and --show ----------
+
+  function metaContent(name) {
+    const meta = document.querySelector(`meta[name="${name}"]`);
+    return meta ? (meta.getAttribute("content") || "").trim() : "";
+  }
+
+  // The app's address for a screen it has today: --app plus `url`, or a `route` that starts with /
+  // and has no parameters, as look.mjs --app; null when there is neither, or no app.
+  function appAddress(def) {
+    if (!app || !listOf(def.source).length) return null;
+    const path = typeof def.url === "string" && def.url.startsWith("/") ? def.url
+      : typeof def.route === "string" && def.route.startsWith("/") && !ROUTE_PARAM.test(def.route) ? def.route : null;
+    return path && app + path;
+  }
+
+  // Live puts the app in the device in place of the wireframe, its badges, states and toast;
+  // the app loads the first time Live is picked on the screen, and stays while Spec shows.
+  function showView(s, on) {
+    if (on && adding) setAdding(false); // the app shows in place of the wireframe
+    s.stage.classList.toggle("is-live", on);
+    for (const button of s.stage.querySelectorAll(".fm-view")) {
+      setCurrent(button, (button.getAttribute("data-view") === "live") === on, "true");
+    }
+    if (on && !s.liveFrame) {
+      s.liveFrame = h("iframe", { class: "fm-live", src: s.appUrl, title: s.def.name || s.id });
+      s.frame.append(s.liveFrame);
+    }
+  }
+
+  // A part the AI asks about: its badge and its row's number stand out for a while, counted
+  // from when the page is in view.
+  function spotlight(s, n) {
+    clearTimeout(s.hotTimer);
+    s.hot = n;
+    for (const row of s.page.querySelectorAll(".fm-table .fm-row[data-row]")) row.classList.toggle("is-hot", row.getAttribute("data-row") === n);
+    showRow(s, n); // in the spec, where it scrolls apart from the page
+    s.schedule(); // the badge, as it is placed
+    const cool = () => {
+      if (s.hot !== n) return;
+      if (document.hidden) { document.addEventListener("visibilitychange", cool, { once: true }); return; }
+      clearTimeout(s.hotTimer);
+      s.hotTimer = setTimeout(() => {
+        if (s.hot !== n) return;
+        s.hot = null;
+        for (const el of s.page.querySelectorAll(".is-hot")) el.classList.remove("is-hot");
+      }, HOT_MS);
+    };
+    cool();
+  }
+
+  // serve.mjs --show sends { screen, n } to every open page: go there, and point at n.
+  // A screen this page doesn't have is ignored. serve.mjs --done sends { reload: true }; a memo
+  // sent, or an answer --reply gave one, { talk: entry }.
+  function follow(path) {
+    const events = new EventSource(path);
+    // After reloading for --done, the server sends its last --show again, as to any page that
+    // opens: the page that reloaded skips it once and stays on its screen.
+    let skip = null;
+    try { skip = sessionStorage.getItem(RELOADED); sessionStorage.removeItem(RELOADED); } catch (err) { /* no skip */ }
+    events.onmessage = (event) => {
+      let ask = null;
+      try { ask = JSON.parse(event.data); } catch (err) { return; }
+      if (ask && ask.reload === true) { reloadForNotes(event.lastEventId); return; }
+      if (ask && ask.talk && typeof ask.talk === "object") { if (NOTES_ON) takeTalk([ask.talk], false); return; }
+      const skipping = skip;
+      skip = null;
+      if (skipping && event.lastEventId === skipping) return;
+      const id = ask && typeof ask.screen === "string" ? ask.screen : "";
+      if (!screens.has(id)) return;
+      if (!current || current.id !== id) go(id);
+      if (ask.n != null && ask.n !== "") spotlight(current, String(ask.n));
+    };
+  }
+
+  // ---------- notes: the user's changes to the table's texts, and memos, for the agent ----------
+
+  // A note is where it goes and what it says: { screen, part, outcome, field, line, from, to }
+  // for a changed text (from: the spec's text, to: the user's), { screen, part, memo } for a
+  // memo (the talk box sends it at once: { screen, add, memo } for a number to add), { screen,
+  // part, outcome, question, answer } for an answer to a question (question: the
+  // `unsure`'s text, answer: the choice picked or the text written; one per question); a screen's
+  // own have no part. Notes not sent yet are kept in this browser's localStorage,
+  // one key per spec, and drawn from there; sent ones come from serve.mjs (GET /__fermata/notes).
+  // The page's files never change: the agent writes the notes into the spec as SKILL.md says.
+  const NOTES_ON = !LOOK; // look mode and walks show none of it
+  const LINES = ["desc", "pre", "default", "rules", "data", "process"]; // a part's fields of one or more lines, in the table's order
+  const PART_LINES = LINES.concat("example"); // and its example, last in its description
+  const SCREEN_LINES = ["pre"]; // the screen's own
+  const OUTCOME_FIELDS = ["when", "text", "message"];
+  const NOTE_CHARS = 2000; // as serve.mjs takes them, and its screen ids and part numbers
+  const NOTE_SCREEN = /^[\w.-]{1,40}$/;
+  const NOTE_PART = /^\d{1,4}$/;
+  const RELOADED = "fermata-reloaded"; // sessionStorage: the last event seen before --done's reload
+  const places = new WeakMap(); // an editable text, or a question's answer → its place
+  const splits = new WeakSet(); // the editable texts that show a sentence a line (linesOf)
+  let storeKey = "";
+  let memoryStore = null; // the notes, while this browser keeps no localStorage
+  let notesUrl = "";      // serve.mjs's notes, on a page it serves; "" opened as a file
+  let folder = "";        // the spec's folder ("fermata/"), for the copied text's first line
+  let sent = [];          // the notes serve.mjs keeps: sent, and not done yet
+  let marks = { drafts: new Map(), sent: new Map() }; // the notes by place
+  let editing = null;     // { el, before } while the user changes a text
+  let caretAt = null;     // { el, offset }: where a press in a text shown a sentence a line landed
+  let bar = null;         // the bar at the window's bottom, while there are notes
+  let sending = false;
+  let sayTimer = 0;
+  let editMode = "true";  // contenteditable's value: "plaintext-only" where the browser has it
+
+  // A note's place as one string: screen, part, outcome, field (or "memo", or "answer"), line,
+  // question.
+  const placeKey = (p) => [p.screen, p.part == null ? "" : p.part, p.outcome == null ? "" : p.outcome,
+    p.memo != null ? "memo" : p.question != null ? "answer" : p.field, p.line == null ? "" : p.line,
+    p.question == null ? "" : p.question].join("\n");
+  // A text a note can change: a non-empty string (or a number), else null.
+  const textOf = (value) => (typeof value === "string" && value !== "" ? value : typeof value === "number" ? String(value) : null);
+  // Typed text as a note keeps it: on one line, trimmed, at most NOTE_CHARS characters.
+  const tidyText = (text) => Array.from(String(text).replace(/\s+/g, " ").trim()).slice(0, NOTE_CHARS).join("");
+
+  // A place on a screen (part null: the screen's own), or null where a note can't go: in look
+  // mode, or with an id or number serve.mjs wouldn't take.
+  function notePlace(screen, part, more) {
+    if (!NOTES_ON || !NOTE_SCREEN.test(screen) || (part != null && !NOTE_PART.test(String(part)))) return null;
+    return Object.assign({ screen }, part == null ? {} : { part: String(part) }, more);
+  }
+
+  // A line of a field of one or more lines, from 1, or null.
+  const lineOf = (value, line) => (value == null || value === "" ? null : textOf([].concat(value)[line - 1]));
+
+  // An outcome of a screen's own (owner: the screen) or of a part's, by its id, or undefined.
+  const outcomeIn = (owner, oid) => (Array.isArray(owner.outcomes) ? owner.outcomes : []).find((x) => x && x.id === oid);
+
+  // The spec's text at a place, or null when the spec has none there.
+  function textAt(p) {
+    const def = screens.get(p.screen);
+    if (!def) return null;
+    if (p.part == null) {
+      if (p.outcome != null) {
+        const o = OUTCOME_FIELDS.includes(p.field) && outcomeIn(def, p.outcome);
+        return o ? textOf(o[p.field]) : null;
+      }
+      if (p.field === "name" || p.field === "purpose") return textOf(def[p.field]);
+      return SCREEN_LINES.includes(p.field) ? lineOf(def[p.field], p.line) : null;
+    }
+    const items = def.items || {};
+    if (!Object.prototype.hasOwnProperty.call(items, p.part)) return null;
+    const item = items[p.part] || {};
+    if (p.field === "name") return textOf(item.name);
+    if (PART_LINES.includes(p.field)) return lineOf(item[p.field], p.line);
+    if (!OUTCOME_FIELDS.includes(p.field)) return null;
+    const o = outcomeIn(item, p.outcome);
+    return o ? textOf(o[p.field]) : null;
+  }
+
+  // The questions (`unsure`) at a place: the screen's own, a part's or an outcome's (a part's or
+  // the screen's own); none where the spec has no such place.
+  function questionsAt(p) {
+    const def = screens.get(p.screen);
+    if (!def) return [];
+    let owner = def;
+    if (p.part != null) {
+      const items = def.items || {};
+      if (!Object.prototype.hasOwnProperty.call(items, p.part)) return [];
+      owner = items[p.part] || {};
+    }
+    if (p.outcome == null) return questionsOf(owner.unsure);
+    const o = outcomeIn(owner, p.outcome);
+    return o ? questionsOf(o.unsure) : [];
+  }
+
+  // The spec still has the place: the text, for a memo the screen and part, for an answer the
+  // question, its text as it was.
+  function hasPlace(p) {
+    if (p.question != null) return questionsAt(p).some((q) => q.text === p.question);
+    if (p.memo == null) return textAt(p) !== null;
+    const def = screens.get(p.screen);
+    return Boolean(def) && (p.part == null || Object.prototype.hasOwnProperty.call(def.items || {}, p.part));
+  }
+
+  // A note with only the keys serve.mjs takes, in its order; null for what isn't one.
+  function cleanNote(n) {
+    if (!n || typeof n !== "object" || typeof n.screen !== "string") return null;
+    const note = { screen: n.screen };
+    if (n.part != null) note.part = String(n.part);
+    if (n.memo != null) return typeof n.memo === "string" && n.memo.trim() ? Object.assign(note, { memo: n.memo }) : null;
+    if (n.question != null) {
+      if (typeof n.question !== "string" || !n.question || typeof n.answer !== "string" || !n.answer.trim()) return null;
+      if (n.outcome != null) note.outcome = String(n.outcome);
+      return Object.assign(note, { question: n.question, answer: n.answer });
+    }
+    if (typeof n.field !== "string" || typeof n.to !== "string" || !n.to) return null;
+    if (n.outcome != null) note.outcome = String(n.outcome);
+    note.field = n.field;
+    if (n.line != null) note.line = Number(n.line);
+    note.from = typeof n.from === "string" ? n.from : "";
+    note.to = n.to;
+    return note;
+  }
+
+  // The notes not sent yet, read fresh each time, so another tab's stay.
+  function readDrafts() {
+    let raw = memoryStore;
+    if (raw == null) {
+      try { raw = localStorage.getItem(storeKey); } catch (err) { raw = null; }
+    }
+    try {
+      const value = raw ? JSON.parse(raw) : null;
+      return value && Array.isArray(value.notes) ? value.notes.map(cleanNote).filter(Boolean) : [];
+    } catch (err) {
+      return [];
+    }
+  }
+
+  function writeDrafts(list) {
+    const raw = JSON.stringify({ notes: list });
+    try {
+      if (list.length) localStorage.setItem(storeKey, raw);
+      else localStorage.removeItem(storeKey);
+      memoryStore = null;
+    } catch (err) {
+      memoryStore = raw; // kept for this page only
+    }
+  }
+
+  // Puts a note at its place in place of any there (value: { from, to } or { memo }), or takes
+  // it out (null).
+  function setDraft(place, value) {
+    const key = placeKey(place);
+    const list = readDrafts().filter((n) => placeKey(n) !== key);
+    const note = value && cleanNote(Object.assign({}, place, value));
+    if (note) list.push(note);
+    writeDrafts(list);
+    readMarks();
+    syncBar();
+    markOpen();
+  }
+
+  // The notes by place, for drawing: those not sent, and those sent. Memos show in the talk box.
+  function readMarks() {
+    const sentEdits = new Map();
+    for (const n of sent) if (n.memo == null) sentEdits.set(placeKey(n), n);
+    marks = { drafts: new Map(readDrafts().map((n) => [placeKey(n), n])), sent: sentEdits };
+    openCache = null;
+  }
+
+  // On opening: notes whose place the spec no longer has go (an answer whose question is gone or
+  // reads otherwise), and so do changes the spec now makes itself; a change keeps the spec's text
+  // now as what it changes.
+  function tidyDrafts() {
+    const kept = new Map();
+    for (const n of readDrafts()) {
+      if (!hasPlace(n)) continue;
+      if (n.memo == null && n.question == null) {
+        const now = textAt(n);
+        if (tidyText(now) === n.to) continue;
+        n.from = now;
+      }
+      kept.set(placeKey(n), n);
+    }
+    writeDrafts(Array.from(kept.values()));
+  }
+
+  // ----- drawing: a text with its note, the bar -----
+
+  // The table's text in an element, as before; with a place, also editable and drawn with its
+  // note (a fragment, so an undo button can follow it). With split, a sentence a line (linesOf).
+  function textField(tag, props, value, place, split) {
+    if (!place) return setText(h(tag, props), value, split);
+    return h(tag, props, editable("span", null, textOf(value), place, split));
+  }
+
+  // With split, the text a sentence a line (linesOf), and while the user changes it, whole.
+  function editable(tag, props, text, place, split) {
+    const el = h(tag, props);
+    if (!place) {
+      markLines(setText(el, text, split).closest(".fm-split"));
+      return el;
+    }
+    places.set(el, place);
+    if (split) splits.add(el);
+    el.classList.add("fm-edit");
+    const box = document.createDocumentFragment();
+    box.append(el);
+    drawEdit(el);
+    return box;
+  }
+
+  // An element's text, a sentence a line with split. Returns the element.
+  function setText(el, text, split) {
+    if (split && text != null) el.replaceChildren(...linesOf(text));
+    else el.textContent = text == null ? "" : text;
+    return el;
+  }
+
+  // A text as its note has it: the note's text, marked, with the spec's text in its tooltip and
+  // an undo button after it; a sent note can't be changed any more. Without a note: the spec's.
+  function drawEdit(el) {
+    const place = places.get(el);
+    const key = placeKey(place);
+    const sentNote = marks.sent.get(key);
+    const note = sentNote || marks.drafts.get(key);
+    const spec = textAt(place);
+    setText(el, note ? note.to : spec, splits.has(el));
+    markLines(el.closest(".fm-split"));
+    el.classList.toggle("is-noted", Boolean(note));
+    el.classList.toggle("is-sent", Boolean(sentNote));
+    if (note) el.title = spec;
+    else el.removeAttribute("title");
+    if (sentNote) {
+      el.removeAttribute("contenteditable");
+    } else {
+      el.setAttribute("contenteditable", editMode);
+      el.spellcheck = false;
+    }
+    toggleUndo(el, Boolean(note) && !sentNote);
+    if (textMoves(el)) setTimeout(refreshSpec);
+  }
+
+  // Whether an outcome's text, as it shows now, belongs on the other line: a sentence on the top
+  // line, more under it (outcomeLine).
+  function textMoves(el) {
+    const li = el.classList.contains("fm-text") ? el.closest(".fm-oc") : null;
+    if (!li) return false;
+    const top = li.querySelector(":scope > .fm-oc-top");
+    const one = el.querySelectorAll(".fm-line").length <= 1;
+    return Boolean(top && top.contains(el)) !== (one && Boolean(top && top.querySelector(":scope > .fm-tag, :scope > .fm-oc-say > .fm-when")));
+  }
+
+  const undoButton = () => h("button", { type: "button", class: "fm-undo", title: T.undo, "aria-label": T.undo, text: "↺" });
+
+  function toggleUndo(el, on) {
+    const next = el.nextElementSibling;
+    const has = Boolean(next) && next.classList.contains("fm-undo");
+    if (on && !has) el.after(undoButton());
+    if (!on && has) next.remove();
+  }
+
+  // A question's answer as its note has it (answerBox's group): a choice picked is pressed and
+  // marked, an answer written shows in the line, marked; with neither, the line is empty and shows
+  // its hint. A sent answer can't be changed any more: its choices can't be pressed, and its line
+  // can't be written in, nor shows when empty.
+  function drawAnswer(group) {
+    const key = placeKey(places.get(group));
+    const sentNote = marks.sent.get(key);
+    const note = sentNote || marks.drafts.get(key);
+    const answer = note ? note.answer : null;
+    const choices = Array.from(group.querySelectorAll(".fm-choice"));
+    for (const choice of choices) {
+      const on = choice.textContent === answer;
+      choice.setAttribute("aria-pressed", String(on));
+      choice.classList.toggle("is-noted", on);
+      choice.classList.toggle("is-sent", on && Boolean(sentNote));
+      choice.disabled = Boolean(sentNote);
+    }
+    const written = answer != null && !choices.some((choice) => choice.textContent === answer) ? answer : "";
+    const reply = group.querySelector(".fm-reply");
+    reply.textContent = written;
+    reply.classList.toggle("is-noted", Boolean(written));
+    reply.classList.toggle("is-sent", Boolean(written) && Boolean(sentNote));
+    reply.hidden = Boolean(sentNote) && !written;
+    if (sentNote) {
+      reply.removeAttribute("contenteditable");
+    } else {
+      reply.setAttribute("contenteditable", editMode);
+      reply.spellcheck = false;
+    }
+  }
+
+  // The current screen's spec drawn again with the notes as they are now, unless a text in it
+  // is being changed.
+  function refreshSpec() {
+    const s = current;
+    if (!s || !s.spec || editing) return;
+    const spec = renderSpec(s.id, s.def);
+    const scrolled = s.spec.scrollTop; // in the spec's panel, which scrolls apart from the page
+    s.spec.replaceWith(spec);
+    s.spec = spec;
+    spec.scrollTop = scrolled;
+    const hot = s.hot && spec.querySelector(`.fm-table .fm-row[data-row="${CSS.escape(s.hot)}"]`);
+    if (hot) hot.classList.add("is-hot");
+    markPick(s);
+    markStuck(s);
+  }
+
+  // The questions of the whole spec that take an answer on this page, each as its place and
+  // whether it is to be answered before building (risky), in the spec's order: by screen, its own
+  // and its own outcomes' first, then by part, a part's own before its outcomes'.
+  function questionPlaces() {
+    const list = [];
+    const add = (value, at) => {
+      for (const q of questionsOf(value)) {
+        const place = questionPlace(at, q.text);
+        if (place) list.push({ place, risky: q.risky });
+      }
+    };
+    const addOwn = (owner, at) => {
+      add(owner.unsure, at);
+      for (const o of Array.isArray(owner.outcomes) ? owner.outcomes : []) {
+        if (o && isNamed(o)) add(o.unsure, (more) => at(Object.assign({ outcome: o.id }, more)));
+      }
+    };
+    for (const [id, def] of screens) {
+      addOwn(def, (more) => notePlace(id, null, more));
+      const items = def.items || {};
+      for (const n of sortedKeys(items)) addOwn(items[n] || {}, (more) => notePlace(id, n, more));
+    }
+    return list;
+  }
+
+  // A question with no answer, sent or not.
+  const unanswered = (p) => !marks.drafts.has(placeKey(p)) && !marks.sent.has(placeKey(p));
+
+  // The questions with no answer yet, of those that take one on this page (questionPlaces): the
+  // screens with one of their own (screens), and by screen the numbers of the parts with one on
+  // themselves or an outcome (parts), each "risky" when one of them is to be answered before
+  // building, else "open". Kept until the notes or the screens change; none in look mode, where no
+  // question takes an answer.
+  let openCache = null;
+  function openQuestions() {
+    if (!openCache) {
+      openCache = { screens: new Map(), parts: new Map() };
+      for (const { place: p, risky } of questionPlaces()) {
+        if (!unanswered(p)) continue;
+        if (p.part != null && !openCache.parts.has(p.screen)) openCache.parts.set(p.screen, new Map());
+        const [map, key] = p.part == null ? [openCache.screens, p.screen] : [openCache.parts.get(p.screen), p.part];
+        if (map.get(key) !== "risky") map.set(key, risky ? "risky" : "open");
+      }
+    }
+    return openCache;
+  }
+  const NO_PARTS = new Map();
+  // What a part's number or a screen's id shows: null, "open" (a "?") or "risky" (a "!").
+  const partMark = (id, n) => (openQuestions().parts.get(id) || NO_PARTS).get(String(n)) || null;
+  const screenMark = (id) => openQuestions().screens.get(id) || null;
+  const markClasses = (mark) => [mark && "is-open", mark === "risky" && "is-risky"];
+  function showMark(el, mark) {
+    el.classList.toggle("is-open", Boolean(mark));
+    el.classList.toggle("is-risky", mark === "risky");
+  }
+
+  // A question answered or its answer taken back, here or in another tab: the "?" and "!" marks
+  // drawn again where they show, on the current screen's badges, numbers and id, and on the
+  // screens' cards and tabs.
+  function markOpen() {
+    openCache = null;
+    const s = current;
+    if (s && s.spec) {
+      for (const [n, badge] of s.badges || []) showMark(badge, partMark(s.id, n));
+      for (const row of s.spec.querySelectorAll(".fm-table .fm-row[data-row]")) {
+        const num = row.querySelector(".fm-num");
+        if (num) showMark(num, partMark(s.id, row.getAttribute("data-row")));
+      }
+      const head = s.spec.querySelector(".fm-head .fm-id");
+      if (head) showMark(head, screenMark(s.id));
+    }
+    for (const el of document.querySelectorAll(":is(.fm-flows, .fm-tabs) [data-screen]")) {
+      const sid = el.querySelector(".fm-card-id, .fm-tab-id");
+      if (sid) showMark(sid, screenMark(el.getAttribute("data-screen")));
+    }
+  }
+
+  // The bar: what was sent and not done yet; with notes not sent, Send (served) and Copy. None
+  // with neither. Its parts stay in place and only show or hide: a text that ends its change as
+  // Send is pressed (on blur) changes the bar between the press and the release, and the click
+  // must still land.
+  function syncBar() {
+    if (!NOTES_ON) return;
+    const drafts = readDrafts().length;
+    const sentNotes = sent.filter((n) => n.memo == null).length; // memos show in the talk box
+    if (!drafts && !sentNotes) {
+      if (bar) bar.remove();
+      bar = null;
+      return;
+    }
+    if (!bar) {
+      bar = h("div", { class: "fm-bar" },
+        h("span", { class: "fm-sent" }),
+        h("button", { type: "button", class: "fm-send" }),
+        h("button", { type: "button", class: "fm-copy" }),
+        h("span", { class: "fm-say", role: "status" }));
+      document.body.append(bar);
+    }
+    const [sentBox, send, copy] = bar.children;
+    const count = (n) => [" ", h("span", { class: "fm-count", text: n })];
+    sentBox.hidden = !sentNotes;
+    sentBox.replaceChildren(T.sent, ...count(sentNotes));
+    send.hidden = !drafts || !notesUrl;
+    send.disabled = sending;
+    send.replaceChildren(T.send, ...count(drafts));
+    copy.hidden = !drafts;
+    copy.replaceChildren(T.copy, ...(notesUrl ? [] : count(drafts)));
+  }
+
+  // A word on the bar: Copied for a while, or that sending failed until the next send.
+  function say(text, failed) {
+    const box = bar && bar.querySelector(".fm-say");
+    if (!box) return;
+    clearTimeout(sayTimer);
+    box.textContent = text;
+    box.classList.toggle("is-failed", Boolean(failed));
+    if (text && !failed) sayTimer = setTimeout(() => { box.textContent = ""; }, 2600);
+  }
+
+  // ----- changing a text -----
+
+  // Ends a change: Esc (cancel) puts back the text it had. A changed text becomes the note;
+  // emptied, or the same as the spec's, it takes the note out. An answer
+  // written takes the place of a choice picked; emptied, it takes the answer out.
+  function finishEdit(cancel) {
+    const { el, before } = editing;
+    editing = null;
+    if (cancel) el.textContent = before;
+    const place = places.get(el);
+    if (place.question != null) {
+      if (el.textContent !== before) {
+        const text = tidyText(el.textContent);
+        setDraft(place, text ? { answer: text } : null);
+      }
+      const group = el.closest(".fm-choices");
+      if (group) drawAnswer(group);
+      return;
+    }
+    if (el.textContent !== before) {
+      const text = tidyText(el.textContent);
+      const spec = textAt(place);
+      setDraft(place, text && text !== tidyText(spec) ? { from: spec, to: text } : null);
+    }
+    if (el.isConnected) drawEdit(el);
+  }
+
+  // Plain text where the selection is, as typing would put it.
+  function insertText(text) {
+    try { if (document.execCommand("insertText", false, text)) return; } catch (err) { /* by hand */ }
+    const selection = window.getSelection();
+    if (!selection || !selection.rangeCount) return;
+    const range = selection.getRangeAt(0);
+    range.deleteContents();
+    const node = document.createTextNode(text);
+    range.insertNode(node);
+    range.setStartAfter(node);
+    range.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+
+  function onNoteClick(event) {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+    const undo = target.closest(".fm-undo");
+    if (undo) {
+      const el = undo.previousElementSibling;
+      const place = el && places.get(el);
+      if (!place) return;
+      if (editing && editing.el === el) editing = null;
+      setDraft(place, null);
+      // From the keyboard (no click count), the focus goes where the undone text was.
+      drawEdit(el);
+      if (event.detail === 0) el.focus();
+      return;
+    }
+    // A choice pressed is the question's answer, in place of any other; pressed again, it takes
+    // the answer out.
+    const choice = target.closest(".fm-choice");
+    if (choice && places.has(choice)) {
+      const place = places.get(choice);
+      const key = placeKey(place);
+      if (marks.sent.has(key)) return;
+      const note = marks.drafts.get(key);
+      setDraft(place, note && note.answer === choice.textContent ? null : { answer: choice.textContent });
+      drawAnswer(choice.closest(".fm-choices"));
+      return;
+    }
+    if (target.closest(".fm-send")) sendDrafts();
+    else if (target.closest(".fm-copy")) copyDrafts(target.closest(".fm-copy"));
+  }
+
+  // The offset in an element's text of the point (x, y) in it, or null.
+  function offsetAt(el, x, y) {
+    let node = null;
+    let offset = 0;
+    if (document.caretPositionFromPoint) {
+      const at = document.caretPositionFromPoint(x, y);
+      if (at) ({ offsetNode: node, offset } = at);
+    } else if (document.caretRangeFromPoint) {
+      const at = document.caretRangeFromPoint(x, y);
+      if (at) ({ startContainer: node, startOffset: offset } = at);
+    }
+    if (!node || !el.contains(node)) return null;
+    const range = document.createRange();
+    range.setStart(el, 0);
+    range.setEnd(node, offset);
+    return range.toString().length;
+  }
+
+  function putCaret(el, offset) {
+    const node = el.firstChild;
+    const selection = window.getSelection();
+    if (!node || node.nodeType !== 3 || !selection) return;
+    const range = document.createRange();
+    range.setStart(node, Math.min(offset, node.length));
+    range.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+
+  function listenForNotes() {
+    const editingIn = (node) => Boolean(editing) && (node === editing.el || editing.el.contains(node));
+    // A text shown a sentence a line shows whole while it is changed, the caret where it was
+    // pressed: its characters are the same, in the same order (linesOf).
+    document.addEventListener("mousedown", (event) => {
+      const el = event.target instanceof Element ? event.target.closest(".fm-edit") : null;
+      caretAt = el && splits.has(el) && el.isContentEditable && !editingIn(el) && el.querySelector(".fm-line")
+        ? { el, offset: offsetAt(el, event.clientX, event.clientY) } : null;
+    }, true);
+    document.addEventListener("mouseup", () => {
+      const at = caretAt;
+      caretAt = null;
+      const selection = window.getSelection();
+      if (at && at.offset != null && editing && editing.el === at.el && selection && selection.isCollapsed) putCaret(at.el, at.offset);
+    });
+    document.addEventListener("focusin", (event) => {
+      const el = event.target;
+      if (!(el instanceof Element) || !el.classList.contains("fm-edit") || !el.isContentEditable || !places.has(el)) return;
+      if (editing && editing.el !== el) finishEdit(false);
+      if (el.firstElementChild) {
+        el.textContent = el.textContent;
+        if (caretAt && caretAt.el === el && caretAt.offset != null) putCaret(el, caretAt.offset);
+      }
+      editing = { el, before: el.textContent };
+    });
+    document.addEventListener("focusout", (event) => { if (editing && event.target === editing.el) finishEdit(false); });
+    document.addEventListener("keydown", (event) => {
+      if (!editing || event.target !== editing.el) return;
+      const el = editing.el;
+      // Enter while an input method composes (Korean, Japanese…) only ends the composing.
+      if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) {
+        event.preventDefault();
+        finishEdit(false);
+        el.blur();
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        finishEdit(true);
+        el.blur();
+      } else if ((event.metaKey || event.ctrlKey) && /^[biu]$/i.test(event.key)) {
+        event.preventDefault(); // no bold, italic or underline: a note is plain text
+      }
+    });
+    document.addEventListener("paste", (event) => {
+      if (!editingIn(event.target)) return;
+      event.preventDefault();
+      insertText((event.clipboardData ? event.clipboardData.getData("text/plain") : "").replace(/\s+/g, " "));
+    });
+    document.addEventListener("drop", (event) => {
+      if (event.target instanceof Element && event.target.closest(".fm-edit")) event.preventDefault();
+    });
+    document.addEventListener("click", onNoteClick);
+    // Another tab of the same spec changed its notes.
+    window.addEventListener("storage", (event) => {
+      if (event.key !== null && event.key !== storeKey) return;
+      readMarks();
+      refreshSpec();
+      syncBar();
+      markOpen();
+    });
+  }
+
+  // ----- sending, copying, and what the server keeps -----
+
+  // The notes not sent, in the spec's order, as the page shows them: by screen, its own first,
+  // then by part; in the screen's own or a part, its name, its lines, its outcomes' texts and
+  // answers (by case, as byCase), the answers to its own questions, a part's example's lines, then
+  // its memo; answers in the order of their questions.
+  function orderedDrafts() {
+    const order = Array.from(screens.keys());
+    const groups = (n) => (n.part == null ? ["name", "purpose"].concat(SCREEN_LINES) : ["name"].concat(LINES));
+    const rank = (n) => {
+      const def = screens.get(n.screen) || {};
+      const owner = n.part == null ? def : (def.items && def.items[n.part]) || {};
+      const outcome = n.outcome == null ? -1 : byCase(Array.isArray(owner.outcomes) ? owner.outcomes : []).findIndex((o) => o && o.id === n.outcome);
+      const answer = n.question != null;
+      const place = n.memo != null ? 11 : n.outcome != null ? 8 : answer ? 9 : n.field === "example" ? 10 : groups(n).indexOf(n.field);
+      return [
+        order.indexOf(n.screen), n.part == null ? -1 : Number(n.part), place,
+        outcome, answer ? OUTCOME_FIELDS.length : OUTCOME_FIELDS.indexOf(n.field),
+        answer ? questionsAt(n).findIndex((q) => q.text === n.question) : n.line || 0,
+      ];
+    };
+    const ranked = readDrafts().map((n) => ({ n, r: rank(n) }));
+    ranked.sort((a, b) => { for (let i = 0; i < a.r.length; i++) if (a.r[i] !== b.r[i]) return a.r[i] - b.r[i]; return 0; });
+    return ranked.map(({ n }) => n);
+  }
+
+  // A memo's add on its line, as serve.mjs --notes prints it (addLine there).
+  function addLine(add) {
+    const state = add.state != null ? [`state ${JSON.stringify(add.state)}`] : [];
+    if (add.n != null) {
+      const what = `${add.tag}${add.class != null ? add.class.split(" ").filter(Boolean).map((c) => `.${c}`).join("") : ""}`;
+      const where = [...state, `html ${add.path}${add.setup ? " drawn by setup" : ""}`, `box ${add.rect.join(",")}`];
+      return `add number ${add.n} to ${what}${add.text ? ` ${JSON.stringify(add.text)}` : ""}${add.inside != null ? ` inside ${add.inside}` : ""} (${where.join(", ")})`;
+    }
+    const where = [...state, ...(add.path ? [`html ${add.path}`] : [])];
+    return `add at ${add.at.join(",")}${where.length ? ` (${where.join(", ")})` : ""}`;
+  }
+
+  // The notes as the agent reads them: the lines serve.mjs --notes prints, numbered from 1.
+  function copyText(list) {
+    const width = String(list.length).length;
+    return [`fermata notes: ${list.length} from the page${folder ? ` (${folder})` : ""}`].concat(list.map((n, i) => {
+      const place = `${n.screen}${n.part != null ? ` part ${n.part}` : ""}${n.outcome != null ? `, outcome ${JSON.stringify(n.outcome)}` : ""}`
+        + (n.add ? `, ${addLine(n.add)}` : "");
+      const what = n.memo != null
+        ? `memo: ${n.memo.replace(/\s+/g, " ").trim()}`
+        : n.question != null
+          ? `answer: ${JSON.stringify(n.question)} → ${JSON.stringify(n.answer)}`
+          : `${n.field}${n.line != null ? ` line ${n.line}` : ""}: ${JSON.stringify(n.from)} → ${JSON.stringify(n.to)}`;
+      return `${String(i + 1).padEnd(width)}  ${place}, ${what}`;
+    })).join("\n");
+  }
+
+  function copyDrafts(button) {
+    clip(copyText(orderedDrafts()), () => say(T.copied), button);
+  }
+
+  // Text on the clipboard, then `copied`; the focus back on `button` after.
+  function clip(text, copied, button) {
+    // Without the clipboard API (or with it refused): a selected text area, and the copy command.
+    const byHand = () => {
+      const area = h("textarea", { class: "fm-clip", readonly: true, "aria-hidden": "true" });
+      area.value = text;
+      document.body.append(area);
+      area.select();
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (err) { ok = false; }
+      area.remove();
+      if (button && button.isConnected) button.focus();
+      if (ok) copied();
+    };
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") navigator.clipboard.writeText(text).then(copied, byHand);
+    else byHand();
+  }
+
+  // What the server keeps: drawn as sent; a note not sent at the same place gives way to it. And
+  // the talk, with it, from a send.
+  function takeSent(body) {
+    sent = body.notes.filter((n) => n && typeof n.screen === "string");
+    if (typeof body.folder === "string") folder = body.folder;
+    if (Array.isArray(body.talk)) takeTalk(body.talk, true);
+    const taken = new Set(sent.filter((n) => n.memo == null).map(placeKey));
+    const drafts = readDrafts();
+    const left = drafts.filter((n) => !taken.has(placeKey(n)));
+    if (left.length !== drafts.length) writeDrafts(left);
+    readMarks();
+    refreshSpec();
+    syncBar();
+    markOpen();
+    drawTalk(); // what waits for an answer, and the numbers to add, follow what is sent
+    if (current && current.root) current.schedule();
+  }
+
+  // Send: the notes to serve.mjs. Those it took leave this browser and show as sent; on a
+  // failure they stay, and the bar says so.
+  async function sendDrafts() {
+    const list = orderedDrafts();
+    if (!list.length || sending || !notesUrl) return;
+    sending = true;
+    syncBar();
+    let body = null;
+    try {
+      const reply = await fetch(notesUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Fermata": "notes" },
+        body: JSON.stringify({ notes: list }),
+      });
+      body = reply.ok ? await reply.json() : null;
+    } catch (err) {
+      body = null;
+    }
+    sending = false;
+    if (!body || !Array.isArray(body.notes)) {
+      syncBar();
+      say(T.sendFailed, true);
+      return;
+    }
+    // A note written while sending stays.
+    const gone = new Set(list.map((n) => JSON.stringify(n)));
+    writeDrafts(readDrafts().filter((n) => !gone.has(JSON.stringify(n))));
+    takeSent(body);
+    say("");
+  }
+
+  // The notes the server keeps, on opening. A server that keeps none (an older serve.mjs) leaves
+  // Copy only, in the bar and the talk box.
+  function loadSent() {
+    fetch(notesUrl, { cache: "no-store" })
+      .then((reply) => (reply.ok ? reply.json() : null))
+      .then((body) => {
+        if (body && Array.isArray(body.notes)) takeSent(body);
+        else { notesUrl = ""; talkUrl = ""; syncBar(); }
+      })
+      .catch(() => { /* Send says so, if the server is gone */ });
+  }
+
+  // serve.mjs --done: the agent is done with the notes, and the spec may have changed. A text
+  // being changed is kept first.
+  function reloadForNotes(lastId) {
+    if (editing) finishEdit(false);
+    try { sessionStorage.setItem(RELOADED, lastId || ""); } catch (err) { /* it may show the last --show's screen */ }
+    keepIsland();
+    location.reload();
+  }
+
+  // The spec's folder, from a page opened as a file: the folder index.html is in.
+  function folderOfPage() {
+    const parts = decode(location.pathname).split("/").filter(Boolean);
+    if (parts.length && /\.html?$/i.test(parts[parts.length - 1])) parts.pop();
+    return parts.length ? `${parts[parts.length - 1]}/` : "";
+  }
+
+  function startNotes(events) {
+    storeKey = pageKey("notes");
+    try {
+      const probe = document.createElement("span");
+      probe.contentEditable = "plaintext-only";
+      if (probe.contentEditable === "plaintext-only") editMode = "plaintext-only";
+    } catch (err) { /* "true": paste and the keys above keep it plain */ }
+    if (/^\/(?!\/)/.test(events) && /^https?:$/.test(location.protocol) && typeof fetch === "function") {
+      notesUrl = new URL("notes", location.origin + events).pathname;
+      talkUrl = new URL("talk", location.origin + events).pathname;
+    } else {
+      folder = folderOfPage();
+    }
+    listenForNotes();
+    listenForIsland();
+    tidyDrafts();
+    readMarks();
+    syncBar();
+    if (notesUrl) loadSent();
+    if (talkUrl) loadTalk();
+  }
+
+  // ---------- the talk box: what the user asks the AI about a part, the screen, or a number to add ----------
+
+  // A place the box is about: { screen, part } a part's, { screen } the screen's, { screen, add,
+  // el } a number to add to an element (el, on the screen now; add, as the memo carries it:
+  // checkAdd in serve.mjs), { screen, add } a place pressed on the screen's frame itself.
+  // What was said is the talk: each memo sent (with its id, as serve.mjs keeps it) and the AI's
+  // answers to it. The box shows a thread of it: a part's, the screen's (with what was asked to be
+  // added to it), or a number to add's, which is its part's once the spec has it and the AI is
+  // done with it.
+  let island = null;     // the box while it is open: { box, head, place, steps, log, field, send }
+  let talk = [];         // the memos sent, with their answers (GET /__fermata/talk)
+  let talkUrl = "";      // serve.mjs's talk, on a page it serves
+  let copied = [];       // the numbers to add a page opened as a file copied: { screen, add }
+  let adding = false;    // adding a number: the toolbar's last button on
+  const typed = new Map(); // what was written in the box and not sent, by place
+  const ISLAND = "fermata-island"; // sessionStorage: the box open when --done reloads the page
+  // What stops at the device's frame while adding a number, so setup hears none of it; those
+  // that would act (a link, a field, a checkbox) are kept from it too.
+  const ADD_EVENTS = ["click", "dblclick", "auxclick", "contextmenu", "mousedown", "mouseup", "pointerdown", "pointerup",
+    "mouseover", "mouseout", "mouseenter", "mouseleave", "pointerover", "pointerout", "pointerenter", "pointerleave",
+    "focus", "blur", "focusin", "focusout", "keydown", "keyup", "keypress", "input", "change", "submit"];
+  const ADD_KEEP = new Set(["click", "dblclick", "auxclick", "contextmenu", "mousedown", "mouseup", "pointerdown", "pointerup", "keydown", "keypress", "submit"]);
+
+  const hasPart = (screen, n) => Object.prototype.hasOwnProperty.call(((screens.get(screen) || {}).items) || {}, String(n));
+  // One place as a string, to tell places apart.
+  const placeId = (p) => `${p.screen}\n${p.part != null ? p.part : !p.add ? "" : p.add.n != null ? `+${p.add.n}` : `@${p.add.at.join(",")}`}`;
+  // The ids of the memos the AI isn't done with yet.
+  const waitingIds = () => new Set(sent.filter((n) => n.memo != null).map((n) => String(n.id)));
+  // The thread a place shows, or a memo is in (with `waiting`, the ids of those not done yet).
+  function threadOf(p, waiting) {
+    const n = p.add && p.add.n != null ? String(p.add.n) : null;
+    const of = p.part != null ? String(p.part) : n == null ? "" : waiting && !waiting.has(String(p.id)) && hasPart(p.screen, n) ? n : `+${n}`;
+    return `${p.screen}\n${of}`;
+  }
+
+  // The talk as the server keeps it, or an entry of it (an event, a send): in the order of ids.
+  function takeTalk(list, whole) {
+    const fine = list.filter((e) => e && typeof e.screen === "string" && typeof e.memo === "string");
+    if (whole) talk = fine;
+    else for (const entry of fine) talk = talk.filter((e) => String(e.id) !== String(entry.id)).concat(entry);
+    talk.sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0));
+    drawTalk();
+    if (current && current.root) current.schedule();
+  }
+
+  function loadTalk() {
+    fetch(talkUrl, { cache: "no-store" })
+      .then((reply) => (reply.ok ? reply.json() : null))
+      .then((body) => { if (body && Array.isArray(body.talk)) takeTalk(body.talk, true); })
+      .catch(() => { /* none to show */ });
+  }
+
+  // The box's first line: the part's number and name, the screen's id and name, the number to
+  // add and the element's text, or the screen's id and a "+" for what to add there. A number to
+  // add not sent yet (steps, the elements it can be on: chainOf) shows them in turn, from its
+  // element outwards, each a chip that moves the number there; the one it is on now pressed, and
+  // one with a number, or a number to add, of its own as that number, not to be pressed.
+  function islandHead(place, steps) {
+    const def = screens.get(place.screen) || {};
+    if (place.part != null) {
+      const item = (def.items || {})[place.part] || {};
+      const rough = current && current.rough ? current.rough.has(place.part) : false;
+      return [h("span", { class: ["fm-num", wantOn(item) && "is-want", rough && "is-rough"].filter(Boolean).join(" "), text: place.part }),
+        item.name && h("span", { class: "fm-ask-name", text: item.name })];
+    }
+    if (place.add && place.add.n != null) {
+      const num = h("span", { class: "fm-num is-new", text: place.add.n });
+      if (!steps) return [num, place.add.text && h("span", { class: "fm-ask-name", text: place.add.text })];
+      const s = current;
+      const others = newAdds(place.screen).filter((p) => p.add.n != null && placeId(p) !== placeId(place));
+      const chips = [];
+      steps.forEach((el, i) => {
+        if (i) chips.push(h("span", { class: "fm-ask-sep", "aria-hidden": "true", text: "›" }));
+        const pending = s && s.root ? others.find((p) => elementOn(s, p.add.path, p.add.tag) === el) : null;
+        if (el.hasAttribute("data-n")) chips.push(h("span", { class: "fm-num", text: el.getAttribute("data-n") }));
+        else if (pending) chips.push(h("span", { class: "fm-num is-new", text: pending.add.n }));
+        else chips.push(h("button", { type: "button", class: "fm-ask-step", "data-step": String(i), "aria-pressed": String(el === place.el), text: stepText(el) }));
+      });
+      return [num, h("span", { class: "fm-ask-steps" }, chips)];
+    }
+    return [h("span", { class: "fm-id", text: place.screen }), place.add
+      ? h("span", { class: "fm-num is-new", text: "+" })
+      : def.name && h("span", { class: "fm-ask-name", text: def.name })];
+  }
+
+  // The box's first line drawn again, after its place or its steps changed.
+  function drawHead() {
+    const { box, head, place, steps } = island;
+    const kids = islandHead(place, steps);
+    head.replaceChildren(...kids.filter(Boolean), head.querySelector(".fm-ask-close"));
+    box.setAttribute("aria-label", headLabel(place, kids));
+  }
+
+  // The box's name: its first line's words; a number to add's, its number and its element's text.
+  const headLabel = (place, kids) => (place.add && place.add.n != null ? [place.add.n, place.add.text]
+    : kids.map((el) => el && el.textContent)).filter(Boolean).join(" ");
+
+  // Opens the box for a place, or closes it when it is open for that place already.
+  function toggleIsland(s, place) {
+    if (island && placeId(island.place) === placeId(place)) closeIsland();
+    else openIsland(place);
+  }
+
+  // steps: for a number to add not sent yet, the elements it can move to (chainOf).
+  function openIsland(place, steps) {
+    if (island) closeIsland(true);
+    const hint = place.add ? (place.add.n != null ? T.askNew : T.askHere) : T.ask;
+    if (!(steps && place.add && place.add.n != null && place.el && !waitingAdd(place))) steps = null;
+    const kids = islandHead(place, steps);
+    const close = h("button", { type: "button", class: "fm-ask-close", title: T.close, "aria-label": T.close, text: "×" });
+    const head = h("header", { class: "fm-ask-head" }, kids, close);
+    const log = h("ol", { class: "fm-talk", "aria-live": "polite" });
+    const field = h("textarea", { class: "fm-ask-field", rows: "1", placeholder: hint, "aria-label": hint });
+    const send = h("button", { type: "submit", class: "fm-ask-send", text: talkUrl ? T.send : T.copy });
+    const form = h("form", { class: "fm-ask-form" }, field, send);
+    const box = h("section", { class: "fm-ask", role: "dialog", "aria-label": headLabel(place, kids) }, head, log, form);
+    field.value = typed.get(placeId(place)) || "";
+    island = { box, head, place, steps, log, field, send, sending: null, timer: 0 };
+    document.body.append(box);
+    document.documentElement.classList.add("fm-asking");
+    drawTalk();
+    fitField();
+    field.focus({ preventScroll: true });
+    if (current) { markPick(current); if (current.root) { current.schedule(); showHover(current, null); } }
+  }
+
+  // Closes the box, keeping what was written in it; quiet: as another screen opens, which picks
+  // nothing anyway. Else the part picked goes with it.
+  function closeIsland(quiet) {
+    if (!island) return;
+    const { box, place, field, timer } = island;
+    clearTimeout(timer);
+    if (field.value.trim()) typed.set(placeId(place), field.value);
+    else typed.delete(placeId(place));
+    island = null;
+    box.remove();
+    document.documentElement.classList.remove("fm-asking");
+    document.documentElement.style.removeProperty("--fm-island");
+    if (quiet || !current) return;
+    if (current.pick != null) pick(current, null);
+    markPick(current);
+    if (current.root) { current.schedule(); showHover(current, null); }
+  }
+
+  // Three dots, a shape and no word, while the AI hasn't answered.
+  const dots = () => h("li", { class: "fm-talk-wait" }, h("span"), h("span"), h("span"));
+
+  // What was said at the box's place, in turn, the newest last and in view.
+  function drawTalk() {
+    if (!island) return;
+    if (island.steps && waitingAdd(island.place)) { island.steps = null; drawHead(); } // sent: it stays where it is
+    const waiting = waitingIds();
+    const key = threadOf(island.place, null);
+    const lines = [];
+    let busy = false;
+    for (const entry of talk) {
+      if (threadOf(entry, waiting) !== key) continue;
+      const replies = (Array.isArray(entry.replies) ? entry.replies : []).filter((r) => r && typeof r.text === "string");
+      lines.push(h("li", { class: "fm-talk-me", text: entry.memo }));
+      for (const r of replies) lines.push(h("li", { class: "fm-talk-ai", text: r.text }));
+      if (!replies.length && waiting.has(String(entry.id))) { lines.push(dots()); busy = true; }
+    }
+    if (island.sending != null) { lines.push(h("li", { class: "fm-talk-me is-sending", text: island.sending }), dots()); busy = true; }
+    island.log.replaceChildren(...lines);
+    island.log.hidden = !lines.length;
+    island.log.setAttribute("aria-busy", String(busy));
+    placeIsland();
+    island.log.scrollTop = island.log.scrollHeight;
+  }
+
+  // At the window's bottom, in the middle of what the spec's panel leaves of it, at most 480px
+  // wide; above the bar when the two would meet. How far it reaches up (--fm-island) lets the
+  // spec and the page scroll their last lines clear of it (fermata.css).
+  function placeIsland() {
+    if (!island) return;
+    const { box } = island;
+    const viewWidth = document.documentElement.clientWidth;
+    const viewHeight = document.documentElement.clientHeight;
+    let left = 16;
+    let right = viewWidth - 16;
+    const s = current;
+    if (s && s.side && s.layout === "over" && !folded) right = Math.min(right, s.side.getBoundingClientRect().left - 16);
+    if (right - left < 320) { left = 8; right = viewWidth - 8; }
+    const width = Math.min(480, right - left);
+    const x = left + (right - left - width) / 2;
+    let bottom = 16;
+    const b = bar && bar.getBoundingClientRect();
+    if (b && b.height && b.left < x + width && b.right > x) bottom = viewHeight - b.top + 8;
+    box.style.width = `${width}px`;
+    box.style.left = `${x}px`;
+    box.style.bottom = `${bottom}px`;
+    box.style.maxHeight = `${Math.max(160, Math.min(440, Math.round(viewHeight * 0.45)))}px`;
+    document.documentElement.style.setProperty("--fm-island", `${Math.ceil(box.offsetHeight + bottom + 16)}px`);
+    // The spec beside the device or in the panel takes the room only when it scrolls: one that
+    // fits stays in the middle of its height, where it was.
+    if (s && s.spec && (s.layout === "beside" || s.layout === "over")) {
+      s.spec.classList.remove("is-clear");
+      s.spec.classList.toggle("is-clear", s.spec.scrollHeight > s.spec.clientHeight + 1);
+    }
+  }
+
+  // The line to write in grows with what is written, up to five lines; then it scrolls.
+  function fitField() {
+    const { field } = island;
+    field.style.height = "auto";
+    field.style.height = `${Math.min(field.scrollHeight + 2, 116)}px`;
+    placeIsland();
+  }
+
+  // A word on Send for a while: Copied, or that sending failed.
+  function flash(text) {
+    const { send } = island;
+    clearTimeout(island.timer);
+    send.textContent = text;
+    island.timer = setTimeout(() => { if (send.isConnected) send.textContent = talkUrl ? T.send : T.copy; }, 2600);
+  }
+
+  // Send: served, the words as a memo at the box's place, at once; they show at once, and stay
+  // in the line to write in when they can't be sent. Opened as a file, the memo copied as a note.
+  async function sendAsk() {
+    const box = island;
+    if (!box || box.sending != null) return;
+    const memo = Array.from(box.field.value.replace(/\r\n?/g, "\n").trim()).slice(0, NOTE_CHARS).join("");
+    if (!memo) return;
+    const { place } = box;
+    const note = Object.assign({ screen: place.screen }, place.part != null ? { part: place.part } : {}, place.add ? { add: place.add } : {}, { memo });
+    if (!talkUrl) {
+      clip(copyText([note]), () => {
+        if (place.add && place.add.n != null && !copied.some((c) => placeId(c) === placeId(place))) copied.push({ screen: place.screen, add: place.add });
+        if (island !== box) return;
+        drawTalk();
+        box.field.value = "";
+        fitField();
+        flash(T.copied);
+      }, box.field);
+      return;
+    }
+    box.sending = memo;
+    box.field.value = "";
+    typed.delete(placeId(place));
+    fitField();
+    drawTalk();
+    let body = null;
+    try {
+      const reply = await fetch(notesUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Fermata": "notes" },
+        body: JSON.stringify({ notes: [note] }),
+      });
+      body = reply.ok ? await reply.json() : null;
+    } catch (err) {
+      body = null;
+    }
+    box.sending = null;
+    if (body && Array.isArray(body.notes)) {
+      takeSent(body);
+      return;
+    }
+    if (island === box) {
+      if (!box.field.value.trim()) box.field.value = memo;
+      fitField();
+      drawTalk();
+      flash(T.sendFailed);
+    } else {
+      typed.set(placeId(place), memo);
+    }
+  }
+
+  function listenForIsland() {
+    document.addEventListener("submit", (event) => {
+      if (!island || event.target !== island.box.querySelector(".fm-ask-form")) return;
+      event.preventDefault();
+      sendAsk();
+    });
+    document.addEventListener("click", (event) => {
+      if (!island || !(event.target instanceof Element)) return;
+      if (event.target.closest(".fm-ask-close")) closeIsland();
+      const step = event.target.closest(".fm-ask-step");
+      if (step && island.box.contains(step)) moveAdd(Number(step.getAttribute("data-step")));
+    });
+    // A chip under the pointer tints its element; off it, the tint goes back.
+    for (const type of ["mouseover", "mouseout"]) {
+      document.addEventListener(type, (event) => {
+        const step = island && island.steps && current && current.root && event.target instanceof Element ? event.target.closest(".fm-ask-step") : null;
+        if (!step || !island.box.contains(step)) return;
+        showHover(current, null, type === "mouseover" ? island.steps[Number(step.getAttribute("data-step"))] : null);
+      });
+    }
+    document.addEventListener("input", (event) => { if (island && event.target === island.field) fitField(); });
+    // Enter sends, Shift+Enter breaks the line; Enter while an input method composes only ends
+    // the composing. Esc closes the box.
+    document.addEventListener("keydown", (event) => {
+      if (!island || event.target !== island.field || event.isComposing || event.keyCode === 229) return;
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        sendAsk();
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        closeIsland();
+      }
+    });
+    window.addEventListener("resize", placeIsland);
+  }
+
+  // The box open as --done reloads the page, to open again after (restoreIsland): its place,
+  // what was written in it, and whether a number was being added.
+  function keepIsland() {
+    if (!island && !adding) return;
+    const place = island ? Object.assign({}, island.place) : null;
+    if (place) delete place.el;
+    try {
+      sessionStorage.setItem(ISLAND, JSON.stringify({ place, text: island ? island.field.value : "", adding }));
+    } catch (err) { /* it opens closed */ }
+  }
+
+  // A number to add that the AI has since written is its part's; an element to number is found
+  // again by its place in the screen; a place pressed is the screen's.
+  function restoreIsland() {
+    let kept = null;
+    try { kept = JSON.parse(sessionStorage.getItem(ISLAND) || "null"); sessionStorage.removeItem(ISLAND); } catch (err) { kept = null; }
+    const s = current;
+    if (!kept || !s || !s.root && !s.spec) return;
+    if (kept.adding && s.adder) setAdding(true);
+    let place = kept.place && typeof kept.place === "object" && kept.place.screen === s.id ? kept.place : null;
+    if (!place) return;
+    const n = place.part != null ? String(place.part) : place.add && place.add.n != null ? String(place.add.n) : null;
+    if (n != null && hasPart(s.id, n)) place = { screen: s.id, part: n };
+    else if (place.part != null) return;
+    else if (place.add && place.add.n != null) {
+      const el = s.root ? elementOn(s, place.add.path, place.add.tag) : null;
+      place = el ? Object.assign({}, place, { el }) : { screen: s.id };
+    } else place = { screen: s.id }; // what was asked to be added there is the screen's talk
+    if (typeof kept.text === "string" && kept.text.trim()) typed.set(placeId(place), kept.text);
+    if (place.part != null) pick(s, place.part);
+    openIsland(place, place.el ? chainOf(s, place.el) : null);
+  }
+
+  // ----- adding a number -----
+
+  function setAdding(on) {
+    adding = on;
+    const s = current;
+    if (s && s.adder) showAdding(s);
+    if (!on && island && island.place.add && !waitingAdd(island.place)) closeIsland();
+  }
+
+  function showAdding(s) {
+    s.stage.classList.toggle("is-adding", adding);
+    s.adder.setAttribute("aria-pressed", String(adding));
+    if (!adding) showHover(s, null);
+    else if (document.activeElement && s.root.contains(document.activeElement)) document.activeElement.blur();
+  }
+
+  // An add sent and not done yet, or copied: its dashed number stays.
+  function waitingAdd(place) {
+    const id = placeId(place);
+    return newAdds(place.screen).some((p) => placeId(p) === id);
+  }
+
+  // The numbers to add on a screen, and the places pressed, sent and not done yet, or copied:
+  // each as a place.
+  function newAdds(screen) {
+    const waiting = waitingIds();
+    const whole = (add) => Boolean(add) && typeof add === "object" && (add.n != null ? typeof add.path === "string" : Array.isArray(add.at));
+    const list = talk.filter((e) => e.screen === screen && whole(e.add) && waiting.has(String(e.id)))
+      .map((e) => ({ screen, add: e.add }))
+      .concat(copied.filter((c) => c.screen === screen));
+    const seen = new Set();
+    return list.filter((p) => { const id = placeId(p); if (seen.has(id)) return false; seen.add(id); return true; });
+  }
+
+  // The next number on a screen: one more than its parts', its elements' and those to add.
+  function nextNumber(s) {
+    let most = 0;
+    const take = (n) => { if (/^\d+$/.test(String(n))) most = Math.max(most, Number(n)); };
+    s.keys.forEach(take);
+    for (const el of s.root.querySelectorAll("[data-n]")) take(el.getAttribute("data-n"));
+    for (const p of newAdds(s.id)) if (p.add.n != null) take(p.add.n);
+    return String(most + 1);
+  }
+
+  // An element's place in the screen: its place among its parent's elements, from 0, each step
+  // from the screen's top, ">" between.
+  function pathOf(root, el) {
+    const steps = [];
+    for (let e = el; e && e !== root; e = e.parentElement) steps.unshift(Array.prototype.indexOf.call(e.parentElement.children, e));
+    return steps.join(">");
+  }
+
+  // The element at a place in the screen now, if it has that tag; else null.
+  function elementOn(s, path, tag) {
+    if (typeof path !== "string" || !path) return null;
+    let el = s.root;
+    for (const step of path.split(">")) { el = el && el.children[Number(step)]; }
+    return el && el !== s.root && (!tag || el.localName === tag) ? el : null;
+  }
+
+  // Whether the screen's html has the element at its place, with its tag and classes: if not,
+  // setup drew it (a row of a list, from data).
+  const templates = new WeakMap();
+  function inHtml(def, path, el) {
+    if (!templates.has(def)) {
+      const t = document.createElement("template");
+      t.innerHTML = typeof def.html === "string" ? def.html : "";
+      templates.set(def, t.content);
+    }
+    let node = templates.get(def);
+    for (const step of path.split(">")) { node = node && node.children[Number(step)]; }
+    if (!node || node.localName !== el.localName) return false;
+    const own = (node.getAttribute("class") || "").split(/\s+/).filter(Boolean);
+    return own.every((c) => el.classList.contains(c));
+  }
+
+  // What an element says, on one line, at most 80 characters: a field's hint or value, a
+  // dropdown's choice, an image's alt, else its text.
+  function textOfElement(el) {
+    const raw = el.matches("input, textarea") ? el.getAttribute("placeholder") || el.value || ""
+      : el.localName === "select" ? (el.selectedOptions[0] ? el.selectedOptions[0].textContent : "")
+        : el.localName === "img" ? el.getAttribute("alt") || "" : el.textContent;
+    const text = Array.from(String(raw).replace(/\s+/g, " ").trim());
+    return text.length > 80 ? `${text.slice(0, 79).join("")}…` : text.join("");
+  }
+
+  // Whether an element shows: a box with a width and a height, seen.
+  function seen(el) {
+    const r = el.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0)) return false;
+    const style = getComputedStyle(el);
+    return style.visibility === "visible" && Number(style.opacity) > 0;
+  }
+
+  // What a press at target would add a number to: the innermost element there (a text's, its
+  // element; in an SVG, the SVG), or, when it doesn't show (seen), the one it is in that does.
+  // { part } an element with a number of its own, which a press picks; { el } any other element
+  // of the screen, in a numbered part or round one too; {} the screen's frame itself.
+  function addTarget(s, target) {
+    let el = target && target.nodeType === 3 ? target.parentElement : target;
+    for (let e = el; e && e !== s.root; e = e.parentElement) if (e.localName === "svg") el = e;
+    while (el && el !== s.root && !seen(el)) el = el.parentElement;
+    if (!el || el === s.root || !s.root.contains(el)) return {};
+    if (el.hasAttribute("data-n")) return { part: el.getAttribute("data-n") };
+    return { el };
+  }
+
+  // The elements a number to add on el can move to, for the talk box's first line: el and those
+  // it is in that show, from it outwards, up to the one in the screen's frame; the nearest
+  // ADD_STEPS.
+  const ADD_STEPS = 5;
+  function chainOf(s, el) {
+    const list = [];
+    for (let e = el; e && e !== s.root && s.root.contains(e) && list.length < ADD_STEPS; e = e.parentElement) {
+      if (e === el || seen(e)) list.push(e);
+    }
+    return list;
+  }
+
+  // An element on the talk box's first line, in a word or a few: its own text, short (a field's
+  // hint or value, a picture's alt), else what it is, by its wireframe part or its tag.
+  const STEP_CLASSES = {
+    "wf-row": "row", "wf-list": "list", "wf-bar": "bar", "wf-text": "text", "wf-meta": "text", "wf-title": "title",
+    "wf-button": "button", "wf-link": "link", "wf-input": "input", "wf-select": "select", "wf-toggle": "toggle",
+    "wf-area": "area", "wf-rough": "area", "wf-empty": "message",
+  };
+  const STEP_TAGS = {
+    button: "button", a: "link", input: "input", textarea: "input", select: "select", ul: "list", ol: "list", li: "item",
+    table: "table", tr: "row", td: "cell", th: "cell", img: "image", svg: "image", canvas: "image", video: "image", picture: "image",
+    h1: "title", h2: "title", h3: "title", h4: "title", h5: "title", h6: "title", p: "text", span: "text", strong: "text",
+    em: "text", b: "text", i: "text", small: "text", label: "label", hr: "line", form: "form", nav: "menu",
+  };
+  const STEP_CHARS = 12;
+  function stepText(el) {
+    const own = el.matches("input, textarea, select, img") ? textOfElement(el)
+      : Array.from(el.childNodes, (node) => (node.nodeType === 3 ? node.textContent : "")).join(" ");
+    const text = Array.from(own.replace(/\s+/g, " ").trim());
+    if (text.length) return text.length > STEP_CHARS ? `${text.slice(0, STEP_CHARS - 1).join("").trimEnd()}…` : text.join("");
+    const cls = Array.from(el.classList).find((c) => STEP_CLASSES[c]);
+    return T.step[cls ? STEP_CLASSES[cls] : STEP_TAGS[el.localName] || "area"];
+  }
+
+  // The talk box's place for an element: its number, where it is, what it is, and the number of
+  // the part it is in, if any (inside).
+  function addPlace(s, el, n) {
+    const root = s.root.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    const path = pathOf(s.root, el);
+    const cls = Array.from((el.getAttribute("class") || "").replace(/\s+/g, " ").trim()).slice(0, 200).join("");
+    const text = textOfElement(el);
+    const state = addressState(s.def, s.state);
+    const part = el.parentElement ? el.parentElement.closest("[data-n]") : null;
+    const inside = part && part !== s.root && s.root.contains(part) ? part.getAttribute("data-n") : null;
+    const add = Object.assign({ n, path, tag: el.localName }, cls ? { class: cls } : {}, text ? { text } : {},
+      inside != null ? { inside } : {},
+      { rect: [r.left - root.left, r.top - root.top, r.width, r.height].map(Math.round) },
+      inHtml(s.def, path, el) ? {} : { setup: true }, state ? { state } : {});
+    return { screen: s.id, add, el };
+  }
+
+  // While adding a number: every event in the screen stops here. The pointer over an element
+  // tints it; a press opens the talk box for it, or for what to add where it was pressed.
+  function onAddEvent(s, event) {
+    if (!adding || s !== current) return;
+    const target = event.target instanceof Node ? event.target : null;
+    if (!target || !s.root.contains(target)) return; // the badges answer as ever
+    event.stopPropagation();
+    if (ADD_KEEP.has(event.type) && event.cancelable) event.preventDefault();
+    if (event.type === "mouseover") showHover(s, target);
+    else if (event.type === "mouseout" && !(event.relatedTarget instanceof Node && s.root.contains(event.relatedTarget))) showHover(s, null);
+    else if (event.type === "click") pressToAdd(s, target, event);
+  }
+
+  function pressToAdd(s, target, event) {
+    const found = addTarget(s, target);
+    if (found.part != null) {
+      pressPart(s, found.part);
+      showHover(s, target);
+      return;
+    }
+    if (s.pick != null) pick(s, null);
+    if (found.el) {
+      // An element with a number to add already, open in the box, sent or copied: that one.
+      const open = island && island.place.screen === s.id && island.place.add && island.place.add.n != null ? [island.place] : [];
+      const same = open.concat(newAdds(s.id)).find((p) => p.add.n != null && (p.el === found.el || elementOn(s, p.add.path, p.add.tag) === found.el));
+      if (same) toggleIsland(s, Object.assign({}, same, { el: found.el }));
+      else openIsland(addPlace(s, found.el, nextNumber(s)), chainOf(s, found.el));
+    } else {
+      const root = s.root.getBoundingClientRect();
+      const state = addressState(s.def, s.state);
+      openIsland({ screen: s.id, add: Object.assign({ at: [event.clientX - root.left, event.clientY - root.top].map(Math.round) }, state ? { state } : {}) });
+    }
+    showHover(s, target);
+  }
+
+  // A chip on the talk box's first line pressed: the number to add moves to its element, with its
+  // dashed box and the tint; what was written stays.
+  function moveAdd(i) {
+    const s = current;
+    const el = island && island.steps ? island.steps[i] : null;
+    if (!s || !s.root || !el || !el.isConnected || island.place.screen !== s.id || el === island.place.el) return;
+    island.place = addPlace(s, el, island.place.add.n);
+    drawHead();
+    s.schedule();
+    showHover(s, null);
+    island.field.focus({ preventScroll: true });
+  }
+
+  // The element a number is being added to in the talk box, on screen s, or null.
+  const addingEl = (s) => (island && island.place.screen === s.id && island.place.add && island.place.add.n != null
+    && island.place.el && island.place.el.isConnected ? island.place.el : null);
+
+  // The tint over the element a press would number (none over a part with a number, or the
+  // screen's frame), else over the one the talk box adds a number to. el: a chip's element, under
+  // the pointer.
+  function showHover(s, target, el) {
+    const found = target && adding ? addTarget(s, target) : {};
+    tint(s, adding ? el || found.el || addingEl(s) : null);
+  }
+
+  function tint(s, el) {
+    s.tinted = el;
+    if (!el) { if (s.hover) s.hover.hidden = true; return; }
+    if (!s.hover) { s.hover = h("span", { class: "fm-hover" }); s.layer.prepend(s.hover); }
+    const base = s.layer.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    Object.assign(s.hover.style, { left: `${r.left - base.left}px`, top: `${r.top - base.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+    s.hover.hidden = false;
+  }
+
+  // The numbers to add, as the badges are placed: the box's, and those sent and not done yet, or
+  // copied. Each a dashed box round its element and its number on its top right corner, dashed
+  // too, in the page's color; a place pressed, a "+" there. Pressing one opens its talk box.
+  function drawNews(s, base) {
+    if (!NOTES_ON) return;
+    const list = newAdds(s.id);
+    if (island && island.place.add && island.place.screen === s.id && !list.some((p) => placeId(p) === placeId(island.place))) list.push(island.place);
+    if (!s.news && !list.length) return;
+    if (!s.news) { s.news = h("div", { class: "fm-news" }); s.layer.append(s.news); }
+    s.newPlaces = new Map();
+    const kids = [];
+    const root = s.root.getBoundingClientRect();
+    const mark = (place, x, y, text) => {
+      const badge = h("span", { class: "fm-badge is-new", text });
+      badge.style.left = `${Math.min(Math.max(x, BADGE / 2), base.width - BADGE / 2)}px`;
+      badge.style.top = `${y}px`;
+      s.newPlaces.set(badge, place);
+      kids.push(badge);
+    };
+    for (const place of list) {
+      if (place.add.n == null) {
+        mark(place, root.left - base.left + place.add.at[0], root.top - base.top + place.add.at[1], "+");
+        continue;
+      }
+      const el = place.el && place.el.isConnected ? place.el : elementOn(s, place.add.path, place.add.tag);
+      if (!el || !el.getClientRects().length) continue;
+      const r = el.getBoundingClientRect();
+      const box = h("span", { class: "fm-new-box" });
+      Object.assign(box.style, { left: `${r.left - base.left}px`, top: `${r.top - base.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+      kids.unshift(box);
+      mark(Object.assign({}, place, { el }), r.right - base.left, r.top - base.top, place.add.n);
+    }
+    s.news.replaceChildren(...kids);
+  }
+
+  // ---------- walk: presses replayed in look mode, for look.mjs --walk ----------
+
+  // `?look&press=4,1=text,@512,830`, each press encoded on its own so typed text and places may
+  // hold commas; read raw, since URLSearchParams would decode those commas too. null without
+  // `press`. A walk shows no badges (fermata.css), since the person using the app sees none.
+  const PRESS = LOOK ? readPress(location.search) : null;
+  if (PRESS) document.documentElement.classList.add("fm-walk");
+  // `&max=5000`: the most of the page's height look.mjs shoots, so a place is read on that image.
+  const MAX_HEIGHT = Number(new URLSearchParams(location.search).get("max")) || Infinity;
+  let toasted = null; // the toast of the press under way, as one line
+
+  function readPress(search) {
+    for (const part of search.slice(1).split("&")) {
+      if (part === "press" || part.startsWith("press=")) return part.slice(6).split(",").filter(Boolean).map(decode);
+    }
+    return null;
+  }
+
+  // A press by number: "4" the first visible element numbered 4 (where its badge sits), "4.2"
+  // the second; "1=text" types into 1, "1.2=text" into the second.
+  const STEP = /^(\d+)(?:\.(\d+))?(?:=([\s\S]*))?$/;
+  // A press by place on the image of the walk so far: "@512,830" is 512/1000 of its width from
+  // the left and 830/1000 of its height from the top; "@512,830=text" types there.
+  const POINT = /^@(\d+),(\d+)(?:=([\s\S]*))?$/;
+  const UNTYPED = /^(checkbox|radio|button|submit|reset|file|image)$/;
+  // What a press by place can press: a control, or a numbered part the screen's setup listens on.
+  const CONTROL = 'a, button, input, select, textarea, label, summary, [role="button"]';
+  // How far (CSS px) from the box of something pressable a place with nothing pressable under it
+  // still presses it: the place an AI picks on an image can be a little off.
+  const NEAR = 22;
+
+  // Time for setup timers, outcomes and badges to finish; cheap under virtual time.
+  const settle = () => new Promise((done) => setTimeout(done, 100));
+
+  // What a press can change on the page (besides a toast): the screen and its state, its markup,
+  // the controls' values. A unit with no screen has only itself.
+  const snapshot = (s) => (s.root ? [
+    s, s.state, s.root.innerHTML,
+    Array.from(s.root.querySelectorAll("input, select, textarea"), (el) => `${el.value} ${el.checked}`).join("\n"),
+  ] : [s]);
+  const same = (a, b) => a.every((value, i) => value === b[i]);
+  const shown = (el) => el.getClientRects().length > 0;
+
+  const optionFor = (select, text) =>
+    Array.from(select.options).find((o) => o.label.trim() === text.trim() || o.value.trim() === text.trim());
+  const typeable = (el) => el.matches("select, textarea") || (el.matches("input") && !UNTYPED.test(el.type));
+
+  // Why text can't go into el, or null.
+  function cantType(el, text, handle) {
+    if (el.matches("select")) return optionFor(el, text) ? null : `${current.id}'s ${handle} has no option "${text}"`;
+    return typeable(el) ? null : `${current.id}'s ${handle} can't be typed into`;
+  }
+
+  // The whole text at once, then input and change, as when a person finishes typing.
+  function type(el, text) {
+    el.focus();
+    if (el.matches("select")) el.selectedIndex = optionFor(el, text).index;
+    else el.value = text;
+    for (const name of ["input", "change"]) el.dispatchEvent(new Event(name, { bubbles: true }));
+  }
+
+  // A place on the image of the walk so far, x and y from 0 to 1, as a point on the page. look.mjs
+  // shot that image after the same presses as now, from the page's top, the window's width wide
+  // and the page's height high (cut at `max`), so the place is on the page as it is now.
+  function placeOf(x, y) {
+    const width = window.innerWidth;
+    const height = Math.min(pageHeight(current), MAX_HEIGHT);
+    return { left: Math.min(x * width, width - 0.5), top: Math.min(y * height, height - 0.5) };
+  }
+
+  // The element at a point on the page. A window shorter than the page (look.mjs's height pass)
+  // scrolls to the point to find it, then back.
+  function elementAt({ left, top }) {
+    const scrolled = window.scrollY;
+    if (top < scrolled || top >= scrolled + window.innerHeight) {
+      window.scrollTo({ left: window.scrollX, top: top - window.innerHeight / 2, behavior: "instant" });
+    }
+    const el = document.elementFromPoint(left - window.scrollX, top - window.scrollY);
+    if (window.scrollY !== scrolled) window.scrollTo({ left: window.scrollX, top: scrolled, behavior: "instant" });
+    return el;
+  }
+
+  // What pressing el presses, or null: a control (a label stands for its field) or a numbered
+  // part the screen's setup listens on; for typing, only a field or a dropdown.
+  function pressable(el, typing) {
+    const target = el.matches("label") && el.control ? el.control : el;
+    if (!current.root.contains(target)) return null;
+    if (typing) return typeable(target) ? target : null;
+    return target.matches(CONTROL) || (target.matches("[data-n]") && current.handled.has(target.getAttribute("data-n")))
+      ? target : null;
+  }
+
+  // What a press at a point presses: what is under it, else the nearest thing within NEAR px of
+  // it, by its box ({ el, near: true }); on a tie the one inside the other, then the first in the
+  // page. null when there is neither.
+  function targetAt(point, typing) {
+    for (let node = elementAt(point); node && node !== current.root && current.root.contains(node); node = node.parentElement) {
+      const el = pressable(node, typing);
+      if (el) return { el };
+    }
+    let best = null;
+    for (const node of current.root.querySelectorAll(`${CONTROL}, [data-n]`)) {
+      const el = pressable(node, typing);
+      if (!el) continue;
+      for (const r of node.getClientRects()) {
+        const dx = Math.max(r.left + window.scrollX - point.left, 0, point.left - r.right - window.scrollX);
+        const dy = Math.max(r.top + window.scrollY - point.top, 0, point.top - r.bottom - window.scrollY);
+        const distance = Math.hypot(dx, dy);
+        if (distance > NEAR || (best && (distance > best.distance || (distance === best.distance && !best.node.contains(node))))) continue;
+        best = { el, near: true, distance, node };
+      }
+    }
+    return best && { el: best.el, near: true };
+  }
+
+  // The numbered part el is in, as a press by number names it: "4", or "4.2" for the second
+  // of more than one 4 showing. null outside any.
+  function partOf(el) {
+    const part = el.closest("[data-n]");
+    if (!part || !current.root.contains(part)) return null;
+    const n = part.getAttribute("data-n");
+    const all = current.api.els(n).filter(shown);
+    const k = all.indexOf(part) + 1;
+    return all.length > 1 && k > 0 ? `${n}.${k}` : n;
+  }
+
+  // One press on the current screen: { miss } when it can't be done (the walk stops there),
+  // { note } when it did nothing, { toast } when it showed one, { choices } on a dropdown, else {};
+  // a press by place also gives the part it hit, { hit }, when there is one, and { near: true }
+  // when it pressed what was near the place rather than under it.
+  async function press(step) {
+    if (!current.root) return { miss: `${current.id} has no screen to press` };
+    const at = step.match(POINT);
+    if (at) return pressAt(step, at);
+    const m = step.match(STEP);
+    if (!m) return { miss: `can't read "${step}"` };
+    const [, n, k, text] = m;
+    const handle = step.split("=", 1)[0];
+    const el = current.api.els(n).filter(shown)[(k ? Number(k) : 1) - 1];
+    if (!el) return { miss: `${current.id} has no ${handle}` };
+    const problem = text !== undefined && cantType(el, text, handle);
+    if (problem) return { miss: problem };
+    return pressOn(el, text);
+  }
+
+  // A press by place. Pressing or typing where there is nothing for it is a slip, not the walk's
+  // end: it notes so and goes on.
+  async function pressAt(step, [, x, y, text]) {
+    if (Number(x) > 1000 || Number(y) > 1000) return { miss: `can't read "${step}"` };
+    const typing = text !== undefined;
+    const target = targetAt(placeOf(Number(x) / 1000, Number(y) / 1000), typing);
+    if (!target) return { note: typing ? "nothing to type into there" : "nothing to press there" };
+    const hit = partOf(target.el);
+    const found = { ...(hit ? { hit } : {}), ...(target.near ? { near: true } : {}) };
+    const problem = typing && cantType(target.el, text, hit || "dropdown there");
+    if (problem) return { ...found, miss: problem };
+    return { ...found, ...(await pressOn(target.el, text)) };
+  }
+
+  // Presses el as a person would: types the text in, or else clicks it, once the focus has left
+  // where it was; a dropdown lists its choices instead.
+  async function pressOn(el, text) {
+    if (el.closest(":disabled")) return { note: "disabled" };
+    // A dropdown opens to its choices, which a screenshot can't show: report them instead.
+    if (text === undefined && el.matches("select")) return { choices: Array.from(el.options, (o) => o.label.trim()) };
+    const before = snapshot(current);
+    toasted = null;
+    if (text !== undefined) {
+      type(el, text);
+    } else {
+      // A tap elsewhere takes the focus away, so "on leaving the field" handlers run.
+      if (document.activeElement && document.activeElement !== el) document.activeElement.blur();
+      el.click();
+    }
+    await settle();
+    if (toasted) return { toast: toasted };
+    return text === undefined && same(before, snapshot(current)) ? { note: "nothing changed" } : {};
+  }
+
+  // Presses each step in turn from the opening screen, then reports on <html data-fm-walk>:
+  // { at: the screen it ended on, steps: [{ press, from, to, hit, near, note | miss | toast | choices }] }.
+  async function walk(steps) {
+    // A button in a form would submit it and reload the page.
+    document.addEventListener("submit", (event) => event.preventDefault(), true);
+    // A blinking caret in a typed field would make the same walk shoot different images.
+    document.documentElement.style.caretColor = "transparent";
+    const done = [];
+    await settle();
+    for (const step of steps) {
+      const from = current.id;
+      const result = await press(step);
+      done.push({ press: step, from, to: current.id, ...result });
+      if (result.miss) break;
+    }
+    document.documentElement.setAttribute("data-fm-walk", JSON.stringify({ at: current.id, steps: done }));
+    current.schedule(); // badges and data-fm-height once more, after the walk's last change
+  }
+
+  // ---------- start ----------
+
+  function start() {
+    ready = true;
+    T = /^ko\b/i.test(document.documentElement.lang) ? LABELS.ko : LABELS.en;
+    // Only serve.mjs adds these meta tags; look mode doesn't use them.
+    const appMeta = metaContent("fermata-app");
+    if (!LOOK && /^https?:\/\/[^/\s]/i.test(appMeta)) app = appMeta.replace(/\/+$/, "");
+    const events = metaContent("fermata-events");
+    if (!LOOK && /^\/(?!\/)/.test(events) && /^https?:$/.test(location.protocol) && typeof EventSource === "function") follow(events);
+    if (NOTES_ON) startNotes(events);
+    if (!LOOK) {
+      folded = readFold();
+      listenForPicks();
+      listenForStuck();
+    }
+    syncNav();
+    const first = firstId();
+    if (first == null || current) return;
+    const wanted = readHash();
+    if (screens.has(wanted.id)) {
+      render(wanted.id, wanted.state);
+      tidyAddress(wanted.id, wanted.state);
+    } else {
+      render(first);
+      // An unknown #id would make Back land on nothing: point the address at the first screen.
+      if (wanted.id) setAddress(hashFor(first), false);
+    }
+    if (NOTES_ON) restoreIsland();
+    if (PRESS) walk(PRESS);
+  }
+
+  // Tabs, Back/Forward and hand-typed addresses. No #id means the first screen.
+  window.addEventListener("hashchange", () => {
+    if (!ready) return;
+    const wanted = readHash();
+    const id = wanted.id || firstId();
+    if (!screens.has(id)) return;
+    const state = stateOf(screens.get(id), wanted.state);
+    if (!current || current.id !== id || current.state !== state) render(id, state);
+    tidyAddress(id, wanted.state);
+  });
+
+  window.addEventListener("resize", () => { if (current) current.schedule(); });
+  window.addEventListener("scroll", () => { if (current) placeSide(current); }, { passive: true });
+  if (document.fonts) document.fonts.ready.then(() => { if (current) current.schedule(); });
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else setTimeout(start);
+
+  window.fermata = {
+    screen(id, def) {
+      screens.set(String(id), def || {});
+      openCache = null;
+      if (!ready) return;
+      syncNav();
+      if (!current) render(String(id));
+    },
+    // Loaded from flows.js, before the screens. A later call replaces the earlier one.
+    flows(list) {
+      entries = readFlows(list);
+      entryIndex = 0;
+      featureIndex = 0;
+      if (entries && current) pickFlow(current.id, true);
+      if (ready) syncNav();
+    },
+  };
+})();

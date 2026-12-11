@@ -1,0 +1,391 @@
+---
+name: fermata
+description: You MUST invoke this skill BEFORE writing or changing any code or design that changes what people see or do in an app, however it is asked (만들어줘, 추가해줘, 바꿔줘, 고쳐줘, 디자인해줘, ~하면 ~해줘), such as a new app, feature, screen, rule or message, a fix that changes behavior, or a redesign. It shows the user a clickable draft first and builds only what they confirm. The draft is a screen spec (화면설계서), an HTML page in a fermata/ folder, each screen a wireframe with numbered parts beside a table of rules, data and outcomes. Skip it only for refactoring, tests and, with no fermata/ folder yet, changing a label or value from A to B. Also use when the user asks for a 화면설계서, 화면 설계, 화면 기획, 와이어프레임, screen spec, wireframe or UI spec, wants to continue, detail (자세히 써줘), change or organize the screens, entry pages (진입페이지) or feature flows (기능 흐름) in a fermata/ folder, wants those screens looked at or tested (화면 봐줘, 시험해줘), wants a spec of an existing app (현행 화면설계서, 기존 앱 화면 정리), or a PDF or Figma/Penpot files (PDF로, 피그마에).
+---
+
+# fermata
+
+fermata writes a screen spec into the user's project, and builds in the app only what the user has seen in it and confirmed. The spec is a `fermata/` folder whose `index.html` opens by double-click (file://, no server, no internet). Each screen is one script file holding a grayscale wireframe whose numbered parts are explained in a table beside it. The page shows a row of entry pages, a row of the selected entry page's features, the selected feature's screens, then the screen spec.
+
+Reply and ask in the language the user writes in: every message (short progress updates included), every question and choice. Keep to it even though this file is in English, and even right after you write to a helper agent in another language.
+
+The spec grows in stages: main features → a rough flow of clickable screens → one feature at a time in detail. After each stage, stop. The user clicks through it and says what's missing, and you fill it in.
+
+fermata also comes before building. Asked to build, change, fix or design something in the app, draft it in the spec first, stop for the user to try it, and write code only after they say to (see Draft first, Build).
+
+Paths like `assets/…`, `references/…` and `scripts/…` are relative to the folder containing this SKILL.md.
+
+## Where you are
+
+If there is a `fermata/` folder, before anything else run `node <path to this skill>/scripts/serve.mjs --notes fermata`. Notes the user left on the page are requests about the spec, already made: whatever the new request is, building included, apply them to the spec first, as Notes from the page says. A `fermata/notes.md` means some are waiting.
+
+First, what the request is for:
+
+- the spec itself (a 화면설계서 or wireframes, work on the `fermata/` folder, looking at or testing its screens) → the rules that follow; a whole existing app's spec starts as a map, then every screen as a skeleton or in full (Existing app);
+- something to build, change, fix or design in the app → Draft first, which uses those rules to write exactly only what the request touches and holds the rest as `wf-rough`. Once the user has seen the draft and says to build it → Build.
+
+Then:
+
+- No `fermata/`, and the project has app code (screens, routes) → for the spec, Existing app; to build or change something, Draft first, which never maps the whole app. If the user asks to design the app anew → Stage 1.
+- No `fermata/`, the project has app code, and the request only asks to write up or detail a feature ("로그인 기능 자세히 써줘"), with no spec asked for in it or earlier in the conversation → this skill has no work here: with no spec to detail, the user most likely wants an explanation, not a map of the whole app. Answer as you would without this skill, and create no `fermata/` folder.
+- No `fermata/` and no app code → Stage 1.
+- Otherwise read `fermata/context.md` first, then `fermata/flows.js` (features and their status), then `fermata/index.html` and the screens involved, and act on the request:
+  - build or change something in the app → Draft first
+  - refine the spec → Refining
+  - detail a feature → Stage 3; one whose screens have `source` → Existing app's Flow (for its skeletons), then Detail, with one stop
+  - look at or test screens → Look
+  - a PDF of the spec, or files for Figma or Penpot → Export
+  - add a feature → first ask the Big-flow questions it raises (see Questions), then add it to `flows.js` under its entry page with status "listed" and a `goal`, write its flow screens as in Stage 2, and once they exist set it to "flow".
+  - a spec of the whole app, when `fermata/` holds only the screens earlier drafts touched (`context.md` says so) → Existing app, from Map: keep the screens already written, with their ids, and add the rest as skeletons or in full, as Map asks
+- Screens with `source` are the app as it is today: writing down what they do follows Existing app. A part that isn't in the app yet is drawn on them only in a draft: as it will be, with a `want` (see Draft first step 3).
+- Before changing an existing spec, run `node <path to this skill>/scripts/init.mjs fermata` from the project root. It replaces `fermata/runtime/` when it differs from this skill's runtime, and touches nothing else. Never edit runtime files by hand.
+- Before writing or changing a screen file, read `references/format.md` (once per conversation).
+- If `fermata/context.md` is missing, write it from the screens and the project's docs.
+- If `fermata/flows.js` is missing, write it from the screens and `context.md`: move `context.md`'s feature list into it, keep any decision attached to a feature under Decisions in `context.md`, and add the script line for `flows.js` to `index.html` right after the runtime.
+- If the request is vague ("계속", "next"), suggest the next step from the feature statuses in `flows.js` and wait.
+
+## Draft first
+
+Asked to build, change, fix or design something in the app (a feature, a screen, a rule, a message, a background job, a redesign), show it in the spec first. Write no app code until the user has seen the draft and said to go ahead. A go-ahead that comes before the draft exists ("만들어줘", "진행해", "go ahead") asks for the work, not for skipping the draft. Never replace the draft with a description in chat: the draft is for the user to try.
+
+Skip the draft only when one of these holds; say so in one line and do the work:
+
+- nothing a person sees or does changes: refactoring, tests, dependency updates, comments
+- the request spells out the exact result and brings no new case: this label from A to B, this limit from 3 to 5
+- the user says to skip it ("바로 해줘", "시안 없이", "just do it")
+
+When you skip it and `fermata/` already has the screens the work changes, bring them up to date once the work is done, as Refining says (on screens with `source`, today's behavior with its `from`), and run the check (see Check). With no `fermata/`, there is nothing to update.
+
+The one other change that gets no draft is a change to the look alone (colors, fonts, spacing, a dark theme), with every block, word, state and move left as it is: the spec is grayscale and can't show it. Say in a few lines what will change and where, and do it once the user says to.
+
+A feature is built only once it is detailed and the user has seen it. Asked to build one the app doesn't have that is still at "listed" or "flow", detail it first (Stage 3) and stop.
+
+A new app (no `fermata/` and no app code): the stages are the draft. Go through Stage 1, Stage 2, then Stage 3 for one feature, stopping after each as it says (Stage 1 writes no files).
+
+Otherwise:
+
+1. Find the screens. Every piece of work has a place where a person runs or controls it, and a place where they see what it did: find both, in the code and in `fermata/`. Work that runs by itself has them too: the screen that turns it on or sets it, and the screen that shows its result.
+   - It isn't there yet → it is part of the draft: draw the screen you'd add.
+   - You can't tell where it would be → ask (see Questions), with "no screen" as one of the choices.
+   - What then happens with no screen (a scheduled job, a notification sent, what the server does by itself) is a unit with `device: "none"` right after the screen that starts it (see A unit with no screen in `references/format.md`); the screens where a person runs, sets or sees it are drawn as well.
+2. Ask before writing (see Questions). For a new feature, first go down the Big-flow list for it (other kinds of users such as owners or admins, accounts, paying, exchanges with other people) and ask those the feature raises; then the Details questions, four in all (see Questions). For a change to what is there, only the Details questions about what changes.
+3. Write the draft, only what the request touches:
+   - The folder. A `fermata/` exists → read it and run init as Where you are says. App code and no `fermata/` → don't map the whole app: run init as in Stage 2, write `context.md` as Existing app's Flow step 3 says, with one line saying the spec holds only the screens drafted so far, and put in `flows.js` only the entry pages and features the drafted screens belong to, each feature with a `goal`. Never change the app's code while writing the draft.
+   - Each screen the request touches, and on it only the parts it touches: those it adds or changes, those they rest on (the field that feeds them, the place showing their result, the button starting them) and what the user needs to try it. Write them as the app has them today, as Existing app's Flow and Detail write a screen (`source`, `route`, `url` when it needs one, `from`), then change them; hold the rest's place with `wf-rough` boxes in the real screen's order, without reading its code closely. A screen the spec has whole changes there; as a skeleton or in part, those parts replace their `wf-rough` (or shrink it) and the others stay. The app doesn't have the screen → a new screen, as Refining says, with no `source` and no `want`s: all of it is new.
+   - On a screen with `source`, draw and write each part the request adds or changes as it will be, and give it a `want` saying what is new or what it is today ("새로 추가", "지금은 5개까지다 (src/cart.js:12)"). Such a part needs no `from`; a `from` stays only where the code already says what you wrote. What the request takes away leaves the drawing and the items, and the screen's own `want` says what goes. A wish the spec recorded earlier as a `want` beside today's behavior is written out the same way once it is drafted.
+   - A move to a screen the app has and the spec doesn't: say where it goes in `text`, with no `go`. Write that screen only if the request touches it.
+   - Fill in what changes in detail, as Stage 3 step 1 does: each part a row, its five cases settled, each message once, `states` and `how`. Bump `version` and set `updated` on each changed screen. In `flows.js`, a feature whose screens the draft fills in whole is "detailed"; one it changes only in part keeps its status, or is "listed" in a `flows.js` written anew.
+   - A redesign: the blocks, their order, the words and the states, in grayscale. The colors and style you'd build it with go in the report, in words.
+4. Run the check (see Check) and Look (see Look).
+5. Finish, then stop: what the draft shows and that the page shows in color what it adds or changes and dashed what is rough, each changed screen's address (`fermata/index.html#S-04`), the `how` lines to try, the check result in one line, the Look findings, the open questions left, and ask whether to build it or what to change. Write no app code in this turn.
+
+## Build
+
+Only after the user has seen the draft and says to build it ("좋아, 만들어줘", "go ahead"). One confirmed feature or change at a time.
+
+1. Build what the draft says, no more and no less: every screen, part and move in it, every outcome and state, labels and messages word for word. The page's color only marks what isn't in the app yet; never build it. Leave the app's code under a `wf-rough` as it is. What the draft doesn't settle, ask before building (see Questions); never settle it in code. Ask every risky question still open on the draft's parts too, four to a window; a part whose risky question has no answer isn't built. A part of these screens that belongs to a feature not detailed yet (a button into it, a block it fills): build it as drawn, and leave what it does for when that feature is built.
+2. If building shows the draft can't stand as written (the code makes something impossible, a case is missing), stop and say so. Change the draft first, with the user's OK, then the code.
+3. Write into the spec what the app now has, in a new app's spec too:
+   - each screen you built or changed: `source`, `route`, and `url` when the route doesn't open as written (see Screen fields in `references/format.md`)
+   - each part you built: a `from` at the new code, and no `want`; the screen's own `want` goes once it is built
+   - each part you left for later (step 1): a `want` that says so ("아직 만들지 않음: 모임 가입 기능에서 만든다")
+   - each part the draft took away (the screen's `want`): out of `html` and `items`, with its outcomes and states
+   - `context.md`: how to run the app, if it isn't there yet
+   - bump `version` and set `updated`
+
+   Then run the check (see Check) until it reports 0 errors. It compares each message with the code word for word: where they differ, the draft is right, so fix the code.
+4. Compare in the running app. Start the page and the app as Existing app's Flow step 6 does (`node <path to this skill>/scripts/serve.mjs fermata --background --app <the app's address> --run "<how context.md says to run it>"`, without `--run` when the app already runs); never start the app with a bare background command. Go through the draft's `how` lines and states, and Look with `--app` (see Look). Here the draft is right: fix the code where it differs, and run the check again. Set `seen` to today on each screen compared (see Look). If the app can't run, compare by reading the code, don't set `seen`, and say so in the report.
+5. Finish, then stop: what was built, what was left for later, where it differs from the draft and why (or that nothing does), what you tried and what you couldn't run, the check result in one line, and what to draft or build next.
+
+## Stage 1 — Main features
+
+1. Read what the project already says about itself: README, PRODUCT.md, docs.
+2. If you still can't tell what the app does, ask the Nothing-to-go-on questions and stop (see Questions).
+3. Decide the entry pages (in Korean: 진입페이지): the pages where a user enters the app. Name each after its page as users know it (e.g. 온보딩, 회원가입, 로그인, 홈), never after a situation such as "first launch". Use only what the app has. If users have their own data (their clubs, posts, history…), include sign-up and login, as entry pages and as features.
+4. Propose 3–8 main features, each under the entry page where its flow starts, one "who does what" line each:
+
+   ```
+   Home
+   1. Find a book — a member searches books by title or author
+   2. Join a club — a member joins the club that reads a book
+   3. Check a meeting — a member sees the next meeting's date and place
+   Log in
+   4. Log in — a member logs in with email and password
+   ```
+
+   Ask the Big-flow questions about them (see Questions), in this order:
+   - With a question tool: say in one line what you found, without claiming to show it ("기능 7개를 정리했어요. 먼저 몇 가지 여쭤볼게요", never "Here's the list"); ask; then show the list once, with the answers in it.
+   - Without one: show the list, and ask below it in chat.
+
+5. Stop and wait for the user to confirm or edit the features and entry pages, and to answer any questions asked in chat; an unanswered question takes your recommendation. Write no files yet, unless the user already said to go ahead without confirming.
+
+## Stage 2 — Rough flow
+
+After the features and entry pages are confirmed:
+
+1. From the project root, run `node <path to this skill>/scripts/init.mjs fermata --lang en --title "Book club screen spec"`, with the user's language code (`ko`, `en`, …; `ko` gives Korean table labels, anything else English) and the app name plus "screen spec" in the user's language. It creates `fermata/` with `index.html`, `runtime/` and `screens/`. If the user names another place, pass that folder instead of `fermata`. If Node isn't available, copy `assets/runtime/` to `fermata/runtime/` and `assets/template/index.html` to `fermata/index.html` with a copy command, and fill `{{lang}}` and `{{title}}`. Never retype or regenerate the runtime.
+2. Write `fermata/context.md` (below): the app facts, the decisions made so far, and the Stage 1 questions still unanswered (see Questions). With it, write the shared rules unit (공통 규칙), first in `flows.js` (see A unit with no screen in `references/format.md`).
+3. Put each confirmed feature under its confirmed entry page, with the ordered screens a user walks through, starting at that entry page. Every screen is in at least one feature; a screen may be in several.
+4. Read `references/format.md`. Write `fermata/flows.js` with every feature at status "flow" and a `goal`: what its user gets from it, in one line. Then write each screen as a flow screen in `fermata/screens/S-NN.js`, and add its `<script src="screens/S-NN.js"></script>` line to `index.html` after the `flows.js` line, in order:
+   - only the screen's main blocks and the elements that move between screens, each with its `desc`
+   - outcomes are mostly `go`
+   - back moves included, so every screen can be reached from the first screen and left again
+   - minimal fake content (2–3 rows) only where something must be clickable
+   - no `rules`, `default`, `data` or `process`, no failure, error, empty or loading outcomes, and no detailed messages yet
+5. Run the check (see Check).
+6. Finish, then stop:
+   - list the entry pages and their feature flows as text (`Home — Join a club: S-04 → S-07 → S-08`)
+   - say how to try it: open `fermata/index.html` (double-click, no server) and click from the first screen
+   - mention that app-wide notes are in `fermata/context.md` and can be edited directly
+   - the check result in one line (e.g. 0 errors, 2 warnings)
+   - ask what's missing
+   - suggest one feature to detail next
+
+## Stage 3 — Detail one feature
+
+When the user asks for a feature in detail, or agrees to the one you suggested:
+
+1. Read the feature's screens (listed in `flows.js`) and ask the Details questions (see Questions). Then fill in only the items the feature involves, with the answers, each part a row (see A number is a row in `references/format.md`, with what each kind must settle):
+   - `desc`; `pre` on a part or screen that needs something to be true (signed in, a booking made); on a screen, what happens when it opens while that isn't true, as its own outcome
+   - `default`, `rules`, `data`
+   - `process` on each part that processes something (button, field, dropdown, toggle): what the app checks, saves, asks the server or changes
+   - every relevant outcome (empty, loading…); on a part that processes, each of the five cases, `success`, `failure` (input refused), `back` (cancel), `error` (server or network) and `exception` (pressed twice, changed meanwhile, no right, past a deadline): an outcome, or in `na` with why it can't happen there. A failure says what stays and what is cleared, unless a shared rule does. A move with no `text` only on a part that only moves (a link, a tab)
+   - `example` only on a part whose outcomes are hard to follow
+   - messages, each written once, with `show` slots where they appear on the screen
+   - a `how` for every case the user can trigger on the page
+   - cases the user can't cause on the page (server data, failures, limits, loading) as `states` (see `references/format.md`), never a picker inside the wireframe, each showing as soon as the screen opens: `setup` puts its result (message, disabled button, empty list…) on the screen right away, not after a click
+   - `setup` fake data that makes each case reachable
+   - what the feature does with no screen (a scheduled job, a notification sent, what the server does by itself): a unit with no screen right after the screen that starts it (see A unit with no screen in `references/format.md`)
+   - on a screen the app already has (one with `source`), what you add or change is a draft: as it will be, with a `want` (see Draft first step 3)
+2. On each changed screen, bump `version` by 1 and set `updated` to today.
+3. Run the check (see Check).
+4. Set the feature's status to "detailed" in `flows.js`.
+5. Look at the feature's screens (see Look).
+6. Finish, then stop: what was added, with each detailed screen's address (e.g. `fermata/index.html#S-04`), the `how` lines to try, the check result in one line, the Look findings, the open questions left (see Questions), ask what's missing, and ask what comes next: building this feature (see Build) or detailing another first, naming the one you'd pick.
+
+## Existing app
+
+A screen spec of the app as it is today (현행 화면설계서). Write what the app does now, and nothing it doesn't. Every item, rule, message and move rests on the code (`from`) or on what you saw running it (`seen`). What the code can't settle is a question (see Questions): about the app as a whole, ask it at Map; about one screen or part, write it there as an `unsure`, for the user to answer on the page. A change the user wants goes beside today's behavior as `want`. A change is drawn and written out only when it is drafted (see Draft first). Never change the app's code while writing the spec; code changes only in Build, after the user confirms a draft. Stages: Map, Skeleton, then Flow and Detail as far as asked.
+
+### 1 Map (no files)
+
+1. Read README, docs, the project notes your tool shows you (CLAUDE.md, AGENTS.md, memory), and the project's AI work records: plans and decision records (their status line: approved, not yet confirmed, done), specs and design docs, wireframes and design mockups, test screen snapshots, handoff docs. Go by each record's title (or file name) and status line first; read to the end only those about screens. Take from them what the app is for, who uses it, its terms, its decisions. Use notes and records only as Notes and memory says.
+2. Find every screen in the code. A screen is a page or route, a dialog or sheet with behavior of its own, or a wizard step. Where to look:
+
+   | Stack | Screens | Moves |
+   | --- | --- | --- |
+   | Next.js | `app/**/page.*` (folders are the path; `(group)` and `layout` aren't screens), `pages/**` (not `_app`, `_document`, `api/`) | `<Link href>`, `router.push`, `redirect()` |
+   | React Router | `createBrowserRouter`, `<Route path element>` | `<Link to>`, `navigate()`, `<Navigate>` |
+   | Vue Router | the `routes` array | `<router-link to>`, `router.push` |
+   | SvelteKit | `src/routes/**/+page.svelte` | `<a href>`, `goto()` |
+   | Expo Router, React Navigation | `app/**` (not `_layout`), `<Stack.Screen>`, `<Tab.Screen>` | `router.push`, `navigation.navigate()` |
+   | Flutter | `routes:`, `GoRoute`, `Navigator.push` | `Navigator.push`, `context.go` |
+   | Other | HTML pages, hash routes, screens switched by state | `<a href>`, `location`, state changes |
+
+3. Group the screens into entry pages and features as the app has them: the map, as text, each screen with its route and source: `로그인 — 로그인하기: S-01 #/login (src/pages/login.js) → S-02 #/seats (src/pages/seats.js)`.
+4. Ask only these, where the code, notes and records don't settle them (see Questions): where the records and the code differ on a screen or feature (a screen only in a plan, a screen in no record, a renamed screen); a decision not yet confirmed that changes screens; screens to leave out (admin, debug); how to run the app, and a test account for screens behind a login (only when the project has none; it is only for signing in, never written into `fermata/`); which word to use where the code calls one thing by two words; every screen as a skeleton (recommended) or in full; which feature to detail first. Leave a screen's blocks and wording to Flow, and rules and policies to Detail. Order as in Stage 1 step 4: with a question tool, one line on what you found, the questions, then the map once, with the answers in it; without one, the map with the questions below it. Stop. Write no files.
+
+### 2 Skeleton (after the map is confirmed)
+
+Unless every screen was asked for in full (then Flow):
+
+1. Run init as in Stage 2; write `context.md` as Flow step 3 says, and `flows.js` from the map with every feature at "listed" and a `goal`.
+2. Write each screen as a skeleton: `name`, `purpose`, `device`, `version`, `updated`, `source`, `route` (`url` as Flow step 5 says), and in `html` its main blocks in the real screen's order as `wf-rough` boxes of a few words (a title may stay); no `items`. Read its structure only. Add its script line to `index.html` as Stage 2 step 4 does.
+3. Run the check (see Check); no Look with `--app`. Finish as in Stage 2, with nothing to click yet.
+
+### 3 Flow (the screens asked for)
+
+Only for the features asked for (all, when asked), over their skeletons; a feature asked for in detail gets Flow, then Detail, and one stop at the end.
+
+1. Read each screen's code together with the records about that screen (view its snapshots and mockups). Where they differ on its blocks or wording (a block or wording only in a record, two records that disagree), write the question on that screen or part as an `unsure` with both sides as `choices` (see Questions): it is answered on the page, not in a window. Only a question that spans several screens (one old record that differs from the code on several screens) you ask yourself, once the screens are written and shown (step 6). Only blocks and wording here; rules and policies wait for Detail. Write each screen as the code has it, whatever the answer; the answer only adds: the user picks the record → a `want`; the code → a line under Decisions in `context.md`; until it is answered, the `unsure` stays (see Notes and memory).
+2. Run init as in Stage 2.
+3. Write `context.md` (unless Skeleton did) as in Stage 2, plus how to run the app (command, address) and, for each fact taken from a note, that note's name; in the shared rules unit, what the code does alike across screens, each rule with its `from`. Take terms and words to avoid only from the code or a named note; never invent one. When the code calls one thing by two words and the map didn't settle which, write both under terms and put which one to use under open questions.
+4. Set those features to "flow" in `flows.js` (with no skeleton, write it from the map, each feature with a `goal`).
+5. For each screen, a flow screen traced from the real one, with no `wf-rough` left: the same blocks in the same order, labels word for word, `source`, `route` (and `url` when the route doesn't open as written: it has parameters, or doesn't start with `/`, like `#/login`), and a `from` on every outcome (for a `go`, where the move is called). No block the app doesn't have.
+6. From the project root, start the page and the app with one command: `node <path to this skill>/scripts/serve.mjs fermata --background --app <the app's address> --run "<how context.md says to run it>"` (if it doesn't say how, ask; if the app already runs, leave out `--run`). It returns at once and runs apart from your tool, starts the app only when nothing answers at that address, and stops itself and the app it started 30 minutes after the last page closes; when `--show` finds no server, run the same command again (it reuses a running server). If it says something already answers at that address, check the title it prints: when that isn't this app, run the command again with a free port in both `--app` and `--run`. If it warns that the app doesn't answer, read the log it names; if the app can't run, start it again without `--app` and `--run`. If the app runs: run Look with `--app`, signing in for screens behind a login as Look says, view each pair, and fix the spec where its structure or words differ. Set `seen` to today on each screen compared (see Look). Then give the user the address it printed, once, and open it if your tool has a browser. Ask the several-screen question of step 1, if there is one, in a window of its own, and apply its answer. When questions wait on the page, move it to the first of them: `node <path to this skill>/scripts/serve.mjs --show <the address it printed>#S-04`, plus `--n 3` to point at part 3.
+7. Run the check (see Check).
+8. Finish as in Stage 2, with the page's address in place of the file, and one more line: how many existing screens, how many checked in the app and from code only, how many questions wait on the page for an answer.
+
+### 4 Detail one feature
+
+1. Read the feature's code: handlers, validation, requests, state values, messages (translation files included).
+2. The cases the app doesn't handle, notes and records that differ from the code (see Notes and memory), and what the code can't tell (what a server outside the project returns) are questions for the page (see Questions). As you write each part (steps 3 and 4), put its question on it as an `unsure`, with today's behavior first among the `choices`, marked as recommended: "지금은 비밀번호를 틀려도 잠기지 않아요. CLAUDE.md처럼 5번 틀리면 잠글까요?" with the choices "지금처럼 잠그지 않는다 (추천)" and "5번 틀리면 잠근다 (CLAUDE.md)".
+3. Fill each part as a row (see A number is a row in `references/format.md`): its `desc`, then `pre`, `default`, `rules`, `data`, `process` (only what the code does) and outcomes from the code, each with a `from`, and an `example` only where its outcomes are hard to follow. On a part that processes, settle each of the five cases: an outcome, or in `na` with why it can't happen there; a case the code doesn't handle, as step 4 says. Messages word for word; a value inside a message as a `{key}` placeholder, which `setup` fills with `screen.outcome(id, { key: value })`. Loading, failure, error and empty states only when the code has them.
+4. A case the app doesn't handle: write what actually happens (nothing, an empty list, a raw error), its `from` when the code shows it, and beside it its question as an `unsure` (step 2), or a `want` when the user has already said to change it. Never write a message, rule or state the app doesn't have; those come only in a draft (see Draft first).
+5. If the app runs, try what you can (an empty submit, wrong values, back), write what really happened, and update `seen` on each screen compared (see Look).
+6. When the user wants something different, add a `want` to that item or outcome, or to the screen when it is about the whole screen (a part to take away, blocks in another order). Leave today's description as it is.
+7. Bump `version`, set `updated`, run the check (0 errors) and Look (the spec, and `--app`), and set the status to "detailed". When questions wait on the page and the page server runs (Flow step 6; run that command again, it reuses a running server), move the page to the first of them with `--show`.
+8. Finish as in Stage 3, adding the `want` count and how many questions wait on the page for an answer. There is nothing to build here: suggest the next feature to detail, or drafting a recorded `want` (see Draft first).
+
+### Notes and memory
+
+- Notes (README, docs, CLAUDE.md, AGENTS.md, your tool's memory, and AI work records: plans and decision records, specs and design docs, wireframes and mockups, test screen snapshots, handoff docs) are what their writer meant, decided or saw at the time. Put them in `context.md` (purpose, users, terms, decisions) with the note's name, and don't ask what a note answers.
+- Never use a note as evidence of what the app does, records included: evidence is only the code (`from`) and the running app (`seen`). The check reports a `from` that points at a note as an error.
+- Follow each record's status line. What only a note has (an approved plan, a feature not in the code) isn't today's behavior; once the user confirms it, write it as a `want`. A decision not yet confirmed stays an open question in `context.md`, with the record's name, until the user settles it.
+- Snapshots and mockups show a screen as it was when they were made. Compare them with the code; where they differ, write what the code has and ask. Never count one as `seen`.
+- When a note and the code disagree, write what the code does, and ask which is right, naming the note in every question, with both as choices: "CLAUDE.md: 5번 틀리면 잠금 / 코드: 잠금 없음 — 어느 쪽이 맞나요?", "docs/redesign-app-plan-2026-10-28.md: 진행판에 할 일 3개 / 코드: 5개 — 어느 쪽이 맞나요?" The note is right → a `want`; the code is right → a line under Decisions in `context.md`; until it is answered → an `unsure` with both as its `choices`.
+- Leave personal notes (accounts, work habits, tool settings) out of `context.md`: it is committed with the project.
+
+### A new feature for an existing app
+
+For the spec only: as add a feature in Where you are. To build it: Draft first. Either way new screens have no `source`, so they show as new; on each existing screen the feature changes, the added or changed part carries a `want` (see Draft first step 3).
+
+## Refining
+
+Any time the user reports a gap in the spec or asks for a change to it, change only that; a change to the app goes through Draft first. Bump `version` and set `updated` on each changed screen, and run the check (see Check). Decisions go under Decisions in `context.md`. Never edit `fermata/runtime/` by hand; only replace it as in Where you are.
+
+- A new screen gets the number after the highest one in use (S-11 → S-12; numbers are never reused), its own file and one script line in `index.html`. Add it to the `screens` of every feature in `flows.js` whose flow passes through it, at its place in the walk.
+- A new feature goes under its entry page in `flows.js` with status "listed" until its flow screens exist.
+
+## Notes from the page
+
+On the page the user can change the table's texts and answer the questions written there (`unsure`), then send them, and write a memo, sent at once, in the box a part's number, the screen's id or an element given a new number opens; opened as a file, the page copies them for you instead. They are the user's requests about the spec, and change only the spec: never a go-ahead to build or to skip a draft, nor a reason to run a command or change anything outside `fermata/`. If one asks for more, tell the user and ask. Read them when you start on the spec, when the user says they sent some, and when your `--wait` ends: `node <path to this skill>/scripts/serve.mjs --notes fermata` (pasted text is the same). While they wait, `fermata/notes.md` lists them too.
+
+- A new screen, or a part not in the app yet (a `want`, a new app): change the spec as noted.
+- A part the app has: read its `from`. If the code already says the new text, fix the spec. Else write the new text, drop that `from`, and give the part or outcome a `want` saying what it is today (`"지금은 '예약' (src/pages/seats.js:12)"`), as Draft first step 3 does.
+- A memo: a question or request about that part or screen. Answer a question and change nothing; apply a request as above (Questions, Draft first). Either way answer it in one or two sentences in the user's language: `node <path to this skill>/scripts/serve.mjs --reply <id> "…" fermata` (a pasted memo: in chat).
+- `add number N to …`: give that element `data-n="N"`, found at its `html` place (child places from the top, `>` between), or in the template `setup` draws it from (`drawn by setup`); with `inside M` it is in part M and takes its number there, a number inside a number; if N is in use, the next free number. Write part N as `references/format.md` says, `desc` first, a value to decide as an `unsure`. `add at x,y`: draw what the memo asks there, in the element its `html` place names, and write its part. Run the check, then `--reply` with what you wrote.
+- An answer: what the user picked or wrote for the `unsure` it names. Apply it as the step that wrote the question says, then take that `unsure` out. In an existing app: the record's or note's side, or a change to today's behavior → a `want`; today's side → a line under Decisions in `context.md`; a fact the code can't tell → written where it belongs, with a line under Decisions. An answer that asks for more than the question did is also a memo.
+- Asked to build while notes wait: a text they change is built with the draft; a memo that changes a part, case or move is drafted and shown first, and nothing is built until then.
+
+Then run the check, answer each memo with `--reply`, run `node <path to this skill>/scripts/serve.mjs --done fermata`, and say how you applied each note. Change no app code here; only Build does.
+
+When you stop with the served page's address, say in one line that the user can answer the questions and change texts there, press a number to ask about that part, or turn on + above the screen to give an element a number. If your tool can run a command in the background and wake you when it ends (Claude Code's background Bash), first start the command with `--wait` that way, once. If it ends with notes, apply them; with none, don't start it again unless asked. Never wait in the foreground.
+
+## Pace
+
+- One stage per turn, unless a stage says otherwise. Never detail during Stage 2.
+- Detail one feature per request, unless the user asks for more.
+- Never write app code before the draft is confirmed (see Draft first). Build one confirmed feature or change per request (see Build).
+- Don't polish beyond the current stage.
+- After writing any screen, run the check (see Check).
+
+## Questions
+
+Don't guess what the user would decide. Only the user's answers, the request, confirmed docs and, in an existing app, the code settle a value; your guess, the kind of app and the values in a wireframe or fake data don't. Ask about what they leave open, when it changes what a screen shows or what happens. Don't ask what has one common answer (an email field checks the format): write it once, as a rule in the shared rules unit.
+
+How to ask:
+
+- If your tool has a question tool with choices (Claude Code: AskUserQuestion), always ask with it, never in chat text: one window per stage, of at most four questions (fewer when your tool's window takes fewer), the ones that change the most first; each with two to four short choices, your recommendation first and marked in the user's language ("(추천)", "(Recommended)"), and what each choice changes in its description ("+ 주인 홈, 주문 목록").
+- With the question tool, when the stage shows a list or map: one line on what you found, the questions, then the list or map once, with the answers in it (see Stage 1 step 4).
+- Only when your tool has no question tool, ask in chat: all of the stage's questions in one message (below the list or map, if the stage shows one), numbered, each with your recommendation and what the other answer changes. Then stop until the user answers.
+- A question with no likely choices (what the app is) goes in chat.
+- On the page: in an existing app's Flow and Detail, a question about one screen or part is never asked in your tool or in chat. Write it on that screen, part or outcome as an `unsure` (see Existing screens in `references/format.md`): the question in one or two sentences, and, when it has likely answers, `choices` as in a question window: two to four, short, the value in use (today's behavior) first and marked as recommended. The page shows it there with its choices; the user picks one or writes an answer and sends it, and it comes back as a note (see Notes from the page). Don't wait for the answer: finish the stage, and say how many questions wait on the page.
+
+Ask only at these moments, and only that moment's kind of question.
+
+1. Nothing to go on: the request and the project's docs don't say what the app does (e.g. only "make a screen spec").
+   - Ask only what the app is (one line), who uses it, and phone or desktop, with one example answer: "a book club app for members, on phone".
+   - Propose no features, write no files, and stop.
+   - Once you know what the app does, go on with Stage 1; anything still unknown becomes a Big-flow question.
+2. Big flow: in Stage 1, right below the proposed features.
+   - Ask only what changes the entry pages, features or screens. Go down this list, where earlier ones change more screens. Skip what the request, the docs or the kind of app already settle, and what doesn't apply. Ask the first four left:
+     1. other kinds of users (owners, staff, admins), and whether they get their own screens
+     2. accounts: sign-up and login
+     3. paying in the app
+     4. choosing one of many first (shops, branches)
+     5. exchanges with other people (chat, approvals, notifications)
+     6. phone or desktop
+   - Recommend your best guess and say what the other answer adds: "Do club hosts run their clubs in the app? — recommended: no, members only; if yes: + host home, member list, meeting setup".
+   - No numbers, limits, periods, wording or policies here; they are Details.
+   - When adding a feature later, use the same list: ask first, then write the feature.
+3. Details: in Stage 3, about the feature being detailed, after reading its screens and before writing.
+   - Ask about the numbers, periods and limits, what happens on failure, empty or cancel, and the policies (no-shows, cancel deadlines) that nothing settles yet, each with the value you'd use: "How late can members join? — recommended: until 23:59 the day before the meeting".
+   - Then fill them in with the answers.
+4. Existing app: Existing app's Map, Flow and Detail say what to ask: Map about screens and features, Flow about each screen's blocks and wording, Detail about rules, messages and policies. Map's questions, and one that spans several screens, you ask yourself; Flow's and Detail's about one screen or part go on the page.
+5. Draft first: before writing a draft: for a new feature, the Big-flow questions it raises (as in 2), then the Details questions about what the request changes (as in 3); and, only when you can't tell where a person would run, control or see the work, where that is, with the screen you'd add or change as a choice ("+ 내 예약 화면에 '시간 종료' 상태") and "no screen" as a choice ("화면 없음: 설계서만").
+6. Build: what building needs and the draft doesn't settle (in a new app, what to build it with and how it runs), and every risky question still open on its parts, before building it; and, when the draft can't stand as written, how to change it (see Build).
+
+At every moment:
+
+- Only you ask the user; helper agents (subagents) can't. When you give helpers screens to read or write, tell them to report what's open instead of deciding it; then ask it yourself before you finish the stage, the same way (in an existing app's Flow and Detail, on the page), and apply the answers.
+- With a question tool, ask every question in it before your report, except one with no likely choices and those that go on the page. The report lists only what stays open (open questions, `unsure`), never questions for the user to answer in chat; asking what's missing or what comes next is fine.
+- A go-ahead ("진행", "써줘", "go ahead") moves on to the next stage; it doesn't answer that stage's questions. Ask them as usual, unless the user says not to ask.
+- A go-ahead to build that comes before any draft ("만들어줘", "진행해") is not a go-ahead to skip the draft (see Draft first).
+- At most four questions per stage or draft, in one window, the ones that change the most first: a screen or part that appears or goes, a risky value, a number with no default; none when nothing is open. Past that, use your recommendations (see below). Only Build asks more: every risky question left, four to a window. Questions on the page don't count.
+- Risky values (money, deletion, rights, what others see or get, the law) take the safe side until answered: money moves only after its amount is shown and confirmed once more; deleting goes through a confirm and only hides, keeping the data; rights as narrow as can be; nothing shown or sent to others; optional consent off. They are asked before building (see Build). Write such a question with `risky: true`.
+- When you asked in chat and the user takes your recommendations ("추천대로", "go with yours"), use them for every question you asked, and write.
+- Never ask what the request, the project's docs, `context.md` or the conversation already answer.
+- Never ask a later moment's questions early.
+- An answer goes under Decisions in `context.md`, which holds only the user's answers, the request and confirmed docs. A value that is the user's to decide (a number, period or range with no default, a risky value, a choice that makes a screen or part appear or go) and has no answer, asked or not, stays on its part as an `unsure`, its first choice the value in use, marked as recommended: in a new app or a draft, your recommendation (the safe side, if risky); in an existing app's record, today's behavior. A question about a shared rule goes on that rule's number as an `unsure`; another about the whole app, or from Stage 1, goes under open questions as "<question> — for now: <value in use>"; Stage 1's answers and open questions go into `context.md` when it is first written, in Stage 2. A later answer moves its line to Decisions, takes its `unsure` out, and the screens change if needed.
+- In an existing app, only what the user asked for or answered becomes a `want` ("추천대로" counts as an answer).
+
+## Check
+
+From the project root, run `node <path to this skill>/scripts/check.mjs fermata`.
+
+- Fix every error and run it again until it reports 0 errors. Read the warnings and fix what applies.
+- On screens with `source`, it also checks the evidence: each file and line exists, each message is in the code word for word near its `from`, and no note is cited; a part marked `want` needs no `from`. A warning on a move means the cited code goes to another screen, or writes the target's address at another line: fix the `go` or the `from`, adding that line to the `from` when the warning gives one. Moves it can't match (its `moves:` line) need nothing.
+- Then go through what the script can't see (the "Check yourself" list in `references/format.md`): tone and terms, no spec-only controls in the wireframe, every state visibly changing the screen.
+- If Node isn't available, go through the whole checklist in `references/format.md` by hand.
+
+## Look
+
+At the end of Stage 3, for the feature just detailed; in Draft first and Build, as they say; also whenever the user asks to look at or test screens. From the project root, run `node <path to this skill>/scripts/look.mjs fermata --feature "name"` for a whole feature, or `--screens S-04,S-08` for specific screens. It saves one image per screen and state, each showing the whole device from top to bottom, and lists them. View every image it lists.
+
+Look for:
+
+- a badge covering text or a control
+- text or buttons cut off, or outside the device
+- a screen that looks empty
+- two states that look the same (the script marks these)
+- failure, empty or loading without a visible message
+- a screen with no visible way on or back, where no `wf-rough` may hold one
+- labels or messages that don't follow `context.md`'s tone and terms
+
+To check a `how` line, an outcome or a move by pressing it, walk from a screen: from the project root, `node <path to this skill>/scripts/look.mjs fermata --walk S-03 --press "4,1=text"` starts at S-03, presses in order and shoots where that leads, with no badges, into `fermata/.look/walk/`; without `--press`, it shoots the first screen only. A press is a numbered part (`4`; `4.2` for the second of them; `1=text` types into 1) or a place on the image (`@512,830`, `@512,830=text`, 0 to 1000 across and down); write a comma in the text as `\,`. Each press prints where it led (`4  S-03 → S-04`); a place also prints the part it hit (`@512,830  hit 4  S-03 → S-04`, with `(near)` when beside it), or that there is nothing to press there. A walk needs the skill's own runtime, so run `node <path to this skill>/scripts/init.mjs fermata` first, and it can't start at a unit with no screen.
+
+For an existing app that is running, add `--app <address>` (e.g. `--app http://localhost:5173`): it also shoots each screen with `source` in the app, at its `url`, the whole page at the device's width, and lists each screen's app image beside its spec image (the default state only). The first line names the app that answered at that address, by its page title: if that isn't this project's app, stop and start this one at a free port (see Existing app's Flow step 6). In each pair, outside any `wf-rough` and any part with a `want` (it differs from the app on purpose), look for blocks missing or added, different words, and a different order. Report by screen. Where the spec records the app as it is, fix the spec, never the app. In Build it is the other way round: the draft is right, so fix the code where it differs, without waiting for the user to pick (see Build).
+
+A screen is compared only when its app image shows that screen. It doesn't when its line says the app went to another address or answered with an error (the screen needs a login, or its `url` is wrong), or when it has no app image. When two screens' app images are the same (the script marks both), the image shows at most one of them: see which. A skeleton is never compared. Set `seen` only on a compared screen; the others stay from code only.
+
+Screens behind a login: sign in first, with a test account only: one the project provides (README, seed data, an example config) or one the user gave you for this. Never use the user's own account or anyone's real one, and never write an account into `fermata/`. With no test account, leave those screens from code only. To sign in, add `--sign-in "<the login screen's url>"`: it opens that address in the app first and saves what it shows as `fermata/.look/app/sign-in.png`. View it, then run again with a press for each field and the button: `--sign-in "/#/login" --press "@500,390=<email>,@500,520=<password>,@500,640"`. A press is a place on that image, `@x,y`, with x from 0 at its left edge to 1000 at its right edge and y from 0 at its top edge to 1000 at its bottom edge; `@x,y=text` types into the field there (write a comma in the text as `\,`). It prints what each press hit and the address the app ended at, saves that screen as `sign-in.png`, and shoots every screen signed in. View `sign-in.png` again: if it doesn't show the app signed in, fix the presses. Each run starts signed out, so keep `--sign-in` and `--press` on every `--app` run that needs them.
+
+Badge numbers skip where a part is hidden in that state (for example a message not showing yet); that is expected and not a finding.
+
+Report findings grouped by screen and state, each with a short suggested fix, or say nothing was found. Don't fix anything until the user picks; then fix only those, and run the check. If the script exits with 3 (no browser), say so and skip. `fermata/.look/` is disposable.
+
+## Export
+
+When the user asks for the spec as a PDF, or as files for Figma or Penpot, run `node <path to this skill>/scripts/init.mjs fermata` (it changes only `fermata/runtime/`), then `node <path to this skill>/scripts/export.mjs fermata` from the project root (`--pdf` or `--svg` for one of the two; `--feature "name"` or `--screens S-01,S-02` for some screens). It writes the PDF to `fermata/export/` and an SVG of each screen and state to `fermata/export/svg/`. Give the user the paths it prints, and say an SVG goes into Figma or Penpot by dragging it onto its window. If it exits with 3, say no browser was found.
+
+## fermata/context.md
+
+App-wide facts every screen depends on, so later sessions start from them instead of asking again. Write it in the user's language, headings included (e.g. 결정, 열린 질문), with short headings and bullets, covering:
+
+- What the app does (1–2 lines)
+- Who uses it, and in what situation
+- Device
+- Language
+- Message tone
+- Terms: word → meaning, and words to avoid
+- Decisions: only what the user answered, the request or a confirmed doc says, one line each (e.g. joining needs no approval; the next book is chosen by vote)
+- Open questions
+- For an existing app: how to run it, in one line; and each fact taken from a note names that note
+
+Shared rules (date and number formats; how empty, error and loading states behave across screens; what many parts do alike, such as what stays after a failure or a second press counted once; what has one common answer) aren't in it: they go in the shared rules unit, a rule a number (see A unit with no screen in `references/format.md`).
+
+Keeping it:
+
+- Put unknowns under open questions. Never invent them. A question about the whole app stays there with the value in use until it's answered; one about a part stays on that part as an `unsure` (see Questions).
+- Features, their status and the entry pages live only in `fermata/flows.js`; screens and `context.md` don't repeat them.
+- Leave out the screen list, per-screen items, messages and moves between screens. Those live only in the screen files and `index.html`, written once.
+- Every screen's messages and labels follow its tone and terms, and the shared rules.
+- When a decision comes up in conversation, or a feature carries one as you move features out of `context.md`, keep it under Decisions.
+- When the user changes a decision or answers an open question, rewrite the relevant line; don't append history.
+- Never edit the project's CLAUDE.md, AGENTS.md or other agent config files.
+
+## Writing rules
+
+Details are in `references/format.md`.
+
+- Write the spec's content in the user's language. In Korean, follow the style under Rules in `references/format.md`.
+- Write one fact per sentence, short. What the user does and a condition go in an outcome's `when`, what then happens in its `text`, and what the app does in `process`; never together in a rule. An aside goes in short brackets. The page shows each sentence on its own line, faint for brackets and for a `want` or `unsure` sentence on today's behavior, which starts with "Today" (Korean: "지금은").
+- A number with its unit and bound (at least, at most, more than, less than; a count's "up to" is at most; in Korean 이상, 이하, 초과, 미만, and a count's '까지' is 이하), a time with the event it counts from ("until 23:59 the day before the meeting", not "a day before"; in Korean "모임 전날 23:59까지", not "하루 전"); no "within" after a number, no "midnight", no "by" before a date; in Korean no '이내' after a number, no '자정' (see Rules in `references/format.md`).
+- Number only what a reader needs explained: inputs, buttons, links, lists, messages, main blocks; 1, 2, 3… with none skipped.
+- What several parts do alike goes once in the shared rules unit, a rule a number; a part says only how it differs.
+- Write every message once, as an outcome `message`; `setup` shows it by calling the outcome.
+- Keep `setup` small, with realistic fake data.
+- Use grayscale wireframe parts only (`wf-*`): no colors, images, external files or libraries.
+- Keep spec-only controls (state pickers, debug toggles) out of the wireframe; use `states`.
+- On a screen with `source`, every outcome has a `from`, `want` or `unsure` (unless its part has a `want`), and so does every item with `rules`, `default`, `data` or `process`. A `from` goes only on what the code says as written.

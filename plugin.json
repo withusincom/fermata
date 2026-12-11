@@ -1,0 +1,40 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "fermata",
+  "version": "0.1.0",
+  "description": "Click through every screen before your agent writes the code. fermata draws the screens first, as a screen spec (화면설계서) you can click, with every case, and stops. It builds when you tell it to.",
+  "author": {
+    "name": "withusin",
+    "url": "https://github.com/withusincom"
+  },
+  "homepage": "https://withusincom.github.io/fermata/",
+  "repository": "https://github.com/withusincom/fermata",
+  "license": "Apache-2.0",
+  "keywords": ["wireframe", "prototype", "screen-spec", "ui-spec", "design", "agent-skills"],
+  "extensions": {
+    "com.openai": {
+      "requires_local_executor": true,
+      "interface": {
+        "displayName": "fermata",
+        "shortDescription": "Click every screen before code",
+        "longDescription": "fermata draws the screens before your agent writes the code. Ask for an app or a change as you always do, and it writes a screen spec (화면설계서) into your project: grayscale wireframes you open in a browser and click through, with every case of each screen (success, failure, empty, loading) and a table that says what each numbered part does. It asks about what is unclear, stops, and builds only when you tell it to. For an app that already exists, it maps the screens from the code and drafts only the parts a change touches. It is for people who build apps with a coding agent and want to see the result before it is built. It runs on your computer, inside your project: the scripts need Node.js 18 or later, and screenshots and PDF export need Chrome, Chromium, Edge or Brave. It has no telemetry.",
+        "developerName": "withusin",
+        "category": "Developer Tools",
+        "capabilities": [],
+        "websiteURL": "https://withusincom.github.io/fermata/",
+        "supportURL": "https://github.com/withusincom/fermata/issues",
+        "privacyPolicyURL": "https://github.com/withusincom/fermata#privacy",
+        "defaultPrompt": [
+          "Make a screen spec for my book club app",
+          "Lock the login after 5 wrong passwords",
+          "Make a screen spec of this app"
+        ],
+        "brandColor": "#ff4c00",
+        "composerIcon": "./docs/images/logo.svg",
+        "composerIconDark": "./docs/images/logo-dark.svg",
+        "logo": "./docs/images/logo.svg",
+        "logoDark": "./docs/images/logo-dark.svg"
+      }
+    }
+  }
+}

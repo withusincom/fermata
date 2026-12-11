@@ -1,0 +1,3 @@
+interface:
+  display_name: "fermata"
+  short_description: "Click through every screen before your agent writes the code"

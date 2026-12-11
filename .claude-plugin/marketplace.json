@@ -1,0 +1,17 @@
+{
+  "name": "fermata",
+  "owner": {
+    "name": "withusin",
+    "url": "https://github.com/withusincom"
+  },
+  "metadata": {
+    "description": "fermata: click through every screen before your agent writes the code."
+  },
+  "plugins": [
+    {
+      "name": "fermata",
+      "source": "./",
+      "description": "Click through every screen before your agent writes the code. fermata draws the screens first, as a screen spec (화면설계서) you can click, with every case, and stops. It builds when you tell it to."
+    }
+  ]
+}

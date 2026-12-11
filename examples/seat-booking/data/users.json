@@ -1,0 +1,4 @@
+[
+  { "email": "test@example.com", "password": "test1234!", "name": "김하늘" },
+  { "email": "minsu@example.com", "password": "minsu5678!", "name": "이민수" }
+]

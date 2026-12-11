@@ -1,0 +1,27 @@
+// 데모용 가짜 백엔드: data/*.json을 읽고, 예약은 localStorage에 둔다.
+const RESERVATIONS_KEY = 'jarijapgi.reservations';
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function readReservations() {
+  return JSON.parse(localStorage.getItem(RESERVATIONS_KEY) || '[]');
+}
+
+export async function fetchSeats() {
+  const res = await fetch('data/seats.json');
+  return res.json();
+}
+
+export async function login(email, password) {
+  await wait(600);
+  const res = await fetch('data/users.json');
+  if (!res.ok) throw new Error('users ' + res.status);
+  const users = await res.json();
+  return users.find((u) => u.email === email && u.password === password) || null;
+}
+
+export function listReservations(email) {
+  return readReservations().filter((r) => r.email === email);
+}
