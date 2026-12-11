@@ -74,10 +74,13 @@ test("the marketplace lists one plugin, fermata, at the repository root, with no
 });
 
 // Plugin users get a change only when plugin.json's version is raised, so it moves with the release.
-test("plugin.json, the runtime's two files and the newest CHANGELOG heading carry the same version", () => {
+// The changes not released yet sit under "## Unreleased" at the top of CHANGELOG.md, above the
+// heading of the version they will follow.
+test("plugin.json, the runtime's two files and the newest version heading in CHANGELOG.md carry the same version", () => {
   const version = manifest("plugin.json").version;
   assert.match(String(version), /^\d+\.\d+\.\d+/);
-  const heading = linesOf(read(REPO, "CHANGELOG.md")).find((line) => line.startsWith("## "));
+  const headings = linesOf(read(REPO, "CHANGELOG.md")).filter((line) => line.startsWith("## "));
+  const heading = /^##\s+Unreleased\s*$/.test(headings[0] || "") ? headings[1] : headings[0];
   const others = {
     "fermata.js": RUNTIME_VERSION,
     "fermata.css": runtimeVersion("fermata.css"),

@@ -1,0 +1,32 @@
+# On each push to main: when the version in the manifests has no tag yet, it tags the commit and
+# makes the GitHub release, with that version's section of CHANGELOG.md as the notes; otherwise
+# it does nothing.
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+# One at a time, and none cut short, so two quick merges can't both make the same release.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: node tools/release.mjs --publish
+        env:
+          GH_TOKEN: ${{ github.token }}
