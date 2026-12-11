@@ -27,7 +27,7 @@
   <a href="#why">Why</a> · <a href="#draft-first">Draft first</a> · <a href="#how-it-works">How it works</a> · <a href="#install">Install</a> · <a href="#works-with">Works with</a> · <a href="#use">Use</a> · <a href="#existing-apps">Existing apps</a> · <a href="#what-you-get">What you get</a> · <a href="#measured">Measured</a> · <a href="#checks">Checks</a> · <a href="#troubleshooting">Troubleshooting</a> · <a href="#privacy">Privacy</a> · <a href="#try-it-without-installing">Try it</a> · <a href="#contributing">Contributing</a> · <a href="#license">License</a>
 </p>
 
-![Clicking through the book club example: switching the loading and failed states, searching, then pressing Join to reach the next screen](docs/images/demo-en.gif)
+![Asking "Lock the login after 5 wrong passwords": the agent asks one question, then draws the login screen as a draft before writing any app code. The draft is switched to its Locked state, the parts that change are outlined in color, and the reply is "Looks right. Build it."](docs/images/loop-en.gif)
 
 ```sh
 npx skills add withusincom/fermata
@@ -68,7 +68,7 @@ fermata is an agent skill. You talk to your coding agent; it writes the spec int
 2. **A rough clickable flow.** Entry pages → feature flows → rough screens that link to each other. You can click from the first screen to every other one.
 3. **Detail one feature at a time.** Each number becomes a row of a functional spec: what it does, its precondition, rules, data, and every case (success, failure, cancel, network error, exception). Messages are written once, and states such as empty and loading can be switched.
 
-<img src="docs/images/loading-state-en.png" width="407" alt="State buttons above the device: the loading state of the book list">
+<img src="docs/images/demo-en.gif" width="640" alt="Clicking through the book club example: switching the loading and failed states, searching, then pressing Join to reach the next screen">
 
 ## Install
 
