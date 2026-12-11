@@ -2,8 +2,11 @@
 # The scripts take Node 18 or later on any system; the browser tests use the Chrome each runner has.
 name: test
 
+# Pushes to main only: a pull request's branch runs once, as the pull request, and a new tag
+# doesn't run it again.
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -68,3 +71,40 @@ jobs:
           path: ${{ runner.temp }}/fermata-images
           if-no-files-found: ignore
           retention-days: 7
+
+  # A change to skills/, .claude-plugin/ or plugin.json since the last tag needs a higher version,
+  # and a new version needs its notes in CHANGELOG.md: see CONTRIBUTING.md. The whole history, for
+  # the tags.
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: node tools/release.mjs --check
+      - run: node tools/release.mjs --publish --dry-run
+
+  # The one check the main branch's rule requires, so a job renamed above needs no change there.
+  # It runs whatever the jobs above did, and passes only when each of them passed.
+  all:
+    name: All checks
+    needs: [scripts, browser, version]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        shell: bash
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$NEEDS"
+          for result in $RESULTS; do
+            if [ "$result" != success ]; then exit 1; fi
+          done
