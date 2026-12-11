@@ -70,6 +70,9 @@ export async function launch() {
   // lines it wrote.
   let gone = null;
   const closed = new Promise((done) => { child.once("close", done); child.once("error", done); });
+  // "close" waits for stderr to end, and a process the browser left behind (Chrome's updater) can
+  // hold stderr open long after the browser is gone; "exit" doesn't wait for it.
+  const exited = new Promise((done) => { child.once("exit", done); child.once("error", done); });
   const end = (why) => {
     if (gone) return;
     gone = Promise.race([closed, sleep(1000)]).then(() => {
@@ -155,11 +158,13 @@ export async function launch() {
 
   async function close() {
     if (!gone) await call("Browser.close", {}, null, 3000).catch(() => {});
-    const ended = await Promise.race([closed.then(() => true), sleep(5000).then(() => false)]);
+    const ended = await Promise.race([exited.then(() => true), sleep(5000).then(() => false)]);
     if (!ended) {
       child.kill();
-      await Promise.race([closed, sleep(3000)]);
+      await Promise.race([exited, sleep(3000)]);
     }
+    // Let go of stderr, so a process still holding its other end doesn't keep this one running.
+    child.stderr.destroy();
     removeDir(profile);
   }
 
