@@ -33,6 +33,9 @@ document.getElementById("go").addEventListener("click", () => {
 });
 </script>`, "Sign in");
 
+// How long /hold takes to answer: past the 15 s look.mjs waits for the browser to answer a call.
+const HOLD_MS = 18000;
+
 // A page only for someone signed in: in this tab (sessionStorage) or in this profile (localStorage).
 const guarded = (store, body) => page(`<script>if (!${store}.getItem("user")) location.replace("/login");</script>${body}`);
 const rows = (n) => Array.from({ length: n }, (_, i) => `<p>Row ${i + 1} of ${n}</p>`).join("");
@@ -68,6 +71,19 @@ const PAGES = {
   "/hashroot": () => page(`<h1>Hash root</h1>${FILL}<script>location.hash = "#/";</script>`),
   // Stops the page: its main thread never comes back.
   "/busy": () => page(`<h1>Busy</h1><script>setTimeout(() => { for (;;) {} }, 50);</script>`),
+  // Signs in, in this tab, then holds back its screenshot: once look.mjs has measured it (reading
+  // every element), its next frame waits on /hold, so the browser answers the screenshot late. A
+  // wait on the clock would never end: the page's clock stands still while look.mjs shoots it.
+  "/slow-shot": () => page(`<h1>Slow shot</h1>
+<div style="height:400px;background:repeating-linear-gradient(45deg,#f2f2f2 0 8px,#fff 8px 16px)"></div>
+<script>
+sessionStorage.setItem("user", "test@example.com");
+const all = document.querySelectorAll.bind(document);
+document.querySelectorAll = (selector) => {
+  if (selector === "*") requestAnimationFrame(() => { const hold = new XMLHttpRequest(); hold.open("GET", "/hold", false); hold.send(); });
+  return all(selector);
+};
+</script>`),
 };
 
 export function cases(req, res) {
@@ -76,6 +92,10 @@ export function cases(req, res) {
   if (path === "/events") {
     res.writeHead(200, { "content-type": "text/event-stream" });
     res.write("retry: 1000\n\n");
+    return;
+  }
+  if (path === "/hold") {
+    setTimeout(() => res.end("held"), HOLD_MS);
     return;
   }
   if (path === "/moved") {

@@ -1,7 +1,8 @@
 // look.mjs --app, against the test app (../fixtures/cases-app.mjs): the app named on the first
 // line, an image of each screen the app has beside the spec's, each warning that the app's image
-// may not be that screen, images at the device's width, and a page that stops the browser
-// failing alone. Two runs of look.mjs; the first waits 15 s on a page that never finishes loading.
+// may not be that screen, images at the device's width, a page that stops the browser failing
+// alone, and a screenshot the browser answers late asked for once more. Three runs of look.mjs;
+// the first waits 15 s on a page that never finishes loading, the third 18 s on a screenshot.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -163,6 +164,25 @@ describe("look.mjs --app with a page that stops the browser", { skip: SKIP, time
       assert.equal(lineOf(run, "S-01 "), `S-01 Busy: spec ${specImage("S-01")}`);
       assert.match(lineOf(run, "FAIL"), /^FAIL {2}S-01 {2}app {2}\S/);
       assert.equal(lineOf(run, "S-02 "), `S-02 After: app ${appImage("S-02")} · spec ${specImage("S-02")}`);
+      assert.equal(run.browsers, 1);
+    } finally {
+      await app.close();
+      p.remove();
+    }
+  });
+});
+
+describe("look.mjs --app with a page whose screenshot the browser answers late", { skip: SKIP, timeout: RUN_MS }, () => {
+  test("the screenshot is asked for once more in the same tab: the screen is shot, and the login made there holds", async () => {
+    const p = project(null, appSpec([["S-01", "Slow shot", "/slow-shot"], ["S-02", "Me", "/me"]]));
+    const app = await httpServer(cases);
+    try {
+      const run = await look(["fermata", "--app", app.url], { cwd: p.root });
+      assert.equal(run.code, 0, run.out + run.err);
+      assert.equal(lineOf(run, "S-01 "), `S-01 Slow shot: app ${appImage("S-01")} · spec ${specImage("S-01")}`);
+      assert.deepEqual(pngSize(p.path(appImage("S-01"))), { width: 375, height: 640 });
+      // A tab started afresh would have lost the login, and /me would have gone to /login.
+      assert.equal(lineOf(run, "S-02 "), `S-02 Me: app ${appImage("S-02")} · spec ${specImage("S-02")}`);
       assert.equal(run.browsers, 1);
     } finally {
       await app.close();
