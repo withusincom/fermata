@@ -21,9 +21,10 @@
 // a "?" on what has a question with no answer. What the user wrote on the page (changed texts,
 // answers, numbers to add) and the page's buttons stay out, and a screen's ways in link to the screens'
 // pages.
-// A run of all screens removes the SVGs of screens and states the spec no longer has; a run given
-// some rewrites only theirs. It prints each file it made, from here, then the PDF's pages and the
-// number of files. What it writes while it works goes to the system's temporary folder, and goes.
+// A run of all screens removes the SVGs of screens and states the spec no longer has, when they are
+// named as screens are (S-07.svg, S-07--empty.svg); a run given some rewrites only theirs. Any other
+// file in svg/ stays. It prints each file it made, from here, then the PDF's pages and the number
+// of files. What it writes while it works goes to the system's temporary folder, and goes.
 // Exit codes: 0 all made, or nothing to make, 1 some failed, 2 bad arguments, or the folder,
 // index.html, a feature or a screen can't be found, or no screen in scope is written yet,
 // 3 no browser.
@@ -436,11 +437,14 @@ async function main() {
     if (svg) mkdirSync(svgDir, { recursive: true });
     else mkdirSync(exportDir, { recursive: true });
     const unlink = (file) => { try { unlinkSync(file); } catch { /* not there */ } };
-    // This run's own files go first, so one that fails leaves no older file in its place: the
-    // whole spec's SVGs, or those of the screens given.
+    // This run's own files go first, so one that fails leaves no older file in its place: the SVGs
+    // of the screens given, or of every screen, and, for the whole spec, those named as a screen
+    // the spec no longer has would be (S- and a number). Any other file there is left as it is.
     if (svg) {
+      const own = (name) => targets.some((id) => name === `${id}.svg` || name.startsWith(`${id}--`))
+        || (whole && /^S-\d+(\.svg$|--)/.test(name));
       for (const name of readdirSync(svgDir).filter((n) => n.toLowerCase().endsWith(".svg"))) {
-        if (whole || targets.some((id) => name === `${id}.svg` || name.startsWith(`${id}--`))) unlink(join(svgDir, name));
+        if (own(name)) unlink(join(svgDir, name));
       }
     }
     if (pdfFile) unlink(pdfFile);
