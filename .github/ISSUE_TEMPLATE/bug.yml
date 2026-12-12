@@ -1,0 +1,56 @@
+name: Bug
+description: Something in fermata doesn't work as it should.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you asked the agent, or steps to reproduce
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent
+      options:
+        - Claude Code
+        - Codex
+        - Other
+  - type: input
+    id: agent-version
+    attributes:
+      label: Agent version
+      description: "`claude --version` or `codex --version`"
+  - type: input
+    id: fermata-version
+    attributes:
+      label: fermata version
+      description: "The first line of `fermata/runtime/fermata.js` in your project, or the version `claude plugin list` shows."
+      placeholder: "0.1.0"
+  - type: input
+    id: environment
+    attributes:
+      label: OS and Node version
+      placeholder: "macOS 15.2, Node 22.12"
+  - type: textarea
+    id: output
+    attributes:
+      label: Command and its output
+      render: shell
+  - type: dropdown
+    id: share
+    attributes:
+      label: Can you share the spec folder?
+      description: Its screen files are code with your app's content. Attach only what you can make public.
+      options:
+        - "Yes"
+        - Part of it
+        - "No"
