@@ -734,4 +734,32 @@ describe("the talk box and adding a number", { skip: SKIP, timeout: 180000 }, ()
     await tab.until(`document.documentElement.getAttribute("data-fm-height")`);
     assert.deepEqual(await tab.eval(`[document.querySelectorAll(".fm-ask, .fm-add, .fm-news").length, performance.getEntriesByType("resource").map((e) => e.name).filter((name) => name.includes("__fermata/talk")).length]`), [0, 0]);
   });
+
+  test("in a narrow window, one press of Send in the box sends while a text of the table is being changed; the bar that change brings comes below the box, and as it goes the box moves back", async () => {
+    await fresh("#S-01", 375, 812);
+    await mark();
+    await press(badge(1));
+    await write("Is the name needed?");
+    // A text of the table pressed and changed, its change not ended: no bar yet.
+    await press('.fm-row[data-row="2"] .fm-item .fm-edit');
+    await tab.eval(`document.execCommand("selectAll"), true`);
+    await tab.send("Input.insertText", { text: "Save it" });
+    assert.equal(await tab.eval(`document.querySelector(".fm-bar")`), null);
+    // Send, pressed once with the mouse: the memo goes, and the text is still being changed.
+    await press(".fm-ask-send");
+    await tab.until(sentAll);
+    assert.deepEqual(JSON.parse(p.read(NOTES)).notes.map(({ id, at, ...note }) => note), [{ screen: "S-01", part: "1", memo: "Is the name needed?" }]);
+    assert.equal(await tab.eval(`document.activeElement.matches('.fm-row[data-row="2"] .fm-item .fm-edit')`), true, "the change goes on");
+    // Ended with Enter: the bar comes, and the box moves up above it.
+    await enter();
+    await tab.until(`document.querySelector(".fm-bar")`);
+    const apart = (a, b) => a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right;
+    const [ask, bar] = [await box(".fm-ask"), await box(".fm-bar")];
+    assert.ok(apart(ask, bar), `box ${JSON.stringify(ask)}, bar ${JSON.stringify(bar)}`);
+    assert.ok(ask.left >= 8 && ask.right <= 375 - 8 && ask.bottom <= bar.top, `box from ${ask.left} to ${ask.right}, to ${ask.bottom}; bar from ${bar.top}`);
+    // The change taken back: the bar goes, and the box is at the window's bottom again.
+    await press('.fm-row[data-row="2"] .fm-item .fm-undo');
+    await tab.until(`!document.querySelector(".fm-bar")`);
+    assert.ok(Math.abs((await box(".fm-ask")).bottom - (812 - 16)) <= 1);
+  });
 });

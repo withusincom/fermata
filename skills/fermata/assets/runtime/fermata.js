@@ -2225,7 +2225,8 @@
   // The bar: what was sent and not done yet; with notes not sent, Send (served) and Copy. None
   // with neither. Its parts stay in place and only show or hide: a text that ends its change as
   // Send is pressed (on blur) changes the bar between the press and the release, and the click
-  // must still land.
+  // must still land. The talk box is placed again each time, so as the bar comes, goes or
+  // changes size the box stays above it.
   function syncBar() {
     if (!NOTES_ON) return;
     const drafts = readDrafts().length;
@@ -2233,6 +2234,7 @@
     if (!drafts && !sentNotes) {
       if (bar) bar.remove();
       bar = null;
+      placeIsland();
       return;
     }
     if (!bar) {
@@ -2252,6 +2254,7 @@
     send.replaceChildren(T.send, ...count(drafts));
     copy.hidden = !drafts;
     copy.replaceChildren(T.copy, ...(notesUrl ? [] : count(drafts)));
+    placeIsland();
   }
 
   // A word on the bar: Copied for a while, or that sending failed until the next send.
@@ -2870,6 +2873,14 @@
   }
 
   function listenForIsland() {
+    // A press on the box's buttons (Send, close, a chip) leaves the focus where it is: a text of
+    // the table being changed would end its change at the press, and the bar that brings could
+    // come up under the pointer before the release, taking the click. The change ends as the user
+    // presses somewhere else or presses Enter. The line to write in takes the focus as ever.
+    document.addEventListener("mousedown", (event) => {
+      const button = island && event.target instanceof Element ? event.target.closest("button") : null;
+      if (button && island.box.contains(button)) event.preventDefault();
+    });
     document.addEventListener("submit", (event) => {
       if (!island || event.target !== island.box.querySelector(".fm-ask-form")) return;
       event.preventDefault();
