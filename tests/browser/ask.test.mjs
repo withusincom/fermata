@@ -1120,4 +1120,26 @@ describe("the talk box and adding a number", { skip: SKIP, timeout: 180000 }, ()
     assert.equal(await island(), null);
     assert.deepEqual(await picked(), { rows: [], id: false });
   });
+
+  test("a memo sent from another tab of the same spec waits for an answer with the dots in this tab too", async () => {
+    await fresh();
+    await mark();
+    await press(badge(2));
+    const other = await browser.open(`${served}#S-01`, { width: 1280, height: 800 });
+    try {
+      await other.until(`document.querySelector('.fm-table .fm-row[data-row="2"] .fm-num')`);
+      await other.eval(`(() => {
+        document.querySelector('.fm-table .fm-row[data-row="2"] .fm-num').click();
+        document.querySelector(".fm-ask-field").value = "Does it save a draft too?";
+        document.querySelector(".fm-ask-form").requestSubmit();
+        return true;
+      })()`);
+      await other.until(`document.querySelector(".fm-talk-me") && !document.querySelector(".fm-talk-me.is-sending")`);
+      await tab.until(`document.querySelector(".fm-talk-me")`);
+      await tab.until(`document.querySelector(".fm-talk-wait")`, 2500);
+      assert.deepEqual((await island()).talk, [["fm-talk-me", "Does it save a draft too?"], ["fm-talk-wait", ""]]);
+    } finally {
+      await other.close();
+    }
+  });
 });

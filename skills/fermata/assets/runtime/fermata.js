@@ -1837,7 +1837,9 @@
   // serve.mjs --show sends { screen, n } to every open page: go there, and point at n.
   // A screen this page doesn't have is ignored. serve.mjs --done sends { reload: true }; a memo
   // sent, or an answer --reply gave one, { talk: entry }; --notes or --wait that printed notes,
-  // how far the agent has read them, { read: id }.
+  // how far the agent has read them, { read: id }. A memo this page knows nothing of, as one sent
+  // from another tab, isn't among the notes it read: it reads them again, so the memo waits for
+  // an answer here too.
   function follow(path) {
     const events = new EventSource(path);
     // After reloading for --done, the server sends its last --show again, as to any page that
@@ -1858,7 +1860,14 @@
       let ask = null;
       try { ask = JSON.parse(event.data); } catch (err) { return; }
       if (ask && ask.reload === true) { reloadForNotes(event.lastEventId); return; }
-      if (ask && ask.talk && typeof ask.talk === "object") { if (NOTES_ON) takeTalk([ask.talk], false); return; }
+      if (ask && ask.talk && typeof ask.talk === "object") {
+        if (!NOTES_ON) return;
+        const id = String(ask.talk.id);
+        const known = talk.some((e) => String(e.id) === id) || sent.some((n) => String(n.id) === id);
+        takeTalk([ask.talk], false);
+        if (!known && notesUrl) loadSent();
+        return;
+      }
       if (ask && typeof ask.read === "number") { if (NOTES_ON) { takeRead(ask.read); drawTalk(); } return; }
       const skipping = skip;
       skip = null;
