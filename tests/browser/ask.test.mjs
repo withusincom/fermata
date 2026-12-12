@@ -762,4 +762,63 @@ describe("the talk box and adding a number", { skip: SKIP, timeout: 180000 }, ()
     await tab.until(`!document.querySelector(".fm-bar")`);
     assert.ok(Math.abs((await box(".fm-ask")).bottom - (812 - 16)) <= 1);
   });
+
+  test("--done's reload keeps what was written and not sent in every box, those closed and another screen's too; a number to add's goes to its part once the AI has written it", async () => {
+    p.write("fermata/screens/S-01.js", spec()["fermata/screens/S-01.js"]);
+    try {
+      await fresh("#S-02");
+      await mark();
+      await press(badge(1));
+      await write("A subtitle too?");
+      await tab.eval(`location.hash = "#S-01", true`);
+      await tab.until(`document.querySelector(".fm-id").textContent === "S-01" && [...document.querySelectorAll(".fm-badge")].some((b) => b.style.left)`);
+      // A number to add, sent, and a word more for it left in its box, closed.
+      await adding(true);
+      await press(".fm-screen .wf-title");
+      await write("The screen's title");
+      await enter();
+      await tab.until(sentAll);
+      await write("With how many plans there are");
+      await press(".fm-ask-close");
+      await adding(false);
+      // Part 1's box written in and left for part 2's, which stays open.
+      await mark();
+      await press(badge(1));
+      await write("Is the name needed?");
+      await press(badge(2));
+      await write("Does it save a draft?");
+      assert.deepEqual((await island()).field, ["Ask, or say what to change", "Does it save a draft?"]);
+
+      // The AI writes part 4 for the title and is done.
+      p.edit("fermata/screens/S-01.js", '"<h1 class=\\"wf-title\\">Plans</h1>', '"<h1 class=\\"wf-title\\" data-n=\\"4\\">Plans</h1>');
+      p.edit("fermata/screens/S-01.js", '  "items": {\n', '  "items": {\n    "4": { "name": "Title", "kind": "display", "desc": "Says how many plans there are" },\n');
+      await serve("--notes", "fermata");
+      await tab.eval("window.before = true");
+      assert.equal((await serve("--done", "fermata")).code, 0);
+      await tab.until(`!window.before && document.querySelector(".fm-ask")`);
+      assert.deepEqual((await island()).field, ["Ask, or say what to change", "Does it save a draft?"], "the open box, as it was");
+      await mark();
+      await press(badge(1));
+      assert.deepEqual((await island()).field, ["Ask, or say what to change", "Is the name needed?"], "a box closed");
+      await press(badge(4));
+      assert.deepEqual((await island()).head, [["fm-num", "4"], ["fm-ask-name", "Title"]]);
+      assert.deepEqual((await island()).field, ["Ask, or say what to change", "With how many plans there are"], "the number to add's, now its part's");
+      await tab.eval(`location.hash = "#S-02", true`);
+      await tab.until(`document.querySelector(".fm-id").textContent === "S-02" && [...document.querySelectorAll(".fm-badge")].some((b) => b.style.left)`);
+      await mark();
+      await press(badge(1));
+      assert.deepEqual((await island()).field, ["Ask, or say what to change", "A subtitle too?"], "another screen's");
+
+      // Sent, a box's words go: after the next --done it is empty.
+      await enter();
+      await tab.until(sentAll);
+      await serve("--notes", "fermata");
+      await tab.eval("window.before = true");
+      assert.equal((await serve("--done", "fermata")).code, 0);
+      await tab.until(`!window.before && document.querySelector(".fm-ask")`);
+      assert.deepEqual((await island()).field, ["Ask, or say what to change", ""]);
+    } finally {
+      p.write("fermata/screens/S-01.js", spec()["fermata/screens/S-01.js"]);
+    }
+  });
 });

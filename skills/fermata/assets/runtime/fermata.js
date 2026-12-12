@@ -2917,21 +2917,33 @@
   }
 
   // The box open as --done reloads the page, to open again after (restoreIsland): its place,
-  // what was written in it, and whether a number was being added.
+  // what was written in it, and whether a number was being added; and what was written and not
+  // sent in the boxes closed before, on every screen (typed), to be there again as each opens.
   function keepIsland() {
-    if (!island && !adding) return;
+    const open = island ? placeId(island.place) : null;
+    const closed = Array.from(typed).filter(([id, text]) => id !== open && text.trim());
+    if (!island && !adding && !closed.length) return;
     const place = island ? Object.assign({}, island.place) : null;
     if (place) delete place.el;
     try {
-      sessionStorage.setItem(ISLAND, JSON.stringify({ place, text: island ? island.field.value : "", adding }));
-    } catch (err) { /* it opens closed */ }
+      sessionStorage.setItem(ISLAND, JSON.stringify({ place, text: island ? island.field.value : "", adding, typed: closed }));
+    } catch (err) { /* it opens closed, and the boxes empty */ }
   }
 
   // A number to add that the AI has since written is its part's; an element to number is found
-  // again by its place in the screen; a place pressed is the screen's.
+  // again by its place in the screen; a place pressed is the screen's. What was written in a box
+  // closed goes back to its place, a number to add's to its part's once the AI has written it;
+  // the open box's goes after any a closed box left at the place it opens at.
   function restoreIsland() {
     let kept = null;
     try { kept = JSON.parse(sessionStorage.getItem(ISLAND) || "null"); sessionStorage.removeItem(ISLAND); } catch (err) { kept = null; }
+    for (const pair of kept && Array.isArray(kept.typed) ? kept.typed : []) {
+      if (!Array.isArray(pair) || typeof pair[0] !== "string" || typeof pair[1] !== "string" || !pair[1].trim()) continue;
+      const [id, text] = pair;
+      const screen = id.slice(0, id.indexOf("\n"));
+      const add = /\n\+(\d+)$/.exec(id);
+      typed.set(add && hasPart(screen, add[1]) ? `${screen}\n${add[1]}` : id, text);
+    }
     const s = current;
     if (!kept || !s || !s.root && !s.spec) return;
     if (kept.adding && s.adder) setAdding(true);
@@ -2944,7 +2956,10 @@
       const el = s.root ? elementOn(s, place.add.path, place.add.tag) : null;
       place = el ? Object.assign({}, place, { el }) : { screen: s.id };
     } else place = { screen: s.id }; // what was asked to be added there is the screen's talk
-    if (typeof kept.text === "string" && kept.text.trim()) typed.set(placeId(place), kept.text);
+    if (typeof kept.text === "string" && kept.text.trim()) {
+      const before = typed.get(placeId(place));
+      typed.set(placeId(place), before && before !== kept.text ? `${before}\n${kept.text}` : kept.text);
+    }
     if (place.part != null) pick(s, place.part);
     openIsland(place, place.el ? chainOf(s, place.el) : null);
   }
