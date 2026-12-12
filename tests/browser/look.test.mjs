@@ -1,13 +1,14 @@
 // look.mjs in a browser: an image for each screen and state, of the device's size, states that
 // look alike named, a scoped run that leaves the other screens' images, units with no screen
-// skipped, and one browser for each run. Four runs of look.mjs, so four browsers.
+// skipped, states a file name can't hold as they are each in an image of its own, and one browser
+// for each run. Five runs of look.mjs, so five browsers.
 
 import assert from "node:assert/strict";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { REPO, copyTree, pngSize, pngsIn, project, tempDir } from "../helpers.mjs";
-import { RUN_MS, SKIP, look } from "./support.mjs";
+import { NAMED_STATES, RUN_MS, SKIP, STATE_FILES, STATES, look } from "./support.mjs";
 
 // The spec's images, in fermata.css's sizes: the window is the device plus a margin (500 wide
 // for a phone, 1100 for a desktop), as tall as the page: a phone's frame is 1 + 18 + 640 + 1
@@ -72,6 +73,30 @@ describe("look.mjs on a spec", { skip: SKIP, timeout: 2 * RUN_MS }, () => {
     assert.equal(scoped.browsers, 1);
     for (const [name, earlier] of first) assert.ok(bytes(name).equals(earlier), `${name} is the same image as before`);
     assert.equal(p.read("fermata/.look/S-99.png"), "a screen taken out");
+  });
+});
+
+describe("look.mjs on states a file name can't hold as they are", { skip: SKIP, timeout: RUN_MS }, () => {
+  let p;
+  let run;
+  before(async () => {
+    p = project(null, NAMED_STATES);
+    run = await look(["fermata"], { cwd: p.root });
+  });
+  after(() => p?.remove());
+
+  test("an image for each state, named as export.mjs names its SVGs, and none said to look like another", () => {
+    assert.equal(run.code, 0, run.out + run.err);
+    const labels = Object.entries(STATES).map(([key, name]) => `${name} (${key})`);
+    assert.deepEqual(run.lines, [
+      `fermata look: fermata/ — all screens, ${STATE_FILES.length} shots`,
+      ...STATE_FILES.map((name, i) => `S-01  ${labels[i]}  ${image(`${name}.png`)}`),
+      "Look at every image listed above, one by one, before reporting.",
+    ]);
+    assert.deepEqual(pngsIn(p.path("fermata/.look")).map((name) => name.normalize("NFC")).sort(), STATE_FILES.map((name) => `${name}.png`).sort());
+    // Each image its own state's: no two the same.
+    const images = STATE_FILES.map((name) => readFileSync(p.path("fermata/.look", `${name}.png`)).toString("base64"));
+    assert.equal(new Set(images).size, STATE_FILES.length);
   });
 });
 

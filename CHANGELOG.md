@@ -4,6 +4,9 @@
 
 - The skill tells the agent to run each of its scripts as one plain command and to write files with its file tools, not through the shell, so Claude Code's permission prompts show commands you can read and allow once.
 - README: a draft measured on a larger app, how many permission prompts to expect on first use, and how to allow the scripts.
+- Exporting SVGs of every screen no longer deletes your own files in `export/svg/`: it removes only files named as a screen's or a state's.
+- Export and Look give each state its own file when state names are in another script (오류, 로딩) or differ only in case; such states used to write over each other's SVG and image.
+- When detailing a feature, the skill marks it "detailed" before running the check, so the check reviews the rows just written instead of skipping them.
 - Spec page: in a narrow window, the bar for your changes to the table no longer comes up over the talk box's Send, and Send takes one press while you are still changing a text in the table.
 - Spec page: what you wrote in a talk box and didn't send is still there after the page reloads as the agent finishes, in the boxes you had closed and on other screens too.
 - Spec page: a question in the talk box that your agent hasn't read a few seconds after you sent it says so, with what to tell it in chat, in place of the three dots; one it finished without answering gets a small check; and an answer that came while the page was cut off from the server shows once it is back.

@@ -278,7 +278,23 @@ async function main() {
 
   const lookDir = join(dir, ".look");
   const page = pathToFileURL(join(dir, "index.html")).href;
-  const safe = (text) => text.replace(/[^\w.-]/g, "_");
+  const safe = (text) => text.replace(/[^\p{L}\p{M}\p{N}_.-]/gu, "_");
+  // The names of a screen's states after the first in its images' names (<id>--<name>): each key
+  // made safe, letters and digits of any language kept, and when two come out the same (a b and
+  // a_b, or Error and error, one file where the system doesn't tell case apart), the later one's
+  // with -2, -3 and on, never another state's name. export.mjs names its SVGs the same way.
+  const stateNames = (keys) => {
+    const same = (name) => name.normalize("NFC").toLowerCase();
+    const plain = new Set(keys.map((key) => same(safe(key))));
+    const used = new Set();
+    return new Map(keys.map((key) => {
+      const base = safe(key);
+      let name = base;
+      for (let n = 2; used.has(same(name)) || (name !== base && plain.has(same(name))); n++) name = `${base}-${n}`;
+      used.add(same(name));
+      return [key, name];
+    }));
+  };
   // A walk's one shot: the presses replayed from the screen, named after the screen and the presses,
   // so the same walk gives the same file and other walks can run at once. The page is told the
   // most of its height a shot takes, so it reads a place on the image as it was shot.
@@ -325,11 +341,12 @@ async function main() {
       else if (hasSource(def)) notes.push(`${id}: no url; add url to shoot it`);
       continue;
     }
+    const files = stateNames(keys.slice(1));
     for (const key of keys.slice(1)) {
       shots.push({
         id, label: named(key), desktop, base,
         url: `${page}?look#${encodeURIComponent(id)}/${encodeURIComponent(key)}`,
-        file: join(lookDir, `${id}--${safe(key)}.png`),
+        file: join(lookDir, `${id}--${files.get(key)}.png`),
       });
     }
   }
