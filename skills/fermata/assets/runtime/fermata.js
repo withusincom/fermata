@@ -2928,14 +2928,20 @@
       takeSent(body);
       return;
     }
-    // Not sent: the words go back as they were written, the rest left in the line included.
-    if (island === box) {
-      if (!box.field.value.trim() || box.field.value === rest) box.field.value = whole;
+    // Not sent: the words go back to the box's place, in the box open there (this one, or one
+    // opened there again meanwhile) or kept for it (typed). Alone, as they were written, the rest
+    // left in the line included; with words written there meanwhile, before them, a line between.
+    const id = placeId(place);
+    const open = island && placeId(island.place) === id ? island : null;
+    const later = open ? open.field.value : typed.get(id) || "";
+    const back = !later.trim() || later === rest ? whole : `${memo}\n\n${later}`;
+    if (open) {
+      open.field.value = back;
       fitField();
       drawTalk();
       flash(T.sendFailed);
     } else {
-      typed.set(placeId(place), whole);
+      typed.set(id, back);
     }
   }
 

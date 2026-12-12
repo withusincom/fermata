@@ -988,4 +988,49 @@ describe("the talk box and adding a number", { skip: SKIP, timeout: 180000 }, ()
     assert.equal(JSON.parse(p.read(NOTES)).notes[1].memo, `${"b".repeat(1500)}\n\n${"c".repeat(498)}`);
     assert.deepEqual((await island()).field, ["Ask, or say what to change", "c".repeat(202)]);
   });
+
+  test("a send that fails while more is written keeps both, the memo first and a line between: in the same box, in a box left meanwhile, and in one left and opened again", async () => {
+    await fresh();
+    await mark();
+    await press(badge(2));
+    // Each POST held until the test makes it fail.
+    await tab.eval(`(() => {
+      const real = window.fetch;
+      window.fetch = (url, options) => (options && options.method === "POST"
+        ? new Promise((done, fail) => { window.fail = () => fail(new TypeError("Failed to fetch")); })
+        : real(url, options));
+      return true;
+    })()`);
+    const failing = async (first) => {
+      await tab.eval("window.fail = null, true");
+      await write(first);
+      await enter();
+      await tab.until("window.fail");
+    };
+    const field = (text) => tab.until(`document.querySelector(".fm-ask-field").value === ${q(text)}`);
+    // In the same box.
+    await failing("Does it save a draft?");
+    await write("And a copy?");
+    await tab.eval("window.fail(), true");
+    await tab.until(`document.querySelector(".fm-ask-send").textContent === "Couldn't send"`);
+    assert.deepEqual(await island(), { head: [["fm-num is-rough", "2"], ["fm-ask-name", "Save"]], talk: [], field: ["Ask, or say what to change", "Does it save a draft?\n\nAnd a copy?"], send: "Couldn't send" });
+    // In a box left for another part meanwhile: both are there as it opens again.
+    await tab.eval(`document.querySelector(".fm-ask-field").value = "", true`);
+    await failing("Is it saved at once?");
+    await write("Or on leaving?");
+    await press(badge(1));
+    await tab.eval("window.fail(), true");
+    await sleep(50);
+    await press(badge(2));
+    await field("Is it saved at once?\n\nOr on leaving?");
+    // In a box left and opened again while it was sent: both, in the box open.
+    await tab.eval(`document.querySelector(".fm-ask-field").value = "", true`);
+    await failing("Where does it go?");
+    await write("To the list?");
+    await press(badge(1));
+    await press(badge(2));
+    await tab.eval("window.fail(), true");
+    await field("Where does it go?\n\nTo the list?");
+    assert.deepEqual((await island()).talk, []);
+  });
 });
