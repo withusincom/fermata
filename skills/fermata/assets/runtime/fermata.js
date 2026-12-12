@@ -34,8 +34,10 @@
  * screen, a ring on its badge and its row's number, and its block in the spec on a light gray
  * ground with an ink rule down its left, its row scrolled into view (the panel opened first), or,
  * from the table, the part; and the talk box opens for it (below). The screen's id opens it for
- * the screen, its own block on the same ground. The same number again, Esc, or another screen
- * lets it go; another state of the screen keeps it. None of it on paper or in look mode.
+ * the screen, its own block on the same ground. The numbers in the table and the screen's id take
+ * the keyboard's focus too, and Enter or Space presses them. The same number again, Esc, or
+ * another screen lets it go; another state of the screen keeps it. None of it on paper or in look
+ * mode.
  * What isn't in the app yet shows in the page's one color (--fm-want in fermata.css): the `want`
  * tag, the number of a part with a `want` on itself or an outcome, a box around a part with its
  * own, and a dot beside the id of a screen that has a `want` or is new. Look mode shows none of it.
@@ -793,7 +795,7 @@
     return h("section", { class: "fm-spec" },
       h("div", { class: "fm-own" },
         h("header", { class: "fm-head" },
-          h("span", { class: idClass, text: id }),
+          h("span", Object.assign({ class: idClass, text: id }, opensTalk(id, def.name))),
           h("span", { class: "fm-head-text" },
             textField("h1", null, def.name || id, textOf(def.name) !== null && at({ field: "name" })),
             meta && h("span", { class: "fm-ver", text: meta }))),
@@ -987,6 +989,12 @@
     return places.length && shown ? { shown, places } : { shown: text, places: [] };
   }
 
+  // What a part's number in the table, or the screen's id in its head, is to the keyboard and to
+  // screen readers: a button, in the order of Tab, named as the talk box it opens (its number or
+  // id, and its name); Enter and Space press it (listenForPicks). Not in look mode, where nothing
+  // in the spec is pressed.
+  const opensTalk = (label, name) => !LOOK && { tabindex: "0", role: "button", "aria-haspopup": "dialog", "aria-label": [label, name].filter(Boolean).join(" ") };
+
   // A part as a block of the table: on its first line its number, name and kind; under them, as
   // wide as the table, what describes it. rough: its row isn't whole yet (roughParts).
   function itemRow(id, n, item, none, rough) {
@@ -1022,7 +1030,7 @@
     const numClass = ["fm-num", wantOn(item) && "is-want", rough && "is-rough", ...markClasses(partMark(id, n))].filter(Boolean).join(" ");
     return h("div", { class: "fm-row", "data-row": n },
       h("div", { class: "fm-row-head" },
-        h("span", { class: numClass, text: n }),
+        h("span", Object.assign({ class: numClass, text: n }, opensTalk(n, item.name))),
         h("span", { class: "fm-item", title: placesOf(item.from) },
           textField("strong", null, item.name || "", textOf(item.name) !== null && at({ field: "name" })),
           item.kind && h("span", { class: "fm-kind", text: T.kind[item.kind] || item.kind }))),
@@ -1623,7 +1631,9 @@
   // view; a number in the table picks its part and brings the part into the window. Either opens
   // the talk box for it, and the screen's id for the screen; a number to add (dashed) for it. The
   // number picked already, pressed again, lets it go and closes the box; so does Esc, unless it
-  // ends a change to a text. Not in look mode: nothing there is pressed but the screen's own parts.
+  // ends a change to a text. A number in the table and the screen's id, in focus, are pressed with
+  // Enter or Space too (opensTalk). Not in look mode: nothing there is pressed but the screen's own
+  // parts.
   function listenForPicks() {
     document.addEventListener("click", (event) => {
       const s = current;
@@ -1648,6 +1658,14 @@
       if (n != null) pressPart(s, n, Boolean(row));
     });
     document.addEventListener("keydown", (event) => {
+      const s = current;
+      const el = event.target instanceof Element ? event.target : null;
+      if ((event.key === "Enter" || event.key === " ") && el && s && s.spec && s.spec.contains(el) && el.matches(".fm-row-head .fm-num, .fm-head .fm-id")) {
+        if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+        event.preventDefault(); // Space would scroll the page, and neither types in the box it opens
+        el.click();
+        return;
+      }
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || editing) return;
       if (island) { event.preventDefault(); closeIsland(); } else if (current && current.pick != null) pick(current, null);
     });

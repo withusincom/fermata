@@ -1084,4 +1084,40 @@ describe("the talk box and adding a number", { skip: SKIP, timeout: 180000 }, ()
     at = await log();
     assert.ok(at.top === at.end, JSON.stringify(at));
   });
+
+  test("a part's number in the table and the screen's id take the keyboard's focus, as buttons named as the box they open; Enter or Space opens it, as a press does", async () => {
+    await fresh();
+    assert.deepEqual(await tab.eval(`[...document.querySelectorAll(".fm-head .fm-id, .fm-table .fm-num")].map((el) => [el.textContent, el.tabIndex, el.getAttribute("role"), el.getAttribute("aria-haspopup"), el.getAttribute("aria-label")])`),
+      [["S-01", 0, "button", "dialog", "S-01 Plans"], ["1", 0, "button", "dialog", "1 Name"], ["2", 0, "button", "dialog", "2 Save"], ["3", 0, "button", "dialog", "3 Plan list"]]);
+    assert.deepEqual(await tab.eval(`[document.querySelector(".fm-badges").getAttribute("aria-hidden"), [...document.querySelectorAll(".fm-badge")].filter((b) => b.tabIndex >= 0).length]`), ["true", 0], "the layer of numbers on the screen stays out of it");
+    // Tab from the page's top until the focus is on what the selector finds.
+    const tabTo = async (selector) => {
+      await tab.eval(`document.activeElement && document.activeElement.blur(), true`);
+      for (let i = 0; i < 40; i++) {
+        await key("Tab", "Tab", 9);
+        if (await tab.eval(`document.activeElement.matches(${q(selector)})`)) return true;
+      }
+      return false;
+    };
+    const ring = () => tab.eval(`(() => { const el = document.activeElement; const s = getComputedStyle(el); return [el.matches(":focus-visible"), s.outlineStyle, s.outlineWidth]; })()`);
+    // The screen's id: in focus, ringed; Enter opens the screen's box, ready to write in.
+    assert.ok(await tabTo(".fm-head .fm-id"), "Tab reaches the screen's id");
+    assert.deepEqual(await ring(), [true, "solid", "2px"]);
+    await enter();
+    assert.deepEqual(await island(), { head: [["fm-id", "S-01"], ["fm-ask-name", "Plans"]], talk: [], field: ["Ask, or say what to change", ""], send: "Send" });
+    assert.equal(await tab.eval(`document.activeElement.className`), "fm-ask-field");
+    await escape();
+    assert.equal(await island(), null);
+    // A part's number: Space opens its box and picks it, and types nothing; Enter on it again
+    // closes the box, as a second press does.
+    assert.ok(await tabTo('.fm-table .fm-row[data-row="2"] .fm-num'), "Tab reaches a part's number");
+    assert.deepEqual(await ring(), [true, "solid", "2px"]);
+    await key(" ", "Space", 32, " ");
+    assert.deepEqual(await island(), { head: [["fm-num is-rough", "2"], ["fm-ask-name", "Save"]], talk: [], field: ["Ask, or say what to change", ""], send: "Send" });
+    assert.deepEqual(await picked(), { rows: ["2"], id: false });
+    await tab.eval(`document.querySelector('.fm-table .fm-row[data-row="2"] .fm-num').focus(), true`);
+    await enter();
+    assert.equal(await island(), null);
+    assert.deepEqual(await picked(), { rows: [], id: false });
+  });
 });

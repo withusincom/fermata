@@ -572,6 +572,10 @@ body {
 .fm-badge.is-picked,
 .fm-row.is-picked .fm-num,
 .fm-head .fm-id.is-picked { box-shadow: 0 0 0 2px var(--fm-paper), 0 0 0 4px var(--fm-ink); }
+/* A row's number and the screen's id in focus from the keyboard (they open the talk box): ringed
+   as the page's buttons are, outside the ring a pick or --show puts round them. */
+.fm-table .fm-num:focus-visible,
+.fm-head .fm-id:focus-visible { outline: 2px solid var(--fm-muted); outline-offset: 4px; }
 
 /* The block of the part picked in the spec, or the screen's own while its talk box is open: on a
    light gray ground, an ink rule down its left; its first line, which stays in view, the same.
