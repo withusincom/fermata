@@ -1007,6 +1007,10 @@ span.fm-lines,
 .fm-talk-wait span:nth-child(3) { animation-delay: 0.3s; }
 @keyframes fm-wait { 0%, 60%, 100% { opacity: 0.35; transform: none; } 30% { opacity: 1; transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .fm-talk-wait span { animation: none; } }
+/* Where the dots were, once the AI hasn't read the memo for a while: a faint, small line. */
+.fm-talk-unread { align-self: flex-start; max-width: 85%; padding: 0 2px; color: var(--fm-muted); font-size: 12px; line-height: 16px; }
+/* A memo the AI is done with and didn't answer: a small check after its words. */
+.fm-talk-done { margin-left: 6px; font-size: 12px; opacity: 0.7; }
 .fm-ask-form { display: flex; flex: none; align-items: flex-end; gap: 8px; padding: 10px; border-top: 1px solid var(--fm-soft); }
 .fm-ask-field {
   flex: 1;

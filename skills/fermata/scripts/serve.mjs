@@ -42,17 +42,24 @@
 // is done with them, with a copy in dir/notes.md while there are any, so an agent looking in the
 // folder sees them; GET /__fermata/notes lists them, and with ?wait=60 waits up to 60 s for one.
 // The page never changes a spec file.
-// Talk: each memo is also kept in dir/.serve/talk.json, which --done leaves as it is, with the
-// answers --reply gives it; GET /__fermata/talk lists them, for the page's talk box. --reply adds
-// an answer through each server serving dir (POST /__fermata/reply, with the header X-Fermata:
-// reply and no Origin, which a browser sends with every POST, so no page can answer), which tells
-// its open pages; with none, in the file itself.
+// Talk: each memo is also kept in dir/.serve/talk.json, which --done keeps, marking the memos it
+// clears done (with the time), with the answers --reply gives it; GET /__fermata/talk lists them,
+// for the page's talk box. --reply adds an answer through each server serving dir (POST
+// /__fermata/reply, with the header X-Fermata: reply and no Origin, which a browser sends with
+// every POST, so no page can answer), which tells its open pages; with none, in the file itself.
 // --notes prints the notes in that file, one line each, with or without a server. --wait waits on
 // the server serving dir until there is one, for at most --for seconds (1500 by default), then
 // prints them as --notes does, or says there are none yet. --done clears the notes --notes or
 // --wait printed last (all of them when neither ran since the last --done), keeping any that
 // came in after (notes.md is written again with those, or removed), and tells the open pages to
 // reload, so they show the spec as now written.
+// How far the agent has read: the id of the last note --notes or --wait printed, which they keep
+// in dir/.serve/notes-read and --done removes (0 without it: every note there came in after).
+// GET /__fermata/notes says it ({ notes, folder, read }), and so does the answer to the page's
+// POST, with the talk. Once --notes or --wait printed notes, each server its notes in
+// .serve/servers/ name is told (POST /__fermata/read, with the header X-Fermata: read and no
+// Origin, as --reply's) and tells its open pages ({ read }), so a page tells a memo the agent has
+// read from one it hasn't.
 // --reply 4 "answer" answers memo 4 (the id --notes prints): the open pages show it in the talk
 // box of its part or screen.
 // Exit codes: 0 done, 1 no free port, or a port can't be listened on for another reason, or the
@@ -96,6 +103,7 @@ const NOTES = "/__fermata/notes";
 const DONE = "/__fermata/done";
 const TALK = "/__fermata/talk";
 const REPLY = "/__fermata/reply";
+const READ = "/__fermata/read";
 const NOTES_BYTES = 64 * 1024; // the most a page may send at once
 const REPLY_BYTES = 16 * 1024; // the most --reply sends
 const NOTES_MAX = 500; // notes in one send
@@ -341,10 +349,11 @@ async function main() {
     clearTimeout(waiter.timer);
     let notes = [];
     try { notes = loadNotes(dir); } catch { /* answered as none; --notes says what is wrong */ }
-    sendJson(waiter.req, waiter.res, 200, { notes, folder });
+    sendJson(waiter.req, waiter.res, 200, { notes, folder, read: readMark(dir) });
   }
 
-  // GET /__fermata/notes: the notes kept now; with ?wait=60, once there is one, or after 60 s.
+  // GET /__fermata/notes: the notes kept now, and how far the agent has read them; with
+  // ?wait=60, once there is one, or after 60 s.
   function listNotes(req, res, url) {
     const wait = url.searchParams.get("wait");
     if (wait !== null && (!/^\d{1,5}$/.test(wait) || Number(wait) > WAIT_MOST_S)) {
@@ -352,7 +361,7 @@ async function main() {
     }
     let notes;
     try { notes = loadNotes(dir); } catch (err) { return sendJson(req, res, 500, { error: err.message }); }
-    if (wait === null || Number(wait) === 0 || notes.length || req.method === "HEAD") return sendJson(req, res, 200, { notes, folder });
+    if (wait === null || Number(wait) === 0 || notes.length || req.method === "HEAD") return sendJson(req, res, 200, { notes, folder, read: readMark(dir) });
     const waiter = { req, res, timer: null };
     waiter.timer = setTimeout(() => answerWaiter(waiter), Number(wait) * 1000);
     waiters.add(waiter);
@@ -392,7 +401,8 @@ async function main() {
 
   // POST /__fermata/notes from the page. Only the page itself gets here: a web page elsewhere
   // can't add the header, and a browser says where a request comes from (Origin). Nothing is
-  // written unless every note in it is whole. Its memos go in the talk too.
+  // written unless every note in it is whole. Its memos go in the talk too. Answered with the
+  // notes, the talk and how far the agent has read.
   function takeNotes(req, res) {
     if (req.headers["x-fermata"] !== "notes") return refuse(req, res, 403, "send notes from the page");
     const origin = req.headers.origin;
@@ -414,7 +424,7 @@ async function main() {
       try {
         notes = loadNotes(dir);
         try { talk = loadTalk(dir); } catch { talk = []; } // a talk that can't be read starts again
-        // Ids rise past the talk's too, which --done leaves: a memo's id is never another's.
+        // Ids rise past the talk's too, which --done keeps: a memo's id is never another's.
         let id = [...notes, ...talk].reduce((most, note) => Math.max(most, Number(note.id) || 0), 0);
         const now = new Date().toISOString();
         const added = taken.map((note) => ({ id: (id += 1), at: now, ...note }));
@@ -427,8 +437,21 @@ async function main() {
       }
       for (const waiter of [...waiters]) answerWaiter(waiter);
       for (const memo of memos) tellTalk(memo);
-      sendJson(req, res, 200, { notes, folder, talk });
+      sendJson(req, res, 200, { notes, folder, talk, read: readMark(dir) });
     });
+  }
+
+  // POST /__fermata/read from --notes and --wait, once they printed notes: tells every open page
+  // how far the agent has read, as dir/.serve/notes-read says, with no id, as the talk's and the
+  // reload are sent. Never from a page, as --reply's. Answers what it told, and to how many.
+  function readOnRequest(req, res) {
+    if (req.headers["x-fermata"] !== "read") return refuse(req, res, 403, "what the agent read comes from serve.mjs --notes and --wait");
+    if (req.headers.origin !== undefined) return refuse(req, res, 403, "what the agent read comes from serve.mjs --notes and --wait, not from a page");
+    req.resume();
+    const through = readMark(dir);
+    const text = `data: ${JSON.stringify({ read: through })}\n\n`;
+    for (const page of pages) page.write(text);
+    sendJson(req, res, 200, { read: through, pages: pages.size });
   }
 
   // GET /__fermata/talk: every memo sent from the page, with its answers, for the talk box.
@@ -470,12 +493,14 @@ async function main() {
 
   function onRequest(req, res) {
     if (!LOCAL_HOST.test(req.headers.host || "")) return sendText(req, res, 403, "fermata serve: open the page at the address it printed");
-    // POSTs from --stop and --background, and from --done and --reply. A web page can't add these
-    // headers here: the browser would ask the server first, and the server never says yes.
+    // POSTs from --stop and --background, and from --done, --reply, --notes and --wait. A web page
+    // can't add these headers here: the browser would ask the server first, and the server never
+    // says yes.
     if (req.method === "POST" && req.url === STOP && req.headers["x-fermata"] === "stop") return stopOnRequest(req, res);
     const path = req.url.split("?", 1)[0];
     if (req.method === "POST" && path === NOTES) return takeNotes(req, res);
     if (req.method === "POST" && path === REPLY) return takeReply(req, res);
+    if (req.method === "POST" && path === READ) return readOnRequest(req, res);
     if (req.method === "POST" && path === DONE && req.headers["x-fermata"] === "done") {
       let url;
       try { url = new URL(req.url, "http://localhost"); } catch { return sendText(req, res, 400, "fermata serve: can't read that address"); }
@@ -1010,12 +1035,29 @@ async function replyToMemo(dir, id, text) {
   return 0;
 }
 
-// Takes out the notes up to an id (every one, with null): { cleared, kept }.
+// Takes out the notes up to an id (every one, with null): { cleared, kept }. The memos taken out
+// are marked done in the talk, answered or not.
 function clearNotes(dir, through) {
   const notes = loadNotes(dir);
   const kept = through === null ? [] : notes.filter((note) => !(Number(note.id) <= through));
   if (kept.length !== notes.length || existsSync(notesFile(dir)) || existsSync(join(dir, "notes.md"))) saveNotes(dir, kept);
+  const done = new Set(notes.filter((note) => note.memo != null && !kept.includes(note)).map((note) => Number(note.id)));
+  if (done.size) markDone(dir, done);
   return { cleared: notes.length - kept.length, kept: kept.length };
+}
+
+// The talk's memos of those ids marked done, with the time, so the page shows the agent is done
+// with them. A talk that can't be read or written stays as it is: the notes are cleared all the same.
+function markDone(dir, ids) {
+  try {
+    const talk = loadTalk(dir);
+    const at = new Date().toISOString();
+    let marked = false;
+    for (const entry of talk) {
+      if (entry && typeof entry === "object" && ids.has(Number(entry.id)) && !entry.done) { entry.done = at; marked = true; }
+    }
+    if (marked) saveTalk(dir, talk);
+  } catch { /* as it was */ }
 }
 
 // A memo's `add`, as it will be kept, or why it can't be: { add } or { error }. An element to give
@@ -1166,10 +1208,31 @@ function markRead(dir, notes) {
   writeFileSync(readMarkFile(dir), `${last}\n`);
 }
 
-function showNotes(dir, notes) {
+// How far the agent has read the notes: the id markRead wrote, or 0 with none (no --notes or
+// --wait since the last --done, so every note there came in after).
+function readMark(dir) {
+  const mark = String(read(readMarkFile(dir)) || "").trim();
+  return /^\d{1,15}$/.test(mark) ? Number(mark) : 0;
+}
+
+// Notes printed: each server its notes in .serve/servers/ name is told, so its open pages show
+// them read. Only those: --notes runs first at every request and must stay quick, and a server
+// too old to leave a note there wouldn't know the request. One that doesn't answer is left be;
+// its pages learn it at their next look at the notes.
+async function tellRead(dir) {
+  await Promise.all(serverNotes(dir).map(async ({ port }) => {
+    try {
+      const reply = await fetch(`http://127.0.0.1:${port}${READ}`, { method: "POST", headers: { "X-Fermata": "read" }, signal: AbortSignal.timeout(1000) });
+      await reply.body?.cancel();
+    } catch { /* stopped, or not answering */ }
+  }));
+}
+
+async function showNotes(dir, notes) {
   if (!notes.length) console.log(`fermata notes: none from the page (${shown(dir)}/)`);
   else for (const line of noteLines(notes, `${shown(dir)}/`)) console.log(line);
   markRead(dir, notes);
+  if (notes.length) await tellRead(dir);
   return 0;
 }
 
