@@ -162,8 +162,8 @@ When the user asks for a feature in detail, or agrees to the one you suggested:
    - what the feature does with no screen (a scheduled job, a notification sent, what the server does by itself): a unit with no screen right after the screen that starts it (see A unit with no screen in `references/format.md`)
    - on a screen the app already has (one with `source`), what you add or change is a draft: as it will be, with a `want` (see Draft first step 3)
 2. On each changed screen, bump `version` by 1 and set `updated` to today.
-3. Run the check (see Check).
-4. Set the feature's status to "detailed" in `flows.js`.
+3. Set the feature's status to "detailed" in `flows.js`.
+4. Run the check (see Check). With the feature detailed, it checks each part of its screens as a row: fill in what a warning about a row says is missing, or put a case that can't happen there in `na` with why.
 5. Look at the feature's screens (see Look).
 6. Finish, then stop: what was added, with each detailed screen's address (e.g. `fermata/index.html#S-04`), the `how` lines to try, the check result in one line, the Look findings, the open questions left (see Questions), ask what's missing, and ask what comes next: building this feature (see Build) or detailing another first, naming the one you'd pick.
 
@@ -218,7 +218,7 @@ Only for the features asked for (all, when asked), over their skeletons; a featu
 4. A case the app doesn't handle: write what actually happens (nothing, an empty list, a raw error), its `from` when the code shows it, and beside it its question as an `unsure` (step 2), or a `want` when the user has already said to change it. Never write a message, rule or state the app doesn't have; those come only in a draft (see Draft first).
 5. If the app runs, try what you can (an empty submit, wrong values, back), write what really happened, and update `seen` on each screen compared (see Look).
 6. When the user wants something different, add a `want` to that item or outcome, or to the screen when it is about the whole screen (a part to take away, blocks in another order). Leave today's description as it is.
-7. Bump `version`, set `updated`, run the check (0 errors) and Look (the spec, and `--app`), and set the status to "detailed". When questions wait on the page and the page server runs (Flow step 6; run that command again, it reuses a running server), move the page to the first of them with `--show`.
+7. Bump `version`, set `updated`, set the status to "detailed", then run the check (0 errors) and Look (the spec, and `--app`). When questions wait on the page and the page server runs (Flow step 6; run that command again, it reuses a running server), move the page to the first of them with `--show`.
 8. Finish as in Stage 3, adding the `want` count and how many questions wait on the page for an answer. There is nothing to build here: suggest the next feature to detail, or drafting a recorded `want` (see Draft first).
 
 ### Notes and memory
