@@ -192,7 +192,7 @@ It opens by double-click: no server, no internet. `#S-04` at the end of the addr
 
 ## Measured
 
-Recorded with Claude Sonnet 5.5, December 7–9, 2026. The first three rows are on a small web app, the seat booking app in `examples/seat-booking` (21 files); the last is a new app. Time is the agent's working time for one request; cost is what the Agent SDK reported.
+Recorded with Claude Sonnet 5.5. The first four rows are from December 7–9, 2026: three on a small web app, the seat booking app in `examples/seat-booking` (21 files), and one on a new app. The last row is from December 12, on a larger app: [umami](https://github.com/umami-software/umami) at commit `71b7be5` (2,204 files, 64 of them pages). Time is the agent's working time for one request; cost is what the Agent SDK reported.
 
 | | Runs | Time | Cost |
 | --- | --- | --- | --- |
@@ -200,15 +200,18 @@ Recorded with Claude Sonnet 5.5, December 7–9, 2026. The first three rows are 
 | Building what the draft says | 3 | 30 s, 44 s, 55 s | $0.15, $0.57, $0.48 |
 | The spec in `examples/seat-booking`: map, skeleton, one drafted change, one feature in detail | 4 requests | 5 min 17 s in all | $1.87 in all |
 | A new app from one sentence: three stages, then the first feature built | 4 requests | 3 min 59 s in all | $1.81 in all |
+| A draft of a change in a larger app, from its code alone: the app wasn't installed or run | 3, of 2 changes | 53 s, 58 s, 64 s | $0.44, $0.43, $0.52 |
 
 The spec in `examples/seat-booking` is the one these requests wrote. Since then the test account's address was changed, and the screens of the detailed feature (S-03 to S-06) were brought to the current format by hand: each part's description, preconditions and the cases it can't have, with a few cases added or sorted again; and the shared rules (S-07) and what My bookings does when opened without logging in were written from the code. The runtime files in it are kept at the current release. `examples/seat-booking-en` is its translation. The requests were made in Korean.
 
 Limits:
 
-- One small app and one model, and most requests ran once.
+- One small app, one larger app for drafts only, and one model. Most requests ran once.
 - The test harness answered fermata's questions at once with the recommended choices (0 to 4 questions per draft) and answered permission prompts itself, so the times leave out your reading and answering.
+- On first use in Claude Code's default permission mode, with nothing allowed ahead of time, a draft in the small app asked for permission 9 times in one run and 7 in another: to run the skill's scripts (4 and 2 times), to write or change a file (5 and 4 times), and once to run an inline Python script that changed a file. With edits allowed for the session and "Yes, and don't ask again" chosen for each script, both runs would have asked 4 times.
 - The skill changed between these runs, before this release.
-- A larger app takes longer to read and costs more.
+- In the larger app the three drafts fell within the small app's range of time and cost: a draft reads only what its request touches. They were written from the code alone, with the app not installed or run, so nothing was compared with the running app. Each drew one screen and passed the check; a closer look found two cited line numbers up to 5 lines off in one draft, and a state that looked the same as the normal one in another.
+- In a project with no screens (a small command-line tool, 4 runs), asked to add a flag, the agent made the change and wrote no spec.
 - The run records are not in this repository.
 
 ## Checks
@@ -232,6 +235,7 @@ The runtime carries its version on its first line. When the agent works on an ex
 
 ## Troubleshooting
 
+- **Claude Code asks before it runs each script**: in its default permission mode it asks the first time it runs each of the skill's scripts. Choose "Yes, and don't ask again" and it stops asking for that command in this project. To allow a script ahead of time, whatever its arguments, add a rule to `permissions.allow` in `.claude/settings.local.json`, with the script's path written the way your agent writes it, because a rule matches the command letter for letter: `"Bash(node /full/path/to/skills/fermata/scripts/check.mjs *)"`. Think before allowing `serve.mjs` or `look.mjs` like this: `serve.mjs --run` starts the command it is given, and `look.mjs --app` opens the address it is given.
 - **`look.mjs` or `export.mjs` finds no browser** (exit code 3): set `FERMATA_BROWSER` to the browser's program, as in `FERMATA_BROWSER="/path/to/chrome"`.
 - **Port 4747 is in use**: `serve.mjs` takes the next free port and prints the page's address; open that one.
 - **`look.mjs --app` can't reach the app**: start the app first.

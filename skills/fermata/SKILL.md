@@ -15,6 +15,10 @@ fermata also comes before building. Asked to build, change, fix or design someth
 
 Paths like `assets/…`, `references/…` and `scripts/…` are relative to the folder containing this SKILL.md.
 
+Run each script as one plain command, with this folder's absolute path written out: `node <path to this skill>/scripts/check.mjs fermata`, the path in double quotes if it has a space. Don't hold the path in a shell variable, and don't use `$(…)` or an inline script (`node -e`, `python3 -c`): a command like that can't be approved ahead of time, so the user is asked about it every time.
+
+Where you have file tools, write and change every file with them, each file in its own call, never through the shell: no heredoc (`cat > … <<EOF`, `python3 - <<EOF`) and no script that patches a file, not even to write several files or make several changes in one go. The user would be asked to approve shell text they can't check.
+
 ## Where you are
 
 If there is a `fermata/` folder, before anything else run `node <path to this skill>/scripts/serve.mjs --notes fermata`. Notes the user left on the page are requests about the spec, already made: whatever the new request is, building included, apply them to the spec first, as Notes from the page says. A `fermata/notes.md` means some are waiting.
