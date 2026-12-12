@@ -2739,7 +2739,8 @@
     const close = h("button", { type: "button", class: "fm-ask-close", title: T.close, "aria-label": T.close, text: "×" });
     const head = h("header", { class: "fm-ask-head" }, kids, close);
     const log = h("ol", { class: "fm-talk", "aria-live": "polite" });
-    const field = h("textarea", { class: "fm-ask-field", rows: "1", placeholder: hint, "aria-label": hint });
+    // It takes no more than a memo holds, so nothing written is cut off as it is sent.
+    const field = h("textarea", { class: "fm-ask-field", rows: "1", maxlength: String(NOTE_CHARS), placeholder: hint, "aria-label": hint });
     const send = h("button", { type: "submit", class: "fm-ask-send", text: talkUrl ? T.send : T.copy });
     const form = h("form", { class: "fm-ask-form" }, field, send);
     const box = h("section", { class: "fm-ask", role: "dialog", "aria-label": headLabel(place, kids) }, head, log, form);
@@ -2883,10 +2884,15 @@
 
   // Send: served, the words as a memo at the box's place, at once; they show at once, and stay
   // in the line to write in when they can't be sent. Opened as a file, the memo copied as a note.
+  // The line takes NOTE_CHARS characters, but words put back in it (restoreIsland) can be more:
+  // the first NOTE_CHARS go, and the rest stays in the line, to send next.
   async function sendAsk() {
     const box = island;
     if (!box || box.sending != null) return;
-    const memo = Array.from(box.field.value.replace(/\r\n?/g, "\n").trim()).slice(0, NOTE_CHARS).join("");
+    const whole = box.field.value;
+    const chars = Array.from(whole.replace(/\r\n?/g, "\n").trim());
+    const memo = chars.slice(0, NOTE_CHARS).join("").trimEnd();
+    const rest = chars.slice(NOTE_CHARS).join("").trimStart();
     if (!memo) return;
     const { place } = box;
     const note = Object.assign({ screen: place.screen }, place.part != null ? { part: place.part } : {}, place.add ? { add: place.add } : {}, { memo });
@@ -2895,14 +2901,14 @@
         if (place.add && place.add.n != null && !copied.some((c) => placeId(c) === placeId(place))) copied.push({ screen: place.screen, add: place.add });
         if (island !== box) return;
         drawTalk();
-        box.field.value = "";
+        box.field.value = rest;
         fitField();
         flash(T.copied);
       }, box.field);
       return;
     }
     box.sending = memo;
-    box.field.value = "";
+    box.field.value = rest;
     typed.delete(placeId(place));
     fitField();
     drawTalk();
@@ -2922,13 +2928,14 @@
       takeSent(body);
       return;
     }
+    // Not sent: the words go back as they were written, the rest left in the line included.
     if (island === box) {
-      if (!box.field.value.trim()) box.field.value = memo;
+      if (!box.field.value.trim() || box.field.value === rest) box.field.value = whole;
       fitField();
       drawTalk();
       flash(T.sendFailed);
     } else {
-      typed.set(placeId(place), memo);
+      typed.set(placeId(place), whole);
     }
   }
 

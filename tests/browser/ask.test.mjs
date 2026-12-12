@@ -969,4 +969,23 @@ describe("the talk box and adding a number", { skip: SKIP, timeout: 180000 }, ()
     const tall = await fits();
     assert.deepEqual([tall.inside, tall.field], [[true, true, true], 116], JSON.stringify(tall));
   });
+
+  test("the line to write in takes no more than a memo holds, 2,000 characters, so none is cut off as it is sent", async () => {
+    await fresh();
+    await mark();
+    await press(badge(2));
+    await write("a".repeat(2011));
+    assert.equal(await tab.eval(`document.querySelector(".fm-ask-field").value.length`), 2000);
+    await enter();
+    await tab.until(sentAll);
+    assert.equal(JSON.parse(p.read(NOTES)).notes[0].memo, "a".repeat(2000));
+    assert.deepEqual((await island()).field, ["Ask, or say what to change", ""]);
+    // Words put back in it can be more (two boxes' after a reload, a send that failed and what was
+    // written meanwhile): the first 2,000 go, and the rest stays, to send next.
+    await tab.eval(`document.querySelector(".fm-ask-field").value = ${q(`${"b".repeat(1500)}\n\n${"c".repeat(700)}`)}, true`);
+    await enter();
+    await tab.until(`document.querySelectorAll(".fm-talk-me").length === 2 && !document.querySelector(".fm-talk-me.is-sending")`);
+    assert.equal(JSON.parse(p.read(NOTES)).notes[1].memo, `${"b".repeat(1500)}\n\n${"c".repeat(498)}`);
+    assert.deepEqual((await island()).field, ["Ask, or say what to change", "c".repeat(202)]);
+  });
 });
