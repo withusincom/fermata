@@ -1,15 +1,17 @@
 // The talk box and adding a number on the spec page, read from its DOM in a browser: a part's
 // number, or the screen's id, opens the box at the window's bottom; Send posts a memo at once
 // (served) or copies it (opened as a file); serve.mjs --reply's answer comes by an event, and what
-// was said stays after a reload and --done. With + on, the screen's setup hears nothing, the
-// innermost element under the pointer is tinted and takes the next number, dashed, in a numbered
-// part or round one too, the box's first line moving it to an element round it; a numbered element
-// is picked, and the screen's frame asks for something there. None of it in look mode, print or
-// the export. One browser and one serve.mjs for the whole file.
+// was said stays after a reload and --done, and so does what was written and not sent. A memo the
+// agent hasn't read says so after a while, and one it is done with unanswered has a check. With +
+// on, the screen's setup hears nothing, the innermost element under the pointer is tinted and
+// takes the next number, dashed, in a numbered part or round one too, the box's first line moving
+// it to an element round it; a numbered element is picked, and the screen's frame asks for
+// something there. None of it in look mode, print or the export. One browser and one serve.mjs for
+// the whole file, started again once, at the same port, by the last test.
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { after, before, describe, test } from "node:test";
@@ -21,6 +23,7 @@ const q = JSON.stringify;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const NOTES = "fermata/.serve/notes.json";
 const TALK = "fermata/.serve/talk.json";
+const READ = "fermata/.serve/notes-read";
 const WANT = "rgb(209, 61, 0)"; // --fm-want in fermata.css
 const FILL = "rgb(244, 244, 244)"; // --fm-fill
 const RULE = "rgb(27, 27, 27) 3px 0px 0px 0px inset"; // --fm-ink, down a block's left
@@ -115,10 +118,12 @@ describe("the talk box and adding a number", { skip: SKIP, timeout: 180000 }, ()
     await tab.goto(url);
     await tab.until(`document.querySelector(".fm-spec") && (!document.querySelector(".fm-device") || [...document.querySelectorAll(".fm-badge")].some((b) => b.style.left))`);
   };
-  // A fresh start on the served page: no notes or talk on the server, none in the browser.
+  // A fresh start on the served page: no notes or talk on the server, nothing read by the agent,
+  // none in the browser.
   const fresh = async (hash = "#S-01", width = 1280, height = 800) => {
     p.write(NOTES, '{ "notes": [] }\n');
     p.write(TALK, '{ "talk": [] }\n');
+    rmSync(p.path(READ), { force: true });
     await open(`${served}${hash}`, width, height);
     await tab.eval("localStorage.clear(), sessionStorage.clear(), true");
     await open(`${served}${hash}`, width, height);
@@ -605,6 +610,7 @@ describe("the talk box and adding a number", { skip: SKIP, timeout: 180000 }, ()
     const [note] = JSON.parse(p.read(NOTES)).notes;
     const at = await tab.eval(`(() => { const s = document.querySelector(".fm-screen").getBoundingClientRect(); return [${x} - s.left, ${y} - s.top].map(Math.round); })()`);
     assert.deepEqual(note, { id: note.id, at: note.at, screen: "S-01", add: { at }, memo: "A link to compare the plans" });
+    await serve("--notes", "fermata"); // read: it waits for an answer, however long the rest takes
     // An empty block is an element as any other: it takes a number, named by what it is.
     await press(".fm-ask-close");
     await press('.fm-screen [style*="height: 160px"]');
@@ -733,5 +739,203 @@ describe("the talk box and adding a number", { skip: SKIP, timeout: 180000 }, ()
     await tab.goto(`${served}?look#S-01`);
     await tab.until(`document.documentElement.getAttribute("data-fm-height")`);
     assert.deepEqual(await tab.eval(`[document.querySelectorAll(".fm-ask, .fm-add, .fm-news").length, performance.getEntriesByType("resource").map((e) => e.name).filter((name) => name.includes("__fermata/talk")).length]`), [0, 0]);
+  });
+
+  test("in a narrow window, one press of Send in the box sends while a text of the table is being changed; the bar that change brings comes below the box, and as it goes the box moves back", async () => {
+    await fresh("#S-01", 375, 812);
+    await mark();
+    await press(badge(1));
+    await write("Is the name needed?");
+    // A text of the table pressed and changed, its change not ended: no bar yet.
+    await press('.fm-row[data-row="2"] .fm-item .fm-edit');
+    await tab.eval(`document.execCommand("selectAll"), true`);
+    await tab.send("Input.insertText", { text: "Save it" });
+    assert.equal(await tab.eval(`document.querySelector(".fm-bar")`), null);
+    // Send, pressed once with the mouse: the memo goes, and the text is still being changed.
+    await press(".fm-ask-send");
+    await tab.until(sentAll);
+    assert.deepEqual(JSON.parse(p.read(NOTES)).notes.map(({ id, at, ...note }) => note), [{ screen: "S-01", part: "1", memo: "Is the name needed?" }]);
+    assert.equal(await tab.eval(`document.activeElement.matches('.fm-row[data-row="2"] .fm-item .fm-edit')`), true, "the change goes on");
+    // Ended with Enter: the bar comes, and the box moves up above it.
+    await enter();
+    await tab.until(`document.querySelector(".fm-bar")`);
+    const apart = (a, b) => a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right;
+    const [ask, bar] = [await box(".fm-ask"), await box(".fm-bar")];
+    assert.ok(apart(ask, bar), `box ${JSON.stringify(ask)}, bar ${JSON.stringify(bar)}`);
+    assert.ok(ask.left >= 8 && ask.right <= 375 - 8 && ask.bottom <= bar.top, `box from ${ask.left} to ${ask.right}, to ${ask.bottom}; bar from ${bar.top}`);
+    // The change taken back: the bar goes, and the box is at the window's bottom again.
+    await press('.fm-row[data-row="2"] .fm-item .fm-undo');
+    await tab.until(`!document.querySelector(".fm-bar")`);
+    assert.ok(Math.abs((await box(".fm-ask")).bottom - (812 - 16)) <= 1);
+  });
+
+  test("--done's reload keeps what was written and not sent in every box, those closed and another screen's too; a number to add's goes to its part once the AI has written it", async () => {
+    p.write("fermata/screens/S-01.js", spec()["fermata/screens/S-01.js"]);
+    try {
+      await fresh("#S-02");
+      await mark();
+      await press(badge(1));
+      await write("A subtitle too?");
+      await tab.eval(`location.hash = "#S-01", true`);
+      await tab.until(`document.querySelector(".fm-id").textContent === "S-01" && [...document.querySelectorAll(".fm-badge")].some((b) => b.style.left)`);
+      // A number to add, sent, and a word more for it left in its box, closed.
+      await adding(true);
+      await press(".fm-screen .wf-title");
+      await write("The screen's title");
+      await enter();
+      await tab.until(sentAll);
+      await write("With how many plans there are");
+      await press(".fm-ask-close");
+      await adding(false);
+      // Part 1's box written in and left for part 2's, which stays open.
+      await mark();
+      await press(badge(1));
+      await write("Is the name needed?");
+      await press(badge(2));
+      await write("Does it save a draft?");
+      assert.deepEqual((await island()).field, ["Ask, or say what to change", "Does it save a draft?"]);
+
+      // The AI writes part 4 for the title and is done.
+      p.edit("fermata/screens/S-01.js", '"<h1 class=\\"wf-title\\">Plans</h1>', '"<h1 class=\\"wf-title\\" data-n=\\"4\\">Plans</h1>');
+      p.edit("fermata/screens/S-01.js", '  "items": {\n', '  "items": {\n    "4": { "name": "Title", "kind": "display", "desc": "Says how many plans there are" },\n');
+      await serve("--notes", "fermata");
+      await tab.eval("window.before = true");
+      assert.equal((await serve("--done", "fermata")).code, 0);
+      await tab.until(`!window.before && document.querySelector(".fm-ask")`);
+      assert.deepEqual((await island()).field, ["Ask, or say what to change", "Does it save a draft?"], "the open box, as it was");
+      await mark();
+      await press(badge(1));
+      assert.deepEqual((await island()).field, ["Ask, or say what to change", "Is the name needed?"], "a box closed");
+      await press(badge(4));
+      assert.deepEqual((await island()).head, [["fm-num", "4"], ["fm-ask-name", "Title"]]);
+      assert.deepEqual((await island()).field, ["Ask, or say what to change", "With how many plans there are"], "the number to add's, now its part's");
+      await tab.eval(`location.hash = "#S-02", true`);
+      await tab.until(`document.querySelector(".fm-id").textContent === "S-02" && [...document.querySelectorAll(".fm-badge")].some((b) => b.style.left)`);
+      await mark();
+      await press(badge(1));
+      assert.deepEqual((await island()).field, ["Ask, or say what to change", "A subtitle too?"], "another screen's");
+
+      // Sent, a box's words go: after the next --done it is empty.
+      await enter();
+      await tab.until(sentAll);
+      await serve("--notes", "fermata");
+      await tab.eval("window.before = true");
+      assert.equal((await serve("--done", "fermata")).code, 0);
+      await tab.until(`!window.before && document.querySelector(".fm-ask")`);
+      assert.deepEqual((await island()).field, ["Ask, or say what to change", ""]);
+    } finally {
+      p.write("fermata/screens/S-01.js", spec()["fermata/screens/S-01.js"]);
+    }
+  });
+
+  const UNREAD = "Your agent hasn't read this yet. Tell it in chat: check the fermata notes.";
+  // The time the server gave memo id, as the page reads it.
+  const sentAt = (id) => Date.parse(JSON.parse(p.read(TALK)).talk.find((entry) => entry.id === id).at);
+
+  test("a memo the agent hasn't read says so, faint and small, in place of the dots 3 s after it was sent, and at once on a page opened later; once --notes prints it, the dots again", async () => {
+    await fresh();
+    await mark();
+    await press(badge(2));
+    await write("Does it save a draft too?");
+    await enter();
+    await tab.until(sentAll);
+    assert.deepEqual((await island()).talk, [["fm-talk-me", "Does it save a draft too?"], ["fm-talk-wait", ""]], "the dots, at first");
+    await tab.until(`document.querySelector(".fm-talk-unread")`, 6000);
+    assert.ok(Date.now() - sentAt(1) >= 3000, `${Date.now() - sentAt(1)} ms after it was sent`);
+    assert.deepEqual((await island()).talk, [["fm-talk-me", "Does it save a draft too?"], ["fm-talk-unread", UNREAD]]);
+    assert.deepEqual(await tab.eval(`(() => {
+      const s = getComputedStyle(document.querySelector(".fm-talk-unread"));
+      return [s.color, s.fontSize, s.backgroundColor, document.querySelector(".fm-talk").getAttribute("aria-busy")];
+    })()`), ["rgb(115, 115, 115)", "12px", "rgba(0, 0, 0, 0)", "false"]);
+    // Opened again later: the line at once.
+    await open(`${served}#S-01`);
+    await mark();
+    await press(badge(2));
+    await tab.until(`document.querySelector(".fm-talk-unread")`, 1500);
+    // --notes prints it: the dots again, and they stay.
+    await serve("--notes", "fermata");
+    await tab.until(`document.querySelector(".fm-talk-wait") && !document.querySelector(".fm-talk-unread")`);
+    await sleep(500);
+    assert.deepEqual((await island()).talk, [["fm-talk-me", "Does it save a draft too?"], ["fm-talk-wait", ""]]);
+  });
+
+  test("with --wait waiting, a memo sent is read at once: only the dots, and --reply's answer shows as ever", async () => {
+    await fresh();
+    await mark();
+    await press(badge(2));
+    const waiting = serve("--wait", "fermata", "--for", "30");
+    await sleep(1500); // until it waits on the server
+    await write("Does it save a draft too?");
+    await enter();
+    await tab.until(sentAll);
+    const woke = await waiting;
+    assert.deepEqual(woke.lines, ["fermata notes: 1 from the page (fermata/)", "1  S-01 part 2, memo: Does it save a draft too?"]);
+    await sleep(Math.max(0, sentAt(1) + 3500 - Date.now()));
+    assert.deepEqual((await island()).talk, [["fm-talk-me", "Does it save a draft too?"], ["fm-talk-wait", ""]]);
+    await serve("--reply", "1", "No: only what is saved.", "fermata");
+    await tab.until(`document.querySelector(".fm-talk-ai")`);
+    assert.deepEqual((await island()).talk, [["fm-talk-me", "Does it save a draft too?"], ["fm-talk-ai", "No: only what is saved."]]);
+  });
+
+  test("a memo the agent is done with and didn't answer gets a small check after it, with a name for screen readers and no word; an answered one doesn't", async () => {
+    await fresh();
+    await mark();
+    await press(badge(2));
+    await write("Does it save a draft too?");
+    await enter();
+    await tab.until(sentAll);
+    await write("And a copy?");
+    await enter();
+    await tab.until(`document.querySelectorAll(".fm-talk-me").length === 2 && !document.querySelector(".fm-talk-me.is-sending")`);
+    await serve("--notes", "fermata");
+    await serve("--reply", "2", "Yes, a copy too.", "fermata");
+    await tab.until(`document.querySelector(".fm-talk-ai")`);
+    await tab.eval("window.before = true");
+    assert.equal((await serve("--done", "fermata")).code, 0);
+    await tab.until(`!window.before && document.querySelector(".fm-talk-ai")`);
+    assert.deepEqual((await island()).talk, [["fm-talk-me", "Does it save a draft too?✓"], ["fm-talk-me", "And a copy?"], ["fm-talk-ai", "Yes, a copy too."]]);
+    assert.deepEqual(await tab.eval(`[...document.querySelectorAll(".fm-talk-done")].map((el) => [el.closest("li").firstChild.textContent, el.getAttribute("role"), el.getAttribute("aria-label"), el.textContent, getComputedStyle(el).fontSize])`),
+      [["Does it save a draft too?", "img", "Done, no answer", "✓", "12px"]]);
+    assert.equal(await tab.eval(`document.querySelector(".fm-talk").getAttribute("aria-busy")`), "false");
+    assert.deepEqual(JSON.parse(p.read(TALK)).talk.map((entry) => typeof entry.done), ["string", "string"]);
+  });
+
+  test("a server that doesn't say how far the agent has read (an older serve.mjs): the dots, however long", async () => {
+    // Its answers without `read`, from before the page's own script runs.
+    const { identifier } = await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+      const real = window.fetch;
+      window.fetch = (url, options) => real(url, options).then((reply) => (!String(url).includes("/__fermata/notes") ? reply
+        : reply.clone().json().then((body) => { delete body.read; return new Response(JSON.stringify(body), { status: reply.status, headers: reply.headers }); }, () => reply)));
+    })();` });
+    try {
+      await fresh();
+      await mark();
+      await press(badge(2));
+      await write("Does it save a draft too?");
+      await enter();
+      await tab.until(sentAll);
+      await sleep(Math.max(0, sentAt(1) + 3500 - Date.now()));
+      assert.deepEqual((await island()).talk, [["fm-talk-me", "Does it save a draft too?"], ["fm-talk-wait", ""]]);
+    } finally {
+      await tab.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    }
+  });
+
+  test("an answer given while the server was stopped shows once the page is back in touch with it", async () => {
+    await fresh();
+    await mark();
+    await press(badge(2));
+    await write("Does it save a draft too?");
+    await enter();
+    await tab.until(sentAll);
+    await serve("--notes", "fermata");
+    const { port } = new URL(served);
+    await server.stop();
+    const replied = await serve("--reply", "1", "No: only what is saved.", "fermata");
+    assert.deepEqual(replied.lines, ["fermata reply: answered memo 1 (S-01 part 2)"], "with no server, in the file");
+    server = await startServe(p.root, Number(port));
+    assert.equal(server.address, served);
+    await tab.until(`document.querySelector(".fm-talk-ai")`, 15000);
+    assert.deepEqual((await island()).talk, [["fm-talk-me", "Does it save a draft too?"], ["fm-talk-ai", "No: only what is saved."]]);
   });
 });
