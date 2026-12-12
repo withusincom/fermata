@@ -62,10 +62,11 @@
 // read from one it hasn't.
 // --reply 4 "answer" answers memo 4 (the id --notes prints): the open pages show it in the talk
 // box of its part or screen.
-// Exit codes: 0 done, 1 no free port, or a port can't be listened on for another reason, or the
-// background server didn't start, or --show found no server, or --stop left one running, or
-// --wait found no server serving dir, or lost it, or found one that takes no notes, or the notes
-// file can't be read, or --reply found no memo of that id, or can't read or write the talk,
+// Exit codes: 0 done, 1 no free port (each port tried is in use or, from 1024 up, not allowed), or
+// a port can't be listened on for another reason (under 1024, not allowed), or the background
+// server didn't start, or --show found no server, or --stop left one running, or --wait found no
+// server serving dir, or lost it, or found one that takes no notes, or the notes file can't be
+// read, or --reply found no memo of that id, or can't read or write the talk,
 // 2 bad arguments, or the folder's index.html can't be read, or --show names
 // a screen it doesn't have, or its address isn't a fermata server.
 // Node 18+, no dependencies.
@@ -581,15 +582,21 @@ async function main() {
 
   let server = null;
   let at = port;
+  let blocked = null; // the last port from 1024 up that the system wouldn't let this listen on
   const last = Math.min(port + PORT_TRIES - 1, 65535);
   for (; at <= last; at++) {
     if (await answers("127.0.0.1", at) || (host === "localhost" && await answers("::1", at))) continue;
     const candidate = createServer(onRequest);
     const err = await listen(candidate, at);
     if (!err) { server = candidate; break; }
+    // From 1024 up, a port the system won't allow is passed over as one in use: Windows can answer
+    // EACCES, not EADDRINUSE, for a port another program holds for itself or one it keeps
+    // reserved. Under 1024 it most likely needs rights this process hasn't (on macOS and Linux),
+    // so it stops here, as any other error does.
+    if (err.code === "EACCES" && at >= 1024) { blocked = err; continue; }
     if (err.code !== "EADDRINUSE") stop(1, `fermata serve: can't listen on 127.0.0.1:${at}: ${err.message}`);
   }
-  if (!server) stop(1, `fermata serve: ports ${port}–${last} are all in use; pass another --port`);
+  if (!server) stop(1, `fermata serve: ports ${port}–${last} are all in use${blocked ? ` or blocked (${blocked.message})` : ""}; pass another --port`);
   const address = `http://${host}:${at}/`;
   // The note that this server serves dir, at this port, so --stop, --wait and --done find it.
   noteServer(dir, at);
