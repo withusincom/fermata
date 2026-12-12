@@ -9,13 +9,21 @@
 
 <p align="center"><b>Click through every screen before your agent writes the code.</b></p>
 
-<p align="center">Ask your coding agent for an app or a change. With fermata it draws the screens first, as a screen spec (화면설계서) you can click, with every case, and stops. It builds when you tell it to.</p>
-
-<p align="center">A draft took 81 seconds of agent time and $0.45 at the median of 10 recorded runs with Claude Sonnet 5.5. <a href="#measured">How it was measured</a></p>
+![Asking "Lock the login after 5 wrong passwords": the agent asks one question, then draws the login screen as a draft before writing any app code. The draft is switched to its Locked state, the parts that change are outlined in color, and the reply is "Looks right. Build it."](docs/images/loop-en.gif)
 
 <p align="center">
-  <a href="https://withusincom.github.io/fermata/examples/book-club-en/">Live example</a> · <a href="https://withusincom.github.io/fermata/">Homepage</a> · <a href="README.ko.md">한국어</a>
+  <a href="https://withusincom.github.io/fermata/examples/seat-booking-en/fermata/">Click the draft shown above</a> · <a href="https://withusincom.github.io/fermata/examples/book-club-en/">Live example</a> · <a href="https://withusincom.github.io/fermata/">Homepage</a> · <a href="README.ko.md">한국어</a>
 </p>
+
+```sh
+npx skills add withusincom/fermata
+```
+
+Then ask your agent as you always do, for example `Lock the login after 5 wrong passwords`. It drafts the change first. Requirements, the Claude Code plugin and other ways to install are [below](#install).
+
+Ask your coding agent for an app or a change. With fermata it draws the screens first, as a screen spec (화면설계서) you can click, with every case, and stops. It builds when you tell it to.
+
+A draft took 81 seconds of agent time and $0.45 at the median of 10 recorded runs with Claude Sonnet 5.5. [How it was measured](#measured)
 
 <p align="center">
   <img src="https://img.shields.io/badge/Agent_Skill-1b1b1b" alt="Agent Skill">
@@ -26,14 +34,6 @@
 <p align="center">
   <a href="#why">Why</a> · <a href="#draft-first">Draft first</a> · <a href="#how-it-works">How it works</a> · <a href="#install">Install</a> · <a href="#works-with">Works with</a> · <a href="#use">Use</a> · <a href="#existing-apps">Existing apps</a> · <a href="#what-you-get">What you get</a> · <a href="#measured">Measured</a> · <a href="#checks">Checks</a> · <a href="#troubleshooting">Troubleshooting</a> · <a href="#privacy">Privacy</a> · <a href="#try-it-without-installing">Try it</a> · <a href="#contributing">Contributing</a> · <a href="#license">License</a>
 </p>
-
-![Asking "Lock the login after 5 wrong passwords": the agent asks one question, then draws the login screen as a draft before writing any app code. The draft is switched to its Locked state, the parts that change are outlined in color, and the reply is "Looks right. Build it."](docs/images/loop-en.gif)
-
-```sh
-npx skills add withusincom/fermata
-```
-
-Then ask your agent as you always do, for example `Lock the login after 5 wrong passwords`. It drafts the change first. Requirements, the Claude Code plugin and other ways to install are [below](#install).
 
 ## Why
 

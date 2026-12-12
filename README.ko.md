@@ -9,13 +9,21 @@
 
 <p align="center"><b>AI가 코드를 쓰기 전에, 모든 화면을 먼저 눌러 봅니다.</b></p>
 
-<p align="center">AI 코딩 도구에 앱이나 변경을 요청하면 fermata가 화면부터 그립니다. 모든 경우를 담은, 눌러 볼 수 있는 화면설계서로 보여 주고 멈춥니다. 만들라고 하면 그때 만듭니다.</p>
-
-<p align="center">Claude Sonnet 5.5로 잰 기록 10건에서 시안 한 번에 AI가 일한 시간은 81초, 비용은 0.45달러였습니다(중앙값). <a href="#잰-값">잰 방법</a></p>
+!["로그인 5번 틀리면 잠가줘"라고 요청하는 모습: AI가 질문 하나를 묻고, 앱 코드를 쓰기 전에 로그인 화면을 시안으로 그립니다. 시안을 잠김 상태로 바꾸면 바뀌는 부분이 색 테두리로 보이고, 마지막에 "좋아, 만들어줘"라고 답합니다](docs/images/loop.gif)
 
 <p align="center">
-  <a href="https://withusincom.github.io/fermata/examples/book-club/">예제</a> · <a href="https://withusincom.github.io/fermata/">홈페이지</a> · <a href="README.md">English</a>
+  <a href="https://withusincom.github.io/fermata/examples/seat-booking/fermata/">위 영상의 시안 눌러 보기</a> · <a href="https://withusincom.github.io/fermata/examples/book-club/">예제</a> · <a href="https://withusincom.github.io/fermata/">홈페이지</a> · <a href="README.md">English</a>
 </p>
+
+```sh
+npx skills add withusincom/fermata
+```
+
+설치한 뒤에는 평소처럼 요청하면 됩니다. 예를 들어 `로그인 5번 틀리면 잠가줘`라고 하면 시안부터 그립니다. 필요한 것과 Claude Code 플러그인, 다른 설치 방법은 [아래](#설치)에 있습니다.
+
+AI 코딩 도구에 앱이나 변경을 요청하면 fermata가 화면부터 그립니다. 모든 경우를 담은, 눌러 볼 수 있는 화면설계서로 보여 주고 멈춥니다. 만들라고 하면 그때 만듭니다.
+
+Claude Sonnet 5.5로 잰 기록 10건에서 시안 한 번에 AI가 일한 시간은 81초, 비용은 0.45달러였습니다(중앙값). [잰 방법](#잰-값)
 
 <p align="center">
   <img src="https://img.shields.io/badge/Agent_Skill-1b1b1b" alt="Agent Skill">
@@ -26,14 +34,6 @@
 <p align="center">
   <a href="#만든-이유">만든 이유</a> · <a href="#시안-먼저">시안 먼저</a> · <a href="#이렇게-만들어집니다">만드는 과정</a> · <a href="#설치">설치</a> · <a href="#쓸-수-있는-도구">쓸 수 있는 도구</a> · <a href="#이렇게-말하면-됩니다">말하는 법</a> · <a href="#기존-앱에-쓰기">기존 앱</a> · <a href="#만들어지는-것">만들어지는 것</a> · <a href="#잰-값">잰 값</a> · <a href="#검사">검사</a> · <a href="#문제가-생기면">문제가 생기면</a> · <a href="#개인정보">개인정보</a> · <a href="#설치-없이-보기">설치 없이 보기</a> · <a href="#기여">기여</a> · <a href="#라이선스">라이선스</a>
 </p>
-
-!["로그인 5번 틀리면 잠가줘"라고 요청하는 모습: AI가 질문 하나를 묻고, 앱 코드를 쓰기 전에 로그인 화면을 시안으로 그립니다. 시안을 잠김 상태로 바꾸면 바뀌는 부분이 색 테두리로 보이고, 마지막에 "좋아, 만들어줘"라고 답합니다](docs/images/loop.gif)
-
-```sh
-npx skills add withusincom/fermata
-```
-
-설치한 뒤에는 평소처럼 요청하면 됩니다. 예를 들어 `로그인 5번 틀리면 잠가줘`라고 하면 시안부터 그립니다. 필요한 것과 Claude Code 플러그인, 다른 설치 방법은 [아래](#설치)에 있습니다.
 
 ## 만든 이유
 
