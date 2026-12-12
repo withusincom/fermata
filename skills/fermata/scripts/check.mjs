@@ -6,10 +6,10 @@
 // `fermata` (sandbox.mjs); `setup` is never run, only read as text.
 // Screens the app has today (with `source`) are checked against the app's code: `source` and
 // `from` paths are read from the folder that holds dir (usually the project root), and each
-// message must be in the code near its `from`. A part marked `want` isn't in the app yet, so it
-// needs no `from`, and neither do its outcomes. A move is checked against the target's `route`
-// where the code writes that address out; one whose address the code puts together from pieces is
-// only counted.
+// message must be in the code near its `from`, with a warning when it is only part of a longer
+// text there. A part marked `want` isn't in the app yet, so it needs no `from`, and neither do its
+// outcomes. A move is checked against the target's `route` where the code writes that address
+// out; one whose address the code puts together from pieces is only counted.
 // A unit with no screen (device "none") is checked as a spec only: it may not have markup, setup,
 // states, an address in the app or moves, nothing may move to it, and it is never counted as
 // unreachable.
@@ -133,7 +133,8 @@ function notEvidence(path) {
 // joined with a spaced + made one ("Couldn't " + "load" reads Couldn't load), and each run of
 // spaces and line breaks made one space. With `words`, inline tags (<b>, <span class="x">,
 // <br>…) and JSX's {" "} give way to what the screen shows; addresses are read without it, since
-// an href sits in a tag. lines[i] is text[i]'s line.
+// an href sits in a tag. lines[i] is text[i]'s line; joins holds each index of text where strings
+// joined with + meet.
 const ENTITIES = {
   amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ensp: " ", emsp: " ", thinsp: " ",
   lsquo: "‘", rsquo: "’", sbquo: "‚", ldquo: "“", rdquo: "”", bdquo: "„",
@@ -152,6 +153,7 @@ const INLINE_TAG = new RegExp(String.raw`^(?:<\/${INLINE_NAME}\s*>|<${INLINE_NAM
 function plain(source, words) {
   let text = "";
   const lines = [];
+  const joins = new Set();
   let line = 1;
   let gap = false;
   const put = (ch) => {
@@ -167,6 +169,7 @@ function plain(source, words) {
     let m = null;
     let out = null; // what source[i…] reads as, when it isn't ch itself
     let used = ""; // the source it takes
+    let join = false;
     if (ch === "\\" && next !== undefined) {
       m = source.slice(i, i + 11).match(/^\\(?:u\{([0-9a-fA-F]{1,6})\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2}))/);
       const code = m && parseInt(m[1] || m[2] || m[3], 16);
@@ -180,6 +183,7 @@ function plain(source, words) {
     } else if ("'\"`".includes(ch) && (m = source.slice(i, i + 200).match(/^['"`]\s+\+\s+['"`]/))) {
       out = ""; // the end of one string, +, the start of the next; spaced, so a quoted '+' stays
       used = m[0];
+      join = true;
     } else if (words && ch === "{" && (m = source.slice(i, i + 12).match(/^\{\s*(['"`]) \1\s*\}/))) {
       out = " ";
       used = m[0];
@@ -193,10 +197,11 @@ function plain(source, words) {
       continue;
     }
     put(out);
+    if (join) joins.add(text.length);
     line += used.split("\n").length - 1;
     i += used.length - 1;
   }
-  return { text, lines };
+  return { text, lines, joins };
 }
 
 // An app file, read once: its line count, its text as the screen reads it (text, lines), and its
@@ -234,20 +239,107 @@ function indexAtLine(lines, line) {
   return lo;
 }
 
-// Whether the pieces are in text[from, to), in order.
-function inOrder(text, pieces, from, to) {
+// Where the pieces end when they are all in text[from, to), in order; -1 when they aren't.
+function endOf(text, pieces, from, to) {
   let at = from;
   for (const piece of pieces) {
     const i = text.indexOf(piece, at);
-    if (i < 0 || i + piece.length > to) return false;
+    if (i < 0 || i + piece.length > to) return -1;
     at = i + piece.length;
   }
-  return true;
+  return at;
 }
 
+// Whether the pieces are in text[from, to), in order.
+const inOrder = (text, pieces, from, to) => endOf(text, pieces, from, to) >= 0;
+
+// The text within 5 lines of a cited line: [from, to).
+const around = (lines, line) => [indexAtLine(lines, line - 5), indexAtLine(lines, line + 6)];
+
 // Whether the pieces are within 5 lines of a cited line, in a file's text or its code.
-const near = ({ text, lines }, line, pieces) =>
-  inOrder(text, pieces, indexAtLine(lines, line - 5), indexAtLine(lines, line + 6));
+const near = ({ text, lines }, line, pieces) => inOrder(text, pieces, ...around(lines, line));
+
+// A tag as markup writes one, of any name, or a JSX fragment's (<>, </>): where a text on the
+// screen starts or ends. tagAt is the length of the one at text[i], 0 when there is none.
+const TAG = new RegExp(String.raw`^(?:<\/?>|<\/[A-Za-z][\w.:-]*\s*>|<[A-Za-z][\w.:-]*(?:\s+${ATTRIBUTE})*\s*\/?>)`);
+const tagAt = (text, i) => (text.slice(i, i + 300).match(TAG) || [""])[0].length;
+
+// The text that text[start, end) sits in, as the code writes it: from the quote or tag before it
+// to the quote or tag after it, passing over {…} (a template's ${…}, JSX's {…}) and over a '
+// between two letters (Couldn't), unless the one before is Python's f, r, b or u (f'…'). A ' or "
+// string ends at its line, but where strings were joined with +; a ` string, and a text between
+// tags, may go on over lines. { before, after, whole, at }: the text before and after, all of it
+// and the line it starts on; or null when no such ends hold it on both sides, as on a line of a
+// .properties file or of unquoted YAML.
+function textAround({ text, lines, joins }, start, end) {
+  const isQuote = (i) => text[i] === '"' || text[i] === "`" || (text[i] === "'"
+    && !(/\p{L}/u.test(text[i - 1] || "") && /\p{L}/u.test(text[i + 1] || "")
+      && !/(?:^|[^\p{L}\p{N}_])[bfru]{1,2}$/iu.test(text.slice(Math.max(0, i - 3), i))));
+  // The brace that closes (step 1) or opens (step -1) the one at i, within 500 characters; -1 when none.
+  const pair = (i, step) => {
+    let depth = 0;
+    for (let k = i; k >= 0 && k < text.length && Math.abs(k - i) <= 500; k += step) {
+      if (text[k] === text[i]) depth++;
+      else if ("{}".includes(text[k]) && --depth === 0) return k;
+    }
+    return -1;
+  };
+  const oneLine = (a, b) => {
+    for (let k = a + 1; k <= b; k++) if (lines[k] !== lines[k - 1] && !joins.has(k)) return false;
+    return true;
+  };
+  let from = start - 1;
+  for (; from >= 0; from--) {
+    const k = text[from] === "}" ? pair(from, -1) : -1;
+    if (k >= 0) from = k;
+    else if (text[from] === "<" || text[from] === ">" || isQuote(from)) break;
+  }
+  let to = end;
+  for (; to < text.length; to++) {
+    const k = text[to] === "{" ? pair(to, 1) : -1;
+    if (k >= 0) to = k;
+    else if (text[to] === "<" || text[to] === ">" || isQuote(to)) break;
+  }
+  const lt = from >= 0 && text[from] === ">" ? text.lastIndexOf("<", from) : -1;
+  const opens = from >= 0 && (text[from] === "`"
+    || (text[from] === ">" ? lt >= 0 && tagAt(text, lt) === from - lt + 1 : text[from] !== "<" && oneLine(from, start)));
+  const closes = to < text.length && (text[to] === "`"
+    || (text[to] === "<" ? tagAt(text, to) > 0 : text[to] !== ">" && oneLine(end - 1, to)));
+  if (!opens || !closes) return null;
+  let first = from + 1;
+  while (text[first] === " ") first++;
+  return { before: text.slice(from + 1, start), after: text.slice(end, to), whole: text.slice(first, to).trim(), at: lines[first] };
+}
+
+// Code that puts a value into a text, where a message has a placeholder: ${x}, {x}, {{x}}, #{x},
+// %{x}, $x, :x, %d, %1$s, %(x)s, and Swift's \(x), read as (x).
+const SLOT = String.raw`(?:[$#%]?\{(?:[^{}]|\{[^{}]*\})*\}|\$[A-Za-z_]\w*|:[A-Za-z_]\w*|%(?:\d+\$|\([\w.]+\))?[-+ 0#]*\d*(?:\.\d+)?[A-Za-z@]|\([\w.]+\))`;
+const SLOTS_AT_END = new RegExp(String.raw`(?:${SLOT}\s*)+$`, "u");
+const SLOTS_AT_START = new RegExp(String.raw`^(?:\s*${SLOT})+`, "u");
+const wordy = (text) => /[\p{L}\p{N}]/u.test(text);
+
+// Where the pieces sit near the cited lines only as part of a longer text, with letters or digits
+// before or after them in the same string or between the same tags: the first such place; null
+// when they are somewhere whole, or in no text that ends as textAround reads it. Before a message
+// that starts with a placeholder, the code that puts its value in is passed over, and after one
+// that ends with one.
+function partOf(cites, pieces, slotFirst, slotLast) {
+  let part = null;
+  for (const cite of cites) {
+    const { text, lines } = cite.file;
+    const [from, to] = around(lines, cite.line);
+    for (let i = text.indexOf(pieces[0], from); i >= 0; i = text.indexOf(pieces[0], i + 1)) {
+      const end = endOf(text, pieces, i, to);
+      if (end < 0) break;
+      const held = textAround(cite.file, i, end);
+      const cut = held && (wordy(slotFirst ? held.before.replace(SLOTS_AT_END, "") : held.before)
+        || wordy(slotLast ? held.after.replace(SLOTS_AT_START, "") : held.after));
+      if (!cut) return null;
+      if (!part) part = { cite, ...held };
+    }
+  }
+  return part;
+}
 
 // Where the pieces start elsewhere in the file: within 11 lines if they are anywhere, else spread
 // further apart; 0 when they aren't in the file.
@@ -390,10 +482,20 @@ function checkNa(id, where, na) {
 
 // A message must be in the code near one of its `from`s, word for word between its placeholders.
 // A `from` means the code says it, `want` or not; a planned message that isn't in the code yet
-// should drop its `from`.
+// should drop its `from`. A message found there only as part of a longer text ("saved" where the
+// app says "Not saved") gets a warning with the whole text; not an error, as an app may put a
+// sentence together from pieces.
 function checkMessage(id, o, cites) {
-  const pieces = piecesOf(String(o.message).normalize("NFC"), PLACEHOLDER);
-  if (!pieces.length || cites.some((cite) => near(cite.file, cite.line, pieces))) return;
+  const message = String(o.message).normalize("NFC");
+  const pieces = piecesOf(message, PLACEHOLDER);
+  if (!pieces.length) return;
+  const found = cites.filter((cite) => near(cite.file, cite.line, pieces));
+  if (found.length) {
+    const ends = message.split(PLACEHOLDER).map((piece) => piece.trim());
+    const part = partOf(found, pieces, ends[0] === "", ends[ends.length - 1] === "");
+    if (part) warn(id, `outcome ${quote(o.id)}: message is only part of what ${part.cite.name}:${part.at} says: ${quote(part.whole)}`);
+    return;
+  }
   for (const cite of cites) {
     const at = lineOf(cite.file, pieces);
     if (at) { warn(id, `outcome ${quote(o.id)}: message is at line ${at} now, not near ${cite.entry}`); return; }
