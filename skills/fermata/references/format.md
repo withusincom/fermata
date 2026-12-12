@@ -159,7 +159,7 @@ fermata.screen("S-02", {
     <div class="wf-bar">
       <button type="button" class="wf-link" data-n="1">← Book list</button>
     </div>
-    <h1 class="wf-title">Demian reading club</h1>
+    <h1 class="wf-title">(Book title) reading club</h1>
     <div class="wf-area" data-n="2">Next meeting date, place, pages to read</div>
     <button type="button" class="wf-button is-primary" data-n="3" style="margin-top:auto">Write a review</button>
   `,
@@ -385,7 +385,7 @@ On any spec's page the user can also leave notes: change a text of the table (a 
 { "id": 3, "at": "2026-12-08T12:00:00.000Z", "screen": "S-01", "part": "4", "outcome": "to-seats", "field": "message", "from": "Go see the seats", "to": "See seats" }
 { "id": 4, "at": "2026-12-08T12:00:00.000Z", "screen": "S-01", "part": "4", "memo": "Please take this button out" }
 { "id": 5, "at": "2026-12-08T12:00:00.000Z", "screen": "S-01", "part": "2", "question": "CLAUDE.md: lock after 5 wrong passwords / code: no lock — which is right?", "answer": "Don't lock, as today (Recommended)" }
-{ "id": 6, "at": "2026-12-08T12:00:00.000Z", "screen": "S-02", "add": { "n": "4", "path": "1", "tag": "h1", "class": "wf-title", "text": "Demian reading club", "rect": [16, 68, 341, 28] }, "memo": "It's the club's name. Pressing it should open the club's introduction" }
+{ "id": 6, "at": "2026-12-08T12:00:00.000Z", "screen": "S-02", "add": { "n": "4", "path": "1", "tag": "h1", "class": "wf-title", "text": "(Book title) reading club", "rect": [16, 68, 341, 28] }, "memo": "It's the club's name. Pressing it should open the club's introduction" }
 ```
 
 `from` is the spec's text and `to` the user's; `line`, from 1, says which line of the field; a note on the screen itself, or on one of its own outcomes, has no `part`. `question` is the `unsure`'s text as the spec has it, and `answer` the choice picked or the text written; it has `outcome` when the question is an outcome's. `add` names the element by its place in the screen's `html` (`path`, each element's place among its parent's from 0, `>` between; `setup: true` when setup drew it), with its tag, class, text and box on the screen, and `inside`, the number of the part it is in: it takes its number inside that part's, a number inside a number, as each row's button of a numbered list does; a place pressed on the screen's frame itself has `at`, the point. A memo shows in that box, with the answers `serve.mjs --reply` gives it; they stay in `fermata/.serve/talk.json` after `--done`. Notes aren't in the spec yet, so they show in the page's one color too, dashed: a changed text underlined, a new number ringed. A sent note can't be changed on the page any more, and shows until `--done` reloads the page. Look's images and walks carry none of them.
