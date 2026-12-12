@@ -565,17 +565,20 @@ async function main() {
         }
       }
     }
-    // The window's size. When the browser gives no answer, it is asked once more in the same tab
-    // before the shot fails: a tab started afresh would lose a login kept in this one.
-    async function resize(width, height) {
-      Object.assign(tab, { width, height });
-      const size = { width, height, deviceScaleFactor: 1, mobile: false };
+    // A call that, when the browser gives no answer, is asked once more in the same tab before the
+    // shot fails: a tab started afresh would lose a login kept in this one.
+    async function twice(method, params) {
       try {
-        return await send("Emulation.setDeviceMetricsOverride", size);
+        return await send(method, params);
       } catch (err) {
         if (!err.late || drive.gone()) throw err;
-        return send("Emulation.setDeviceMetricsOverride", size);
+        return send(method, params);
       }
+    }
+    // The window's size, asked twice.
+    async function resize(width, height) {
+      Object.assign(tab, { width, height });
+      return twice("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
     }
     // Lets the page run for `budget` ms of the browser's virtual time, which stands still while a
     // request is pending, so a page is waited for until its data is in. A request that never ends
@@ -626,9 +629,10 @@ async function main() {
       const { errorText } = await send("Page.navigate", { url }, SHOT_TIMEOUT_MS);
       return errorText || null;
     }
-    // The window as it is, or beyond it, within `clip`. Returns the image's size in bytes.
+    // The window as it is, or beyond it, within `clip`, asked twice: seen on Windows, the browser
+    // gave no image of a page that kept a request open in 15 s. Returns the image's size in bytes.
     async function screenshot(file, clip = null) {
-      const { data } = await send("Page.captureScreenshot", clip ? { format: "png", captureBeyondViewport: true, clip } : { format: "png" });
+      const { data } = await twice("Page.captureScreenshot", clip ? { format: "png", captureBeyondViewport: true, clip } : { format: "png" });
       const image = Buffer.from(data, "base64");
       writeFileSync(file, image);
       return image.length;
