@@ -1,4 +1,4 @@
-> This folder is a fermata example. The spec is [fermata/index.html](fermata/index.html). It is a translation of the Korean example in [../seat-booking](../seat-booking), which the fermata skill wrote in four requests. There, only the test account's address was changed; the runtime files are kept at the current release.
+> This folder is a fermata example. The spec is [fermata/index.html](fermata/index.html). It is a translation of the Korean example in [../seat-booking](../seat-booking), which the fermata skill wrote in four requests. Since then, the test account's address was changed, the screens of the detailed feature (S-03 to S-06) were brought to the current format by hand (each part's description, preconditions, and the cases it can't have, with a few cases added or sorted again), and the shared rules (S-07) and what My bookings does when opened without logging in were written from the code; the runtime files are kept at the current release.
 
 # Grab a Seat
 
