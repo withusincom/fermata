@@ -6,8 +6,12 @@
 // on, the screen's setup hears nothing, the innermost element under the pointer is tinted and
 // takes the next number, dashed, in a numbered part or round one too, the box's first line moving
 // it to an element round it; a numbered element is picked, and the screen's frame asks for
-// something there. None of it in look mode, print or the export. One browser and one serve.mjs for
-// the whole file, started again once, at the same port, by the last test.
+// something there. None of it in look mode, print or the export. The box fits a low window, takes
+// no more than a memo holds, keeps both texts when a send fails while more is written, keeps its
+// talk where it is read, opens from the keyboard, waits with the dots for a memo another tab sent,
+// and keeps an answer that comes before the server's word on a send. One browser and one serve.mjs
+// for the whole file, the server started again once, at the same port, by the test of an answer
+// given while it was stopped.
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -936,6 +940,232 @@ describe("the talk box and adding a number", { skip: SKIP, timeout: 180000 }, ()
     server = await startServe(p.root, Number(port));
     assert.equal(server.address, served);
     await tab.until(`document.querySelector(".fm-talk-ai")`, 15000);
+    assert.deepEqual((await island()).talk, [["fm-talk-me", "Does it save a draft too?"], ["fm-talk-ai", "No: only what is saved."]]);
+  });
+
+  // Whether the box's first line, the line to write in and Send are inside the box, and the box
+  // in the window; how tall the line to write in is, and whether it scrolls.
+  const fits = () => tab.eval(`(() => {
+    const box = document.querySelector(".fm-ask").getBoundingClientRect();
+    const field = document.querySelector(".fm-ask-field");
+    const inside = [".fm-ask-head", ".fm-ask-field", ".fm-ask-send"].map((s) => {
+      const r = document.querySelector(s).getBoundingClientRect();
+      return r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5;
+    });
+    return { inside, inWindow: box.top >= 0 && box.bottom <= document.documentElement.clientHeight, field: Math.round(field.getBoundingClientRect().height), scrolls: field.scrollHeight > field.clientHeight };
+  })()`);
+
+  test("in a low window, the box's first line, the line to write in and Send stay in the box however much is written: the line scrolls, and what was said gets what is left", async () => {
+    await fresh("#S-01", 390, 300);
+    await mark();
+    await press(badge(2));
+    await write("Does it save a draft too?");
+    await enter();
+    await tab.until(sentAll);
+    await write("One\nTwo\nThree\nFour\nFive\nSix");
+    const low = await fits();
+    assert.deepEqual(low.inside, [true, true, true], JSON.stringify(low));
+    assert.ok(low.inWindow && low.scrolls, JSON.stringify(low));
+    // A tall window again: the line as tall as five lines, as ever.
+    await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: false });
+    await tab.until(`document.documentElement.clientHeight === 800`);
+    await sleep(100);
+    const tall = await fits();
+    assert.deepEqual([tall.inside, tall.field], [[true, true, true], 116], JSON.stringify(tall));
+  });
+
+  test("the line to write in takes no more than a memo holds, 2,000 characters, so none is cut off as it is sent", async () => {
+    await fresh();
+    await mark();
+    await press(badge(2));
+    await write("a".repeat(2011));
+    assert.equal(await tab.eval(`document.querySelector(".fm-ask-field").value.length`), 2000);
+    await enter();
+    await tab.until(sentAll);
+    assert.equal(JSON.parse(p.read(NOTES)).notes[0].memo, "a".repeat(2000));
+    assert.deepEqual((await island()).field, ["Ask, or say what to change", ""]);
+    // Words put back in it can be more (two boxes' after a reload, a send that failed and what was
+    // written meanwhile): the first 2,000 go, and the rest stays, to send next.
+    await tab.eval(`document.querySelector(".fm-ask-field").value = ${q(`${"b".repeat(1500)}\n\n${"c".repeat(700)}`)}, true`);
+    await enter();
+    await tab.until(`document.querySelectorAll(".fm-talk-me").length === 2 && !document.querySelector(".fm-talk-me.is-sending")`);
+    assert.equal(JSON.parse(p.read(NOTES)).notes[1].memo, `${"b".repeat(1500)}\n\n${"c".repeat(498)}`);
+    assert.deepEqual((await island()).field, ["Ask, or say what to change", "c".repeat(202)]);
+  });
+
+  test("a send that fails while more is written keeps both, the memo first and a line between: in the same box, in a box left meanwhile, and in one left and opened again", async () => {
+    await fresh();
+    await mark();
+    await press(badge(2));
+    // Each POST held until the test makes it fail.
+    await tab.eval(`(() => {
+      const real = window.fetch;
+      window.fetch = (url, options) => (options && options.method === "POST"
+        ? new Promise((done, fail) => { window.fail = () => fail(new TypeError("Failed to fetch")); })
+        : real(url, options));
+      return true;
+    })()`);
+    const failing = async (first) => {
+      await tab.eval("window.fail = null, true");
+      await write(first);
+      await enter();
+      await tab.until("window.fail");
+    };
+    const field = (text) => tab.until(`document.querySelector(".fm-ask-field").value === ${q(text)}`);
+    // In the same box.
+    await failing("Does it save a draft?");
+    await write("And a copy?");
+    await tab.eval("window.fail(), true");
+    await tab.until(`document.querySelector(".fm-ask-send").textContent === "Couldn't send"`);
+    assert.deepEqual(await island(), { head: [["fm-num is-rough", "2"], ["fm-ask-name", "Save"]], talk: [], field: ["Ask, or say what to change", "Does it save a draft?\n\nAnd a copy?"], send: "Couldn't send" });
+    // In a box left for another part meanwhile: both are there as it opens again.
+    await tab.eval(`document.querySelector(".fm-ask-field").value = "", true`);
+    await failing("Is it saved at once?");
+    await write("Or on leaving?");
+    await press(badge(1));
+    await tab.eval("window.fail(), true");
+    await sleep(50);
+    await press(badge(2));
+    await field("Is it saved at once?\n\nOr on leaving?");
+    // In a box left and opened again while it was sent: both, in the box open.
+    await tab.eval(`document.querySelector(".fm-ask-field").value = "", true`);
+    await failing("Where does it go?");
+    await write("To the list?");
+    await press(badge(1));
+    await press(badge(2));
+    await tab.eval("window.fail(), true");
+    await field("Where does it go?\n\nTo the list?");
+    assert.deepEqual((await island()).talk, []);
+  });
+
+  // A memo posted as the page posts one, as from another tab.
+  const postMemo = (note) => tab.eval(`fetch("/__fermata/notes", { method: "POST", headers: { "Content-Type": "application/json", "X-Fermata": "notes" }, body: JSON.stringify({ notes: [${q(note)}] }) }).then((reply) => reply.status)`);
+
+  test("the talk drawn again stays where it is being read: it goes to its end only from its end, or as the user sends", async () => {
+    await fresh();
+    await mark();
+    await press(badge(2));
+    await write("What does Save keep?");
+    await enter();
+    await tab.until(sentAll);
+    await serve("--reply", "1", Array.from({ length: 30 }, (_, i) => `Line ${i + 1} of what it keeps.`).join("\n"), "fermata");
+    await tab.until(`document.querySelector(".fm-talk-ai")`);
+    const log = () => tab.eval(`(() => { const l = document.querySelector(".fm-talk"); return { top: Math.round(l.scrollTop), end: Math.round(l.scrollHeight - l.clientHeight) }; })()`);
+    // Until the talk is drawn again after what then does.
+    const drawn = async (then) => {
+      await tab.eval(`document.querySelector(".fm-talk > li").dataset.old = "1", true`);
+      await then();
+      await tab.until(`!document.querySelector(".fm-talk > li").dataset.old`);
+    };
+    let at = await log();
+    assert.ok(at.end > 100 && at.top === at.end, `the answer came in view at the end: ${JSON.stringify(at)}`);
+    // Read from the top: another part's memo and its answer leave it there.
+    await tab.eval(`document.querySelector(".fm-talk").scrollTop = 0, true`);
+    await drawn(() => postMemo({ screen: "S-01", part: "1", memo: "Is the name needed?" }));
+    assert.equal((await log()).top, 0);
+    await drawn(() => serve("--reply", "2", "Yes.", "fermata"));
+    assert.equal((await log()).top, 0);
+    // At the end, it stays at the end as an answer comes.
+    await tab.eval(`document.querySelector(".fm-talk").scrollTop = 1e6, true`);
+    await drawn(() => serve("--reply", "1", "And the draft, until it is saved.", "fermata"));
+    at = await log();
+    assert.ok(at.top === at.end, JSON.stringify(at));
+    // The line to write in, growing, leaves it at the end, and so does the box opened again with
+    // more than a line written in it.
+    await write("Is the draft kept\nafter a reload,\nor only\nuntil the tab closes?");
+    at = await log();
+    assert.ok(at.top === at.end, `writing: ${JSON.stringify(at)}`);
+    await press(badge(1));
+    await press(badge(2));
+    at = await log();
+    assert.ok(at.top === at.end, `opened again: ${JSON.stringify(at)}`);
+    await tab.eval(`document.querySelector(".fm-ask-field").value = "", true`);
+    // Read from the top, a memo sent goes to the end, to show it.
+    await tab.eval(`document.querySelector(".fm-talk").scrollTop = 0, true`);
+    await write("Thanks");
+    await enter();
+    await tab.until(`document.querySelectorAll(".fm-talk-me").length === 2 && !document.querySelector(".fm-talk-me.is-sending")`);
+    at = await log();
+    assert.ok(at.top === at.end, JSON.stringify(at));
+  });
+
+  test("a part's number in the table and the screen's id take the keyboard's focus, as buttons named as the box they open; Enter or Space opens it, as a press does", async () => {
+    await fresh();
+    assert.deepEqual(await tab.eval(`[...document.querySelectorAll(".fm-head .fm-id, .fm-table .fm-num")].map((el) => [el.textContent, el.tabIndex, el.getAttribute("role"), el.getAttribute("aria-haspopup"), el.getAttribute("aria-label")])`),
+      [["S-01", 0, "button", "dialog", "S-01 Plans"], ["1", 0, "button", "dialog", "1 Name"], ["2", 0, "button", "dialog", "2 Save"], ["3", 0, "button", "dialog", "3 Plan list"]]);
+    assert.deepEqual(await tab.eval(`[document.querySelector(".fm-badges").getAttribute("aria-hidden"), [...document.querySelectorAll(".fm-badge")].filter((b) => b.tabIndex >= 0).length]`), ["true", 0], "the layer of numbers on the screen stays out of it");
+    // Tab from the page's top until the focus is on what the selector finds.
+    const tabTo = async (selector) => {
+      await tab.eval(`document.activeElement && document.activeElement.blur(), true`);
+      for (let i = 0; i < 40; i++) {
+        await key("Tab", "Tab", 9);
+        if (await tab.eval(`document.activeElement.matches(${q(selector)})`)) return true;
+      }
+      return false;
+    };
+    const ring = () => tab.eval(`(() => { const el = document.activeElement; const s = getComputedStyle(el); return [el.matches(":focus-visible"), s.outlineStyle, s.outlineWidth]; })()`);
+    // The screen's id: in focus, ringed; Enter opens the screen's box, ready to write in.
+    assert.ok(await tabTo(".fm-head .fm-id"), "Tab reaches the screen's id");
+    assert.deepEqual(await ring(), [true, "solid", "2px"]);
+    await enter();
+    assert.deepEqual(await island(), { head: [["fm-id", "S-01"], ["fm-ask-name", "Plans"]], talk: [], field: ["Ask, or say what to change", ""], send: "Send" });
+    assert.equal(await tab.eval(`document.activeElement.className`), "fm-ask-field");
+    await escape();
+    assert.equal(await island(), null);
+    // A part's number: Space opens its box and picks it, and types nothing; Enter on it again
+    // closes the box, as a second press does.
+    assert.ok(await tabTo('.fm-table .fm-row[data-row="2"] .fm-num'), "Tab reaches a part's number");
+    assert.deepEqual(await ring(), [true, "solid", "2px"]);
+    await key(" ", "Space", 32, " ");
+    assert.deepEqual(await island(), { head: [["fm-num is-rough", "2"], ["fm-ask-name", "Save"]], talk: [], field: ["Ask, or say what to change", ""], send: "Send" });
+    assert.deepEqual(await picked(), { rows: ["2"], id: false });
+    await tab.eval(`document.querySelector('.fm-table .fm-row[data-row="2"] .fm-num').focus(), true`);
+    await enter();
+    assert.equal(await island(), null);
+    assert.deepEqual(await picked(), { rows: [], id: false });
+  });
+
+  test("a memo sent from another tab of the same spec waits for an answer with the dots in this tab too", async () => {
+    await fresh();
+    await mark();
+    await press(badge(2));
+    const other = await browser.open(`${served}#S-01`, { width: 1280, height: 800 });
+    try {
+      await other.until(`document.querySelector('.fm-table .fm-row[data-row="2"] .fm-num')`);
+      await other.eval(`(() => {
+        document.querySelector('.fm-table .fm-row[data-row="2"] .fm-num').click();
+        document.querySelector(".fm-ask-field").value = "Does it save a draft too?";
+        document.querySelector(".fm-ask-form").requestSubmit();
+        return true;
+      })()`);
+      await other.until(`document.querySelector(".fm-talk-me") && !document.querySelector(".fm-talk-me.is-sending")`);
+      await tab.until(`document.querySelector(".fm-talk-me")`);
+      await tab.until(`document.querySelector(".fm-talk-wait")`, 2500);
+      assert.deepEqual((await island()).talk, [["fm-talk-me", "Does it save a draft too?"], ["fm-talk-wait", ""]]);
+    } finally {
+      await other.close();
+    }
+  });
+
+  test("an answer that comes while the server's word on the send is on its way stays when that word comes", async () => {
+    await fresh();
+    await mark();
+    await press(badge(2));
+    // The server takes the memo at once; its word back is held until the test lets it go.
+    await tab.eval(`(() => {
+      const real = window.fetch;
+      window.fetch = (url, options) => (options && options.method === "POST"
+        ? real(url, options).then((reply) => new Promise((done) => { window.release = () => done(reply); }))
+        : real(url, options));
+      return true;
+    })()`);
+    await write("Does it save a draft too?");
+    await enter();
+    await tab.until("window.release");
+    await serve("--reply", "1", "No: only what is saved.", "fermata");
+    await tab.until(`document.querySelector(".fm-talk-ai")`);
+    await tab.eval("window.release(), true");
+    await tab.until(`!document.querySelector(".fm-talk-me.is-sending")`);
     assert.deepEqual((await island()).talk, [["fm-talk-me", "Does it save a draft too?"], ["fm-talk-ai", "No: only what is saved."]]);
   });
 });

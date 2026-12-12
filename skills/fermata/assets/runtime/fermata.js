@@ -34,8 +34,10 @@
  * screen, a ring on its badge and its row's number, and its block in the spec on a light gray
  * ground with an ink rule down its left, its row scrolled into view (the panel opened first), or,
  * from the table, the part; and the talk box opens for it (below). The screen's id opens it for
- * the screen, its own block on the same ground. The same number again, Esc, or another screen
- * lets it go; another state of the screen keeps it. None of it on paper or in look mode.
+ * the screen, its own block on the same ground. The numbers in the table and the screen's id take
+ * the keyboard's focus too, and Enter or Space presses them. The same number again, Esc, or
+ * another screen lets it go; another state of the screen keeps it. None of it on paper or in look
+ * mode.
  * What isn't in the app yet shows in the page's one color (--fm-want in fermata.css): the `want`
  * tag, the number of a part with a `want` on itself or an outcome, a box around a part with its
  * own, and a dot beside the id of a screen that has a `want` or is new. Look mode shows none of it.
@@ -793,7 +795,7 @@
     return h("section", { class: "fm-spec" },
       h("div", { class: "fm-own" },
         h("header", { class: "fm-head" },
-          h("span", { class: idClass, text: id }),
+          h("span", Object.assign({ class: idClass, text: id }, opensTalk(id, def.name))),
           h("span", { class: "fm-head-text" },
             textField("h1", null, def.name || id, textOf(def.name) !== null && at({ field: "name" })),
             meta && h("span", { class: "fm-ver", text: meta }))),
@@ -987,6 +989,12 @@
     return places.length && shown ? { shown, places } : { shown: text, places: [] };
   }
 
+  // What a part's number in the table, or the screen's id in its head, is to the keyboard and to
+  // screen readers: a button, in the order of Tab, named as the talk box it opens (its number or
+  // id, and its name); Enter and Space press it (listenForPicks). Not in look mode, where nothing
+  // in the spec is pressed.
+  const opensTalk = (label, name) => !LOOK && { tabindex: "0", role: "button", "aria-haspopup": "dialog", "aria-label": [label, name].filter(Boolean).join(" ") };
+
   // A part as a block of the table: on its first line its number, name and kind; under them, as
   // wide as the table, what describes it. rough: its row isn't whole yet (roughParts).
   function itemRow(id, n, item, none, rough) {
@@ -1022,7 +1030,7 @@
     const numClass = ["fm-num", wantOn(item) && "is-want", rough && "is-rough", ...markClasses(partMark(id, n))].filter(Boolean).join(" ");
     return h("div", { class: "fm-row", "data-row": n },
       h("div", { class: "fm-row-head" },
-        h("span", { class: numClass, text: n }),
+        h("span", Object.assign({ class: numClass, text: n }, opensTalk(n, item.name))),
         h("span", { class: "fm-item", title: placesOf(item.from) },
           textField("strong", null, item.name || "", textOf(item.name) !== null && at({ field: "name" })),
           item.kind && h("span", { class: "fm-kind", text: T.kind[item.kind] || item.kind }))),
@@ -1623,7 +1631,9 @@
   // view; a number in the table picks its part and brings the part into the window. Either opens
   // the talk box for it, and the screen's id for the screen; a number to add (dashed) for it. The
   // number picked already, pressed again, lets it go and closes the box; so does Esc, unless it
-  // ends a change to a text. Not in look mode: nothing there is pressed but the screen's own parts.
+  // ends a change to a text. A number in the table and the screen's id, in focus, are pressed with
+  // Enter or Space too (opensTalk). Not in look mode: nothing there is pressed but the screen's own
+  // parts.
   function listenForPicks() {
     document.addEventListener("click", (event) => {
       const s = current;
@@ -1648,6 +1658,14 @@
       if (n != null) pressPart(s, n, Boolean(row));
     });
     document.addEventListener("keydown", (event) => {
+      const s = current;
+      const el = event.target instanceof Element ? event.target : null;
+      if ((event.key === "Enter" || event.key === " ") && el && s && s.spec && s.spec.contains(el) && el.matches(".fm-row-head .fm-num, .fm-head .fm-id")) {
+        if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+        event.preventDefault(); // Space would scroll the page, and neither types in the box it opens
+        el.click();
+        return;
+      }
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || editing) return;
       if (island) { event.preventDefault(); closeIsland(); } else if (current && current.pick != null) pick(current, null);
     });
@@ -1819,7 +1837,9 @@
   // serve.mjs --show sends { screen, n } to every open page: go there, and point at n.
   // A screen this page doesn't have is ignored. serve.mjs --done sends { reload: true }; a memo
   // sent, or an answer --reply gave one, { talk: entry }; --notes or --wait that printed notes,
-  // how far the agent has read them, { read: id }.
+  // how far the agent has read them, { read: id }. A memo this page knows nothing of, as one sent
+  // from another tab, isn't among the notes it read: it reads them again, so the memo waits for
+  // an answer here too.
   function follow(path) {
     const events = new EventSource(path);
     // After reloading for --done, the server sends its last --show again, as to any page that
@@ -1840,7 +1860,14 @@
       let ask = null;
       try { ask = JSON.parse(event.data); } catch (err) { return; }
       if (ask && ask.reload === true) { reloadForNotes(event.lastEventId); return; }
-      if (ask && ask.talk && typeof ask.talk === "object") { if (NOTES_ON) takeTalk([ask.talk], false); return; }
+      if (ask && ask.talk && typeof ask.talk === "object") {
+        if (!NOTES_ON) return;
+        const id = String(ask.talk.id);
+        const known = talk.some((e) => String(e.id) === id) || sent.some((n) => String(n.id) === id);
+        takeTalk([ask.talk], false);
+        if (!known && notesUrl) loadSent();
+        return;
+      }
       if (ask && typeof ask.read === "number") { if (NOTES_ON) { takeRead(ask.read); drawTalk(); } return; }
       const skipping = skip;
       skip = null;
@@ -2662,11 +2689,19 @@
     return `${p.screen}\n${of}`;
   }
 
-  // The talk as the server keeps it, or an entry of it (an event, a send): in the order of ids.
+  // The talk as the server keeps it (whole: from a send, or read), or an entry of it (an event): in
+  // the order of ids. The whole talk is as the server had it when it answered, and an event may
+  // have come since: an entry this page has with more answers stays as it is here, and so does
+  // one newer than any the server had.
   function takeTalk(list, whole) {
     const fine = list.filter((e) => e && typeof e.screen === "string" && typeof e.memo === "string");
-    if (whole) talk = fine;
-    else for (const entry of fine) talk = talk.filter((e) => String(e.id) !== String(entry.id)).concat(entry);
+    if (whole) {
+      const answers = (e) => (Array.isArray(e.replies) ? e.replies.length : 0);
+      const here = new Map(talk.map((e) => [String(e.id), e]));
+      const newest = fine.reduce((most, e) => Math.max(most, Number(e.id) || 0), 0);
+      talk = fine.map((e) => { const had = here.get(String(e.id)); return had && answers(had) > answers(e) ? had : e; })
+        .concat(talk.filter((e) => (Number(e.id) || 0) > newest));
+    } else for (const entry of fine) talk = talk.filter((e) => String(e.id) !== String(entry.id)).concat(entry);
     talk.sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0));
     drawTalk();
     if (current && current.root) current.schedule();
@@ -2739,7 +2774,8 @@
     const close = h("button", { type: "button", class: "fm-ask-close", title: T.close, "aria-label": T.close, text: "×" });
     const head = h("header", { class: "fm-ask-head" }, kids, close);
     const log = h("ol", { class: "fm-talk", "aria-live": "polite" });
-    const field = h("textarea", { class: "fm-ask-field", rows: "1", placeholder: hint, "aria-label": hint });
+    // It takes no more than a memo holds, so nothing written is cut off as it is sent.
+    const field = h("textarea", { class: "fm-ask-field", rows: "1", maxlength: String(NOTE_CHARS), placeholder: hint, "aria-label": hint });
     const send = h("button", { type: "submit", class: "fm-ask-send", text: talkUrl ? T.send : T.copy });
     const form = h("form", { class: "fm-ask-form" }, field, send);
     const box = h("section", { class: "fm-ask", role: "dialog", "aria-label": headLabel(place, kids) }, head, log, form);
@@ -2747,7 +2783,7 @@
     island = { box, head, place, steps, log, field, send, sending: null, timer: 0, wake: 0 };
     document.body.append(box);
     document.documentElement.classList.add("fm-asking");
-    drawTalk();
+    drawTalk(true);
     fitField();
     field.focus({ preventScroll: true });
     if (current) { markPick(current); if (current.root) { current.schedule(); showHover(current, null); } }
@@ -2786,14 +2822,18 @@
     return Number.isNaN(at) ? 0 : at + UNREAD_MS - now;
   }
 
-  // What was said at the box's place, in turn, the newest last and in view. A memo not answered
-  // yet: the dots, or a faint line in their place once it is clear the AI hasn't read it, drawn
-  // again when that may change; one the AI is done with and didn't answer, a check after it, with
-  // only a name for screen readers.
-  function drawTalk() {
+  // What was said at the box's place, in turn, the newest last. A memo not answered yet: the
+  // dots, or a faint line in their place once it is clear the AI hasn't read it, drawn again when
+  // that may change; one the AI is done with and didn't answer, a check after it, with only a name
+  // for screen readers. Drawn again, it stays where it was read, and goes on to its end only when
+  // it was at its end already, or when the user sends (toEnd), or as the box opens.
+  function drawTalk(toEnd) {
     if (!island) return;
     if (island.steps && waitingAdd(island.place)) { island.steps = null; drawHead(); } // sent: it stays where it is
     clearTimeout(island.wake);
+    const { log } = island;
+    const top = log.scrollTop;
+    const atEnd = toEnd === true || log.hidden || log.scrollHeight - log.clientHeight - top <= 2;
     const waiting = waitingIds();
     const key = threadOf(island.place, null);
     const now = Date.now();
@@ -2817,12 +2857,12 @@
       } else lines.push(h("li", { class: "fm-talk-unread", text: T.unread }));
     }
     if (island.sending != null) { lines.push(h("li", { class: "fm-talk-me is-sending", text: island.sending }), dots()); busy = true; }
-    island.log.replaceChildren(...lines);
-    island.log.hidden = !lines.length;
-    island.log.setAttribute("aria-busy", String(busy));
+    log.replaceChildren(...lines);
+    log.hidden = !lines.length;
+    log.setAttribute("aria-busy", String(busy));
     if (wake < Infinity) island.wake = setTimeout(drawTalk, wake + 20);
     placeIsland();
-    island.log.scrollTop = island.log.scrollHeight;
+    log.scrollTop = atEnd ? log.scrollHeight : top;
   }
 
   // At the window's bottom, in the middle of what the spec's panel leaves of it, at most 480px
@@ -2846,7 +2886,7 @@
     box.style.width = `${width}px`;
     box.style.left = `${x}px`;
     box.style.bottom = `${bottom}px`;
-    box.style.maxHeight = `${Math.max(160, Math.min(440, Math.round(viewHeight * 0.45)))}px`;
+    box.style.maxHeight = `${islandMost()}px`;
     document.documentElement.style.setProperty("--fm-island", `${Math.ceil(box.offsetHeight + bottom + 16)}px`);
     // The spec beside the device or in the panel takes the room only when it scrolls: one that
     // fits stays in the middle of its height, where it was.
@@ -2856,12 +2896,24 @@
     }
   }
 
-  // The line to write in grows with what is written, up to five lines; then it scrolls.
+  // How tall the box may be: 45% of the window's height, from 160px to 440px.
+  const islandMost = () => Math.max(160, Math.min(440, Math.round(document.documentElement.clientHeight * 0.45)));
+
+  // The line to write in grows with what is written, up to five lines, and no taller than the box
+  // leaves it under its first line and what was said (its padding, which doesn't shrink, counted
+  // whether it shows yet or not), so the line and Send stay in the box in a low window, and what
+  // was said gets what is left; past that, it scrolls. What was said, at its end, stays at its end
+  // as the line takes more of the box or less.
   function fitField() {
-    const { field } = island;
+    const { box, head, log, field } = island;
+    const atEnd = log.scrollHeight - log.clientHeight - log.scrollTop <= 2;
+    const style = getComputedStyle(log);
+    const room = islandMost() - (box.offsetHeight - box.clientHeight) - head.offsetHeight
+      - (parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)) - (field.parentElement.offsetHeight - field.offsetHeight);
     field.style.height = "auto";
-    field.style.height = `${Math.min(field.scrollHeight + 2, 116)}px`;
+    field.style.height = `${Math.max(36, Math.min(field.scrollHeight + 2, 116, Math.floor(room)))}px`;
     placeIsland();
+    if (atEnd) log.scrollTop = log.scrollHeight;
   }
 
   // A word on Send for a while: Copied, or that sending failed.
@@ -2874,10 +2926,15 @@
 
   // Send: served, the words as a memo at the box's place, at once; they show at once, and stay
   // in the line to write in when they can't be sent. Opened as a file, the memo copied as a note.
+  // The line takes NOTE_CHARS characters, but words put back in it (restoreIsland) can be more:
+  // the first NOTE_CHARS go, and the rest stays in the line, to send next.
   async function sendAsk() {
     const box = island;
     if (!box || box.sending != null) return;
-    const memo = Array.from(box.field.value.replace(/\r\n?/g, "\n").trim()).slice(0, NOTE_CHARS).join("");
+    const whole = box.field.value;
+    const chars = Array.from(whole.replace(/\r\n?/g, "\n").trim());
+    const memo = chars.slice(0, NOTE_CHARS).join("").trimEnd();
+    const rest = chars.slice(NOTE_CHARS).join("").trimStart();
     if (!memo) return;
     const { place } = box;
     const note = Object.assign({ screen: place.screen }, place.part != null ? { part: place.part } : {}, place.add ? { add: place.add } : {}, { memo });
@@ -2886,17 +2943,17 @@
         if (place.add && place.add.n != null && !copied.some((c) => placeId(c) === placeId(place))) copied.push({ screen: place.screen, add: place.add });
         if (island !== box) return;
         drawTalk();
-        box.field.value = "";
+        box.field.value = rest;
         fitField();
         flash(T.copied);
       }, box.field);
       return;
     }
     box.sending = memo;
-    box.field.value = "";
+    box.field.value = rest;
     typed.delete(placeId(place));
     fitField();
-    drawTalk();
+    drawTalk(true);
     let body = null;
     try {
       const reply = await fetch(notesUrl, {
@@ -2913,13 +2970,20 @@
       takeSent(body);
       return;
     }
-    if (island === box) {
-      if (!box.field.value.trim()) box.field.value = memo;
+    // Not sent: the words go back to the box's place, in the box open there (this one, or one
+    // opened there again meanwhile) or kept for it (typed). Alone, as they were written, the rest
+    // left in the line included; with words written there meanwhile, before them, a line between.
+    const id = placeId(place);
+    const open = island && placeId(island.place) === id ? island : null;
+    const later = open ? open.field.value : typed.get(id) || "";
+    const back = !later.trim() || later === rest ? whole : `${memo}\n\n${later}`;
+    if (open) {
+      open.field.value = back;
       fitField();
       drawTalk();
       flash(T.sendFailed);
     } else {
-      typed.set(placeId(place), memo);
+      typed.set(id, back);
     }
   }
 
@@ -2964,7 +3028,8 @@
         closeIsland();
       }
     });
-    window.addEventListener("resize", placeIsland);
+    // A window of another height leaves the line to write in another room.
+    window.addEventListener("resize", () => { if (island) fitField(); });
   }
 
   // The box open as --done reloads the page, to open again after (restoreIsland): its place,
