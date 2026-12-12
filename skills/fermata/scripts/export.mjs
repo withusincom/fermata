@@ -170,7 +170,23 @@ async function main() {
   // Each unit, and what to make of it: a view is the page at one state of one screen.
   const exportDir = join(dir, "export");
   const svgDir = join(exportDir, "svg");
-  const safe = (text) => text.replace(/[^\w.-]/g, "_");
+  const safe = (text) => text.replace(/[^\p{L}\p{M}\p{N}_.-]/gu, "_");
+  // The names of a screen's states after the first in its files' names (<id>--<name>): each key
+  // made safe, letters and digits of any language kept, and when two come out the same (a b and
+  // a_b, or Error and error, one file where the system doesn't tell case apart), the later one's
+  // with -2, -3 and on, never another state's name. look.mjs names its images the same way.
+  const stateNames = (keys) => {
+    const same = (name) => name.normalize("NFC").toLowerCase();
+    const plain = new Set(keys.map((key) => same(safe(key))));
+    const used = new Set();
+    return new Map(keys.map((key) => {
+      const base = safe(key);
+      let name = base;
+      for (let n = 2; used.has(same(name)) || (name !== base && plain.has(same(name))); n++) name = `${base}-${n}`;
+      used.add(same(name));
+      return [key, name];
+    }));
+  };
   const units = [];
   const views = [];
   const notes = [];
@@ -193,7 +209,8 @@ async function main() {
       continue;
     }
     views.push({ unit, key: keys[0] ?? null, first: true, file: svg ? join(svgDir, `${id}.svg`) : null });
-    for (const key of keys.slice(1)) views.push({ unit, key, first: false, file: svg ? join(svgDir, `${id}--${safe(key)}.svg`) : null });
+    const names = stateNames(keys.slice(1));
+    for (const key of keys.slice(1)) views.push({ unit, key, first: false, file: svg ? join(svgDir, `${id}--${names.get(key)}.svg`) : null });
   }
   for (const view of views) view.unit.views.push(view);
 

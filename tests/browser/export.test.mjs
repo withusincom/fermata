@@ -2,8 +2,8 @@
 // state, which a browser reads as SVG, made of shapes and text only, with the parts, marks and
 // numbers in their groups and its boxes where the page draws them; a scoped run that keeps the
 // other screens' files, a whole run that removes those of screens gone and keeps a file of the
-// user's, units with no screen and skeletons, the spec's other files as they were and no temporary
-// file left. One browser for each
+// user's, units with no screen and skeletons, states a file name can't hold as they are each in a
+// file of its own, the spec's other files as they were and no temporary file left. One browser for each
 // run of export.mjs, and one of the tests' own to read the files and the page.
 
 import assert from "node:assert/strict";
@@ -14,7 +14,7 @@ import { pathToFileURL } from "node:url";
 import { after, before, describe, test } from "node:test";
 import { SKILL, project, removeDir, scriptAsync, tempDir } from "../helpers.mjs";
 import { launch } from "./cdp.mjs";
-import { RUN_MS, SKIP } from "./support.mjs";
+import { NAMED_STATES, RUN_MS, SKIP, STATE_FILES, STATES } from "./support.mjs";
 
 const WANT = "#d13d00"; // --fm-want in fermata.css
 // The wireframe's own grays (--wf-* in fermata.css, after Figma's Simple Design System).
@@ -283,6 +283,34 @@ describe("export.mjs on a spec", { skip: SKIP, timeout: 4 * RUN_MS }, () => {
     assert.ok(statSync(p.path("fermata/export/Plans screen spec.pdf")).size > 0);
     for (const name of ["S-03.svg", "S-04.svg"]) assert.equal(svgOf(name), first.get(name), name);
     assert.equal(svgOf("S-99.svg"), "<svg/>");
+  });
+});
+
+describe("export.mjs on states a file name can't hold as they are", { skip: SKIP, timeout: 2 * RUN_MS }, () => {
+  let p;
+  let run;
+  before(async () => {
+    p = project(null, NAMED_STATES);
+    run = await exporter(["fermata", "--svg"], p.root);
+  });
+  after(() => p?.remove());
+
+  test("an SVG for each state, named as look.mjs names its images, and as many files as it says", () => {
+    assert.equal(run.code, 0, run.out + run.err);
+    assert.deepEqual(run.lines, [
+      "fermata export: fermata/ — all screens, SVG",
+      ...STATE_FILES.map((name) => join("fermata", "export", "svg", `${name}.svg`)),
+      `${STATE_FILES.length} files: ${STATE_FILES.length} SVGs`,
+    ]);
+    const files = readdirSync(p.path("fermata/export/svg")).map((name) => name.normalize("NFC")).sort();
+    assert.deepEqual(files, STATE_FILES.map((name) => `${name}.svg`).sort());
+  });
+
+  test("each state's SVG is of that state", () => {
+    Object.values(STATES).forEach((title, i) => {
+      const svg = readFileSync(p.path("fermata/export/svg", `${STATE_FILES[i]}.svg`), "utf8");
+      assert.deepEqual(textsOf(group(svg, "screen")), [title], STATE_FILES[i]);
+    });
   });
 });
 
