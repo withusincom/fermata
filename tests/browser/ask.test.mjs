@@ -1033,4 +1033,55 @@ describe("the talk box and adding a number", { skip: SKIP, timeout: 180000 }, ()
     await field("Where does it go?\n\nTo the list?");
     assert.deepEqual((await island()).talk, []);
   });
+
+  // A memo posted as the page posts one, as from another tab.
+  const postMemo = (note) => tab.eval(`fetch("/__fermata/notes", { method: "POST", headers: { "Content-Type": "application/json", "X-Fermata": "notes" }, body: JSON.stringify({ notes: [${q(note)}] }) }).then((reply) => reply.status)`);
+
+  test("the talk drawn again stays where it is being read: it goes to its end only from its end, or as the user sends", async () => {
+    await fresh();
+    await mark();
+    await press(badge(2));
+    await write("What does Save keep?");
+    await enter();
+    await tab.until(sentAll);
+    await serve("--reply", "1", Array.from({ length: 30 }, (_, i) => `Line ${i + 1} of what it keeps.`).join("\n"), "fermata");
+    await tab.until(`document.querySelector(".fm-talk-ai")`);
+    const log = () => tab.eval(`(() => { const l = document.querySelector(".fm-talk"); return { top: Math.round(l.scrollTop), end: Math.round(l.scrollHeight - l.clientHeight) }; })()`);
+    // Until the talk is drawn again after what then does.
+    const drawn = async (then) => {
+      await tab.eval(`document.querySelector(".fm-talk > li").dataset.old = "1", true`);
+      await then();
+      await tab.until(`!document.querySelector(".fm-talk > li").dataset.old`);
+    };
+    let at = await log();
+    assert.ok(at.end > 100 && at.top === at.end, `the answer came in view at the end: ${JSON.stringify(at)}`);
+    // Read from the top: another part's memo and its answer leave it there.
+    await tab.eval(`document.querySelector(".fm-talk").scrollTop = 0, true`);
+    await drawn(() => postMemo({ screen: "S-01", part: "1", memo: "Is the name needed?" }));
+    assert.equal((await log()).top, 0);
+    await drawn(() => serve("--reply", "2", "Yes.", "fermata"));
+    assert.equal((await log()).top, 0);
+    // At the end, it stays at the end as an answer comes.
+    await tab.eval(`document.querySelector(".fm-talk").scrollTop = 1e6, true`);
+    await drawn(() => serve("--reply", "1", "And the draft, until it is saved.", "fermata"));
+    at = await log();
+    assert.ok(at.top === at.end, JSON.stringify(at));
+    // The line to write in, growing, leaves it at the end, and so does the box opened again with
+    // more than a line written in it.
+    await write("Is the draft kept\nafter a reload,\nor only\nuntil the tab closes?");
+    at = await log();
+    assert.ok(at.top === at.end, `writing: ${JSON.stringify(at)}`);
+    await press(badge(1));
+    await press(badge(2));
+    at = await log();
+    assert.ok(at.top === at.end, `opened again: ${JSON.stringify(at)}`);
+    await tab.eval(`document.querySelector(".fm-ask-field").value = "", true`);
+    // Read from the top, a memo sent goes to the end, to show it.
+    await tab.eval(`document.querySelector(".fm-talk").scrollTop = 0, true`);
+    await write("Thanks");
+    await enter();
+    await tab.until(`document.querySelectorAll(".fm-talk-me").length === 2 && !document.querySelector(".fm-talk-me.is-sending")`);
+    at = await log();
+    assert.ok(at.top === at.end, JSON.stringify(at));
+  });
 });

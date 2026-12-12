@@ -2748,7 +2748,7 @@
     island = { box, head, place, steps, log, field, send, sending: null, timer: 0, wake: 0 };
     document.body.append(box);
     document.documentElement.classList.add("fm-asking");
-    drawTalk();
+    drawTalk(true);
     fitField();
     field.focus({ preventScroll: true });
     if (current) { markPick(current); if (current.root) { current.schedule(); showHover(current, null); } }
@@ -2787,14 +2787,18 @@
     return Number.isNaN(at) ? 0 : at + UNREAD_MS - now;
   }
 
-  // What was said at the box's place, in turn, the newest last and in view. A memo not answered
-  // yet: the dots, or a faint line in their place once it is clear the AI hasn't read it, drawn
-  // again when that may change; one the AI is done with and didn't answer, a check after it, with
-  // only a name for screen readers.
-  function drawTalk() {
+  // What was said at the box's place, in turn, the newest last. A memo not answered yet: the
+  // dots, or a faint line in their place once it is clear the AI hasn't read it, drawn again when
+  // that may change; one the AI is done with and didn't answer, a check after it, with only a name
+  // for screen readers. Drawn again, it stays where it was read, and goes on to its end only when
+  // it was at its end already, or when the user sends (toEnd), or as the box opens.
+  function drawTalk(toEnd) {
     if (!island) return;
     if (island.steps && waitingAdd(island.place)) { island.steps = null; drawHead(); } // sent: it stays where it is
     clearTimeout(island.wake);
+    const { log } = island;
+    const top = log.scrollTop;
+    const atEnd = toEnd === true || log.hidden || log.scrollHeight - log.clientHeight - top <= 2;
     const waiting = waitingIds();
     const key = threadOf(island.place, null);
     const now = Date.now();
@@ -2818,12 +2822,12 @@
       } else lines.push(h("li", { class: "fm-talk-unread", text: T.unread }));
     }
     if (island.sending != null) { lines.push(h("li", { class: "fm-talk-me is-sending", text: island.sending }), dots()); busy = true; }
-    island.log.replaceChildren(...lines);
-    island.log.hidden = !lines.length;
-    island.log.setAttribute("aria-busy", String(busy));
+    log.replaceChildren(...lines);
+    log.hidden = !lines.length;
+    log.setAttribute("aria-busy", String(busy));
     if (wake < Infinity) island.wake = setTimeout(drawTalk, wake + 20);
     placeIsland();
-    island.log.scrollTop = island.log.scrollHeight;
+    log.scrollTop = atEnd ? log.scrollHeight : top;
   }
 
   // At the window's bottom, in the middle of what the spec's panel leaves of it, at most 480px
@@ -2863,15 +2867,18 @@
   // The line to write in grows with what is written, up to five lines, and no taller than the box
   // leaves it under its first line and what was said (its padding, which doesn't shrink, counted
   // whether it shows yet or not), so the line and Send stay in the box in a low window, and what
-  // was said gets what is left; past that, it scrolls.
+  // was said gets what is left; past that, it scrolls. What was said, at its end, stays at its end
+  // as the line takes more of the box or less.
   function fitField() {
     const { box, head, log, field } = island;
+    const atEnd = log.scrollHeight - log.clientHeight - log.scrollTop <= 2;
     const style = getComputedStyle(log);
     const room = islandMost() - (box.offsetHeight - box.clientHeight) - head.offsetHeight
       - (parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)) - (field.parentElement.offsetHeight - field.offsetHeight);
     field.style.height = "auto";
     field.style.height = `${Math.max(36, Math.min(field.scrollHeight + 2, 116, Math.floor(room)))}px`;
     placeIsland();
+    if (atEnd) log.scrollTop = log.scrollHeight;
   }
 
   // A word on Send for a while: Copied, or that sending failed.
@@ -2911,7 +2918,7 @@
     box.field.value = rest;
     typed.delete(placeId(place));
     fitField();
-    drawTalk();
+    drawTalk(true);
     let body = null;
     try {
       const reply = await fetch(notesUrl, {
