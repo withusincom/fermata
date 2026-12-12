@@ -938,4 +938,35 @@ describe("the talk box and adding a number", { skip: SKIP, timeout: 180000 }, ()
     await tab.until(`document.querySelector(".fm-talk-ai")`, 15000);
     assert.deepEqual((await island()).talk, [["fm-talk-me", "Does it save a draft too?"], ["fm-talk-ai", "No: only what is saved."]]);
   });
+
+  // Whether the box's first line, the line to write in and Send are inside the box, and the box
+  // in the window; how tall the line to write in is, and whether it scrolls.
+  const fits = () => tab.eval(`(() => {
+    const box = document.querySelector(".fm-ask").getBoundingClientRect();
+    const field = document.querySelector(".fm-ask-field");
+    const inside = [".fm-ask-head", ".fm-ask-field", ".fm-ask-send"].map((s) => {
+      const r = document.querySelector(s).getBoundingClientRect();
+      return r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5;
+    });
+    return { inside, inWindow: box.top >= 0 && box.bottom <= document.documentElement.clientHeight, field: Math.round(field.getBoundingClientRect().height), scrolls: field.scrollHeight > field.clientHeight };
+  })()`);
+
+  test("in a low window, the box's first line, the line to write in and Send stay in the box however much is written: the line scrolls, and what was said gets what is left", async () => {
+    await fresh("#S-01", 390, 300);
+    await mark();
+    await press(badge(2));
+    await write("Does it save a draft too?");
+    await enter();
+    await tab.until(sentAll);
+    await write("One\nTwo\nThree\nFour\nFive\nSix");
+    const low = await fits();
+    assert.deepEqual(low.inside, [true, true, true], JSON.stringify(low));
+    assert.ok(low.inWindow && low.scrolls, JSON.stringify(low));
+    // A tall window again: the line as tall as five lines, as ever.
+    await tab.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: false });
+    await tab.until(`document.documentElement.clientHeight === 800`);
+    await sleep(100);
+    const tall = await fits();
+    assert.deepEqual([tall.inside, tall.field], [[true, true, true], 116], JSON.stringify(tall));
+  });
 });

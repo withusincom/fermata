@@ -2846,7 +2846,7 @@
     box.style.width = `${width}px`;
     box.style.left = `${x}px`;
     box.style.bottom = `${bottom}px`;
-    box.style.maxHeight = `${Math.max(160, Math.min(440, Math.round(viewHeight * 0.45)))}px`;
+    box.style.maxHeight = `${islandMost()}px`;
     document.documentElement.style.setProperty("--fm-island", `${Math.ceil(box.offsetHeight + bottom + 16)}px`);
     // The spec beside the device or in the panel takes the room only when it scrolls: one that
     // fits stays in the middle of its height, where it was.
@@ -2856,11 +2856,20 @@
     }
   }
 
-  // The line to write in grows with what is written, up to five lines; then it scrolls.
+  // How tall the box may be: 45% of the window's height, from 160px to 440px.
+  const islandMost = () => Math.max(160, Math.min(440, Math.round(document.documentElement.clientHeight * 0.45)));
+
+  // The line to write in grows with what is written, up to five lines, and no taller than the box
+  // leaves it under its first line and what was said (its padding, which doesn't shrink, counted
+  // whether it shows yet or not), so the line and Send stay in the box in a low window, and what
+  // was said gets what is left; past that, it scrolls.
   function fitField() {
-    const { field } = island;
+    const { box, head, log, field } = island;
+    const style = getComputedStyle(log);
+    const room = islandMost() - (box.offsetHeight - box.clientHeight) - head.offsetHeight
+      - (parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)) - (field.parentElement.offsetHeight - field.offsetHeight);
     field.style.height = "auto";
-    field.style.height = `${Math.min(field.scrollHeight + 2, 116)}px`;
+    field.style.height = `${Math.max(36, Math.min(field.scrollHeight + 2, 116, Math.floor(room)))}px`;
     placeIsland();
   }
 
@@ -2964,7 +2973,8 @@
         closeIsland();
       }
     });
-    window.addEventListener("resize", placeIsland);
+    // A window of another height leaves the line to write in another room.
+    window.addEventListener("resize", () => { if (island) fitField(); });
   }
 
   // The box open as --done reloads the page, to open again after (restoreIsland): its place,
