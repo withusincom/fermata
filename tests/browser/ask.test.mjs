@@ -6,8 +6,12 @@
 // on, the screen's setup hears nothing, the innermost element under the pointer is tinted and
 // takes the next number, dashed, in a numbered part or round one too, the box's first line moving
 // it to an element round it; a numbered element is picked, and the screen's frame asks for
-// something there. None of it in look mode, print or the export. One browser and one serve.mjs for
-// the whole file, started again once, at the same port, by the last test.
+// something there. None of it in look mode, print or the export. The box fits a low window, takes
+// no more than a memo holds, keeps both texts when a send fails while more is written, keeps its
+// talk where it is read, opens from the keyboard, waits with the dots for a memo another tab sent,
+// and keeps an answer that comes before the server's word on a send. One browser and one serve.mjs
+// for the whole file, the server started again once, at the same port, by the test of an answer
+// given while it was stopped.
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -1141,5 +1145,27 @@ describe("the talk box and adding a number", { skip: SKIP, timeout: 180000 }, ()
     } finally {
       await other.close();
     }
+  });
+
+  test("an answer that comes while the server's word on the send is on its way stays when that word comes", async () => {
+    await fresh();
+    await mark();
+    await press(badge(2));
+    // The server takes the memo at once; its word back is held until the test lets it go.
+    await tab.eval(`(() => {
+      const real = window.fetch;
+      window.fetch = (url, options) => (options && options.method === "POST"
+        ? real(url, options).then((reply) => new Promise((done) => { window.release = () => done(reply); }))
+        : real(url, options));
+      return true;
+    })()`);
+    await write("Does it save a draft too?");
+    await enter();
+    await tab.until("window.release");
+    await serve("--reply", "1", "No: only what is saved.", "fermata");
+    await tab.until(`document.querySelector(".fm-talk-ai")`);
+    await tab.eval("window.release(), true");
+    await tab.until(`!document.querySelector(".fm-talk-me.is-sending")`);
+    assert.deepEqual((await island()).talk, [["fm-talk-me", "Does it save a draft too?"], ["fm-talk-ai", "No: only what is saved."]]);
   });
 });

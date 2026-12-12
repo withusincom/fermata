@@ -10,6 +10,7 @@
 - Spec page: in a narrow window, the bar for your changes to the table no longer comes up over the talk box's Send, and Send takes one press while you are still changing a text in the table.
 - Spec page: what you wrote in a talk box and didn't send is still there after the page reloads as the agent finishes, in the boxes you had closed and on other screens too.
 - Spec page: a question in the talk box that your agent hasn't read a few seconds after you sent it says so, with what to tell it in chat, in place of the three dots; one it finished without answering gets a small check; and an answer that came while the page was cut off from the server shows once it is back.
+- Spec page: in a low window the talk box keeps its line to write in and Send inside it; the line takes no more than a memo holds, instead of cutting a longer one as it is sent; a send that fails while you write more keeps both texts; the talk stays where you are reading as answers come; a part's number in the table and the screen's id open the box from the keyboard; a question sent from another tab waits with the dots in every tab; and an answer that comes before the server's word on a send is no longer dropped.
 
 ## 0.1.0 (2026-12-11)
 

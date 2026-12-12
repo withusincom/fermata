@@ -2689,11 +2689,19 @@
     return `${p.screen}\n${of}`;
   }
 
-  // The talk as the server keeps it, or an entry of it (an event, a send): in the order of ids.
+  // The talk as the server keeps it (whole: from a send, or read), or an entry of it (an event): in
+  // the order of ids. The whole talk is as the server had it when it answered, and an event may
+  // have come since: an entry this page has with more answers stays as it is here, and so does
+  // one newer than any the server had.
   function takeTalk(list, whole) {
     const fine = list.filter((e) => e && typeof e.screen === "string" && typeof e.memo === "string");
-    if (whole) talk = fine;
-    else for (const entry of fine) talk = talk.filter((e) => String(e.id) !== String(entry.id)).concat(entry);
+    if (whole) {
+      const answers = (e) => (Array.isArray(e.replies) ? e.replies.length : 0);
+      const here = new Map(talk.map((e) => [String(e.id), e]));
+      const newest = fine.reduce((most, e) => Math.max(most, Number(e.id) || 0), 0);
+      talk = fine.map((e) => { const had = here.get(String(e.id)); return had && answers(had) > answers(e) ? had : e; })
+        .concat(talk.filter((e) => (Number(e.id) || 0) > newest));
+    } else for (const entry of fine) talk = talk.filter((e) => String(e.id) !== String(entry.id)).concat(entry);
     talk.sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0));
     drawTalk();
     if (current && current.root) current.schedule();
