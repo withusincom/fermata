@@ -1,8 +1,8 @@
 fermata.screen("S-01", {
   name: "Log in",
   purpose: "Someone who wants to book logs in with an email and password. Five wrong passwords lock that email for 10 minutes.",
-  version: 2,
-  updated: "2026-12-09",
+  version: 3,
+  updated: "2026-12-12",
   source: "src/screens/login.js",
   route: "#/login",
   states: { ok: "Normal", locked: "Locked (10 min after 5 misses)" },
@@ -63,10 +63,11 @@ fermata.screen("S-01", {
       screen.outcome("locked", { minutes: 10 });
     }
 
+    // The Locked state opens as after 5 wrong passwords for this email, so another email can still log in.
     if (screen.state === "locked") {
       screen.el(1).value = OK_EMAIL;
+      lockedEmail[OK_EMAIL] = true;
       lock();
-      return;
     }
 
     screen.on(4, "click", () => {

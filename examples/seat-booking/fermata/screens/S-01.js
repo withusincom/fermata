@@ -1,8 +1,8 @@
 fermata.screen("S-01", {
   name: "로그인",
   purpose: "예약하려는 사람이 이메일과 비밀번호로 로그인하는 화면. 같은 이메일로 비밀번호를 5번 틀리면 10분 동안 로그인할 수 없다.",
-  version: 2,
-  updated: "2026-12-09",
+  version: 3,
+  updated: "2026-12-12",
   source: "src/screens/login.js",
   route: "#/login",
   states: { ok: "정상", locked: "잠김 (5번 틀린 뒤 10분)" },
@@ -63,10 +63,11 @@ fermata.screen("S-01", {
       screen.outcome("locked", { minutes: 10 });
     }
 
+    // 잠김 상태는 이 이메일로 5번 틀린 뒤처럼 연다. 다른 이메일로는 여전히 로그인할 수 있다.
     if (screen.state === "locked") {
       screen.el(1).value = OK_EMAIL;
+      lockedEmail[OK_EMAIL] = true;
       lock();
-      return;
     }
 
     screen.on(4, "click", () => {
