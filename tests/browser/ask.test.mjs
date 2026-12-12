@@ -801,7 +801,7 @@ describe("the talk box and adding a number", { skip: SKIP, timeout: 180000 }, ()
       await serve("--notes", "fermata");
       await tab.eval("window.before = true");
       assert.equal((await serve("--done", "fermata")).code, 0);
-      await tab.until(`!window.before && document.querySelector(".fm-ask")`);
+      await tab.until(`!window.before && document.querySelector(".fm-ask") && [...document.querySelectorAll(".fm-badge")].some((b) => b.style.left)`);
       assert.deepEqual((await island()).field, ["Ask, or say what to change", "Does it save a draft?"], "the open box, as it was");
       await mark();
       await press(badge(1));
