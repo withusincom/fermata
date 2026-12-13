@@ -1,5 +1,6 @@
 // Shared by the browser tests: whether they run, look.mjs run with a count of the browsers it
-// started, and a spec written for the test app (../fixtures/cases-app.mjs).
+// started, a spec written for the test app (../fixtures/cases-app.mjs), and a spec whose states
+// a file name can't hold as they are.
 
 import { readdirSync } from "node:fs";
 import { removeDir, scriptAsync, tempDir } from "../helpers.mjs";
@@ -71,3 +72,44 @@ export function appSpec(rows) {
   ].join("\n");
   return files;
 }
+
+// A spec of one phone screen, S-01, whose states' names a file name can't hold as they are: in
+// Korean, alike once a file name holds them (a b and a_b), and alike but for case (Error and
+// error, one file where the system doesn't tell case apart). Each state shows a title of its own,
+// so no two look the same. STATE_FILES: the names export.mjs and look.mjs give their files for
+// them, but the extension, in the states' order.
+export const STATES = { ok: "Default", 오류: "Failed", 로딩: "Loading", "a b": "A space", a_b: "An underscore", Error: "Error, capital", error: "Error, small" };
+export const STATE_FILES = ["S-01", "S-01--오류", "S-01--로딩", "S-01--a_b", "S-01--a_b-2", "S-01--Error", "S-01--error-2"];
+export const NAMED_STATES = {
+  "fermata/screens/S-01.js": [
+    'fermata.screen("S-01", {',
+    '  name: "States",',
+    '  purpose: "A case for the tests.",',
+    '  device: "phone",',
+    "  version: 1,",
+    '  updated: "2026-12-12",',
+    `  states: ${JSON.stringify(STATES)},`,
+    "  html: `<h1 class=\"wf-title\" data-n=\"1\">Default</h1>`,",
+    '  items: { 1: { name: "Title", kind: "display" } },',
+    "  setup(screen) {",
+    `    screen.el(1).textContent = ${JSON.stringify(STATES)}[screen.state];`,
+    "  },",
+    "});",
+    "",
+  ].join("\n"),
+  "fermata/index.html": [
+    "<!doctype html>",
+    '<html lang="en">',
+    "<head>",
+    '  <meta charset="utf-8">',
+    "  <title>States screen spec</title>",
+    '  <link rel="stylesheet" href="runtime/fermata.css">',
+    "</head>",
+    "<body>",
+    '  <script src="runtime/fermata.js"></script>',
+    '  <script src="screens/S-01.js"></script>',
+    "</body>",
+    "</html>",
+    "",
+  ].join("\n"),
+};

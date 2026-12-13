@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.1 (2026-12-13)
+
+- The skill tells the agent to run each of its scripts as one plain command and to write files with its file tools, not through the shell, so Claude Code's permission prompts show commands you can read and allow once.
+- When detailing a feature, the skill marks it "detailed" before running the check, so the check reviews the rows just written instead of skipping them.
+- The check warns when a message is only part of a longer text in the app's code, such as "saved" where the app says "Not saved", and shows the whole text; such a message used to pass.
+- Exporting SVGs of every screen no longer deletes your own files in `export/svg/`: it removes only files named as a screen's or a state's.
+- Export and Look give each state its own file when state names are in another script (오류, 로딩) or differ only in case; such states used to write over each other's SVG and image.
+- Look asks the browser once more, in the same tab, for an image it didn't give within 15 s, instead of failing that shot; seen on Windows on an app's page that keeps a request open.
+- `serve.mjs` moves on to the next port when the system won't let it listen on one from 1024 up (EACCES, which Windows can give for a port another program holds or one it keeps reserved), as it does for a port in use, instead of stopping with "can't listen on 127.0.0.1".
+- Spec page: in a narrow window, the bar for your changes to the table no longer comes up over the talk box's Send, and Send takes one press while you are still changing a text in the table.
+- Spec page: what you wrote in a talk box and didn't send is still there after the page reloads as the agent finishes, in the boxes you had closed and on other screens too.
+- Spec page: a question in the talk box that your agent hasn't read a few seconds after you sent it says so, with what to tell it in chat, in place of the three dots; one it finished without answering gets a small check; and an answer that came while the page was cut off from the server shows once it is back.
+- Spec page: in a low window the talk box keeps its line to write in and Send inside it; the line takes no more than a memo holds, instead of cutting a longer one as it is sent; a send that fails while you write more keeps both texts; the talk stays where you are reading as answers come; a part's number in the table and the screen's id open the box from the keyboard; a question sent from another tab waits with the dots in every tab; and an answer that comes before the server's word on a send is no longer dropped.
+- README: a draft measured on a larger app, how many permission prompts to expect on first use, and how to allow the scripts.
+
 ## 0.1.0 (2026-12-11)
 
 - First release.

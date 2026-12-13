@@ -1,7 +1,8 @@
 // serve.mjs: the spec folder on a local server, and nothing outside it; --show; --background,
 // reused and stopped; an app already answering at --app named before anything is run; notes
-// from the page, taken or refused, waited for, printed and cleared (--notes, --wait, --done); and
-// the talk: each memo kept past --done, answered with --reply, never from a page.
+// from the page, taken or refused, waited for, printed and cleared (--notes, --wait, --done), and
+// how far the agent has read them, told to the open pages; and the talk: each memo kept past
+// --done, which marks it done, answered with --reply, never from a page.
 // Every server here is started by the test, on a port it picked free, and stopped by it, pass or
 // fail; the one started without --port (for --stop with no note of it, which looks from port 4747
 // on) is stopped with --stop and the test's own folder.
@@ -65,9 +66,11 @@ function startServe(args, cwd) {
   });
 }
 
-// A page's stream of events, as a page holds it open: the { screen, n } it is sent, in order.
+// A page's stream of events, as a page holds it open: the { screen, n } it is sent, in order,
+// and each event as it came (raw), its id line and all.
 function followEvents(url) {
   const events = [];
+  const raw = [];
   let buffer = "";
   const req = request(url, (res) => {
     res.setEncoding("utf8");
@@ -75,13 +78,13 @@ function followEvents(url) {
       buffer += text;
       for (let at; (at = buffer.indexOf("\n\n")) >= 0; buffer = buffer.slice(at + 2)) {
         const data = buffer.slice(0, at).split("\n").filter((line) => line.startsWith("data: ")).map((line) => line.slice(6)).join("\n");
-        if (data) events.push(JSON.parse(data));
+        if (data) { events.push(JSON.parse(data)); raw.push(buffer.slice(0, at)); }
       }
     });
   });
   req.on("error", () => {});
   req.end();
-  return { events, close: () => req.destroy() };
+  return { events, raw, close: () => req.destroy() };
 }
 
 // A process with that pid still runs.
@@ -408,7 +411,8 @@ describe("serve.mjs notes", () => {
   const post = (body, headers = { "X-Fermata": "notes" }) => get(notesUrl(), { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
   const kept = () => (existsSync(p.path(NOTES_PATH)) ? JSON.parse(p.read(NOTES_PATH)).notes : null);
   const TALK_PATH = "fermata/.serve/talk.json";
-  const reset = () => { p.write(NOTES_PATH, '{ "notes": [] }\n'); rmSync(p.path("fermata/notes.md"), { force: true }); rmSync(p.path(TALK_PATH), { force: true }); };
+  const READ_PATH = "fermata/.serve/notes-read";
+  const reset = () => { p.write(NOTES_PATH, '{ "notes": [] }\n'); rmSync(p.path("fermata/notes.md"), { force: true }); rmSync(p.path(TALK_PATH), { force: true }); rmSync(p.path(READ_PATH), { force: true }); };
   const talk = () => (existsSync(p.path(TALK_PATH)) ? JSON.parse(p.read(TALK_PATH)).talk : null);
   const replyUrl = () => `${base}__fermata/reply`;
   const postReply = (body, headers = { "X-Fermata": "reply" }) => get(replyUrl(), { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
@@ -433,7 +437,7 @@ describe("serve.mjs notes", () => {
     const stored = kept();
     assert.deepEqual(stored.map(({ at, ...note }) => note), [{ id: 1, ...EDIT }, { id: 2, ...MEMO }]);
     for (const note of stored) assert.ok(!Number.isNaN(Date.parse(note.at)) && note.at.endsWith("Z"), note.at);
-    assert.deepEqual(JSON.parse(String(res.body)), { notes: stored, folder: "fermata/", talk: talk() });
+    assert.deepEqual(JSON.parse(String(res.body)), { notes: stored, folder: "fermata/", talk: talk(), read: 0 });
     assert.equal(p.read("fermata/.serve/.gitignore"), "*\n");
 
     const more = await post({ notes: [{ screen: "S-01", field: "name", from: "Start", to: "Begin" }, { screen: "S-01", part: 3, field: "data", line: 1, from: "The plans on offer", to: "Plans" }] });
@@ -441,7 +445,7 @@ describe("serve.mjs notes", () => {
     assert.deepEqual(kept().map((note) => [note.id, note.field || "memo", note.part]), [[1, "when", "4"], [2, "memo", "2"], [3, "name", undefined], [4, "data", "3"]]);
     const list = await get(notesUrl());
     assert.equal(list.status, 200);
-    assert.deepEqual(JSON.parse(String(list.body)), { notes: kept(), folder: "fermata/" });
+    assert.deepEqual(JSON.parse(String(list.body)), { notes: kept(), folder: "fermata/", read: 0 });
   });
 
   test("a POST without the header, from another site or another name for the server, too big, or not whole, gets 403, 413 or 400, and nothing is written", async () => {
@@ -898,6 +902,113 @@ describe("serve.mjs notes", () => {
       assert.deepEqual(entries.map(({ replies, ...entry }) => [entry, replies.map((r) => r.text)]), [[{ id: 4, at: "2026-12-08T12:00:00.000Z", ...MEMO }, ["네, 뺄게요."]]]);
       assert.equal(script("serve.mjs", ["--reply", "4", "다 뺐어요.", "fermata"], alone.root).code, 0);
       assert.deepEqual(JSON.parse(alone.read(TALK_PATH)).talk[0].replies.map((r) => r.text), ["네, 뺄게요.", "다 뺐어요."]);
+    } finally {
+      alone.remove();
+    }
+  });
+
+  test("how far the agent has read: 0 until --notes or --wait prints notes, then the last id printed, in GET and in the answer to the page's POST; the open pages are told, with no id; --done takes it back to 0", async () => {
+    reset();
+    const readOf = async (query = "") => JSON.parse(String((await get(`${notesUrl()}${query}`)).body)).read;
+    assert.equal(JSON.parse(String((await post({ notes: [EDIT, MEMO] })).body)).read, 0);
+    assert.equal(await readOf(), 0);
+    const page = followEvents(`${base}__fermata/events`);
+    try {
+      await sleep(300);
+      assert.equal((await notes("--notes", "fermata")).code, 0);
+      assert.equal(await readOf(), 2);
+      assert.ok(await until(() => page.events.some((event) => event.read === 2)), JSON.stringify(page.events));
+      // No id: a page back after a break is sent the last --show by its id, which this mustn't be.
+      assert.deepEqual(page.raw.filter((text) => text.includes('"read"')), ['data: {"read":2}']);
+      // A memo after it isn't read yet; --wait prints it, and the pages are told.
+      const later = JSON.parse(String((await post({ notes: [{ screen: "S-02", memo: "later" }] })).body));
+      assert.deepEqual([later.read, later.notes.map((note) => note.id)], [2, [1, 2, 3]]);
+      assert.equal((await notes("--wait", "fermata", "--for", "1")).lines.length, 4);
+      assert.equal(await readOf("?wait=1"), 3);
+      assert.ok(await until(() => page.events.some((event) => event.read === 3)), JSON.stringify(page.events));
+      // --done clears what was read: none of what comes after is read.
+      assert.equal((await notes("--done", "fermata")).code, 0);
+      assert.equal(await readOf(), 0);
+    } finally {
+      page.close();
+    }
+    reset();
+  });
+
+  test("POST /__fermata/read comes from serve.mjs only: from a page, or without its header, it is refused and no page is told; a server's note whose port doesn't answer doesn't hold --notes up", async () => {
+    reset();
+    const port = new URL(base).port;
+    const postRead = (headers) => get(`${base}__fermata/read`, { method: "POST", headers });
+    const page = followEvents(`${base}__fermata/events`);
+    try {
+      await sleep(300);
+      for (const headers of [
+        { "X-Fermata": "read", Origin: `http://127.0.0.1:${port}` },
+        { "X-Fermata": "read", Origin: "http://example.com" },
+        {},
+        { "X-Fermata": "notes" },
+        { "X-Fermata": "read", Host: `example.com:${port}` },
+      ]) {
+        const res = await postRead(headers);
+        assert.equal(res.status, 403, `${JSON.stringify(headers)}: ${res.body}`);
+      }
+      await sleep(200);
+      assert.ok(!page.events.some((event) => "read" in event), JSON.stringify(page.events));
+      const told = await postRead({ "X-Fermata": "read" });
+      assert.equal(told.status, 200);
+      assert.deepEqual(JSON.parse(String(told.body)), { read: 0, pages: 1 });
+      assert.ok(await until(() => page.events.some((event) => event.read === 0)));
+    } finally {
+      page.close();
+    }
+    const alone = project("spec");
+    try {
+      alone.write(NOTES_PATH, JSON.stringify({ notes: [{ id: 1, at: "2026-12-08T12:00:00.000Z", ...MEMO }] }));
+      const gone = await freePort();
+      alone.write(`fermata/.serve/servers/${gone}.json`, JSON.stringify({ port: gone, pid: 999999 }));
+      const run = await scriptAsync("serve.mjs", ["--notes", "fermata"], { cwd: alone.root });
+      assert.equal(run.code, 0, run.err);
+      assert.deepEqual(run.lines, ["fermata notes: 1 from the page (fermata/)", "1  S-01 part 2, memo: 이 버튼은 빼 주세요"]);
+      assert.ok(run.ms < 5000, `took ${run.ms} ms`);
+      assert.equal(alone.read(READ_PATH), "1\n");
+    } finally {
+      alone.remove();
+    }
+  });
+
+  test("--done marks the memos it clears done in the talk, answered or not, through the server and without one; a memo it keeps isn't, nor is a talk it can't read", async () => {
+    reset();
+    assert.equal((await post({ notes: [EDIT, MEMO, { screen: "S-02", memo: "Who sees it?" }] })).status, 200);
+    assert.equal((await notes("--reply", "3", "Everyone.", "fermata")).code, 0);
+    assert.equal((await notes("--notes", "fermata")).code, 0);
+    assert.equal((await post({ notes: [{ screen: "S-02", memo: "later" }] })).status, 200);
+    assert.equal((await notes("--done", "fermata")).code, 0);
+    const marked = talk();
+    assert.deepEqual(marked.map((entry) => [entry.id, typeof entry.done]), [[2, "string"], [3, "string"], [4, "undefined"]]);
+    for (const entry of marked.slice(0, 2)) assert.ok(!Number.isNaN(Date.parse(entry.done)) && entry.done.endsWith("Z"), entry.done);
+    assert.deepEqual(marked[1].replies.map((r) => r.text), ["Everyone."], "its answer stays");
+    // The next --done marks the one left; those marked keep their time.
+    assert.equal((await notes("--done", "fermata")).code, 0);
+    const again = talk();
+    assert.deepEqual(again.slice(0, 2).map((entry) => entry.done), [marked[0].done, marked[1].done]);
+    assert.equal(typeof again[2].done, "string");
+    reset();
+
+    const alone = project("spec");
+    const at = "2026-12-08T12:00:00.000Z";
+    try {
+      alone.write(NOTES_PATH, JSON.stringify({ notes: [{ id: 1, at, ...MEMO }, { id: 2, at, ...EDIT }] }));
+      alone.write(TALK_PATH, JSON.stringify({ talk: [{ id: 1, at, ...MEMO, replies: [] }] }));
+      const run = script("serve.mjs", ["--done", "fermata"], alone.root);
+      assert.equal(run.code, 0, run.err);
+      const [entry] = JSON.parse(alone.read(TALK_PATH)).talk;
+      assert.ok(!Number.isNaN(Date.parse(entry.done)), JSON.stringify(entry));
+      alone.write(NOTES_PATH, JSON.stringify({ notes: [{ id: 3, at, ...MEMO }] }));
+      alone.write(TALK_PATH, "{ not json");
+      const bad = script("serve.mjs", ["--done", "fermata"], alone.root);
+      assert.equal(bad.code, 0, bad.err);
+      assert.deepEqual(bad.lines, ["fermata notes: cleared 1 from fermata/"]);
+      assert.equal(alone.read(TALK_PATH), "{ not json");
     } finally {
       alone.remove();
     }

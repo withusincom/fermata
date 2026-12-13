@@ -1,7 +1,7 @@
 {
   "name": "fermata",
   "description": "Click through every screen before your agent writes the code. fermata draws the screens first, as a screen spec (화면설계서) you can click, with every case, and stops. It builds when you tell it to.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "author": {
     "name": "withusin",
     "url": "https://github.com/withusincom"

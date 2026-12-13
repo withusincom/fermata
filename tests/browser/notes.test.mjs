@@ -23,22 +23,26 @@ const NAME = '.fm-row[data-row="2"] .fm-item .fm-edit'; // S-01's part 2, "Next"
 const WHEN = '.fm-row[data-row="4"] .fm-when'; // S-01's part 4, outcome "compare": "pressed"
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-// serve.mjs at a terminal, resolved once it prints its address.
+// serve.mjs at a terminal, resolved once it prints its address. One that ends first fails with
+// all it printed, its errors too (why it couldn't listen, say).
 function startServe(cwd) {
   return new Promise((done, fail) => {
     const child = spawn(process.execPath, [`${SKILL}/scripts/serve.mjs`, "fermata"], { cwd, windowsHide: true });
     let out = "";
+    let err = "";
     const stop = () => new Promise((ended) => {
       if (child.exitCode !== null || child.signalCode !== null) return ended();
       child.once("exit", () => ended());
       child.kill();
     });
+    child.stderr.setEncoding("utf8").on("data", (text) => { err += text; });
     child.stdout.setEncoding("utf8").on("data", (text) => {
       out += text;
       const m = out.match(/^fermata serve: (http:\/\/\S+\/) serves/m);
       if (m) done({ address: m[1], stop });
     });
-    child.once("exit", (code) => fail(new Error(`serve.mjs ended (${code}): ${out}`)));
+    // On close, not exit: by then its output has all been read.
+    child.once("close", (code) => fail(new Error(`serve.mjs ended (${code}): ${out}${err}`)));
   });
 }
 

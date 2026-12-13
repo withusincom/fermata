@@ -1,8 +1,9 @@
 // export.mjs in a browser: a PDF with a cover and every screen, and an SVG for each screen and
 // state, which a browser reads as SVG, made of shapes and text only, with the parts, marks and
 // numbers in their groups and its boxes where the page draws them; a scoped run that keeps the
-// other screens' files, a whole run that removes those of screens gone, units with no screen and
-// skeletons, the spec's other files as they were and no temporary file left. One browser for each
+// other screens' files, a whole run that removes those of screens gone and keeps a file of the
+// user's, units with no screen and skeletons, states a file name can't hold as they are each in a
+// file of its own, the spec's other files as they were and no temporary file left. One browser for each
 // run of export.mjs, and one of the tests' own to read the files and the page.
 
 import assert from "node:assert/strict";
@@ -13,7 +14,7 @@ import { pathToFileURL } from "node:url";
 import { after, before, describe, test } from "node:test";
 import { SKILL, project, removeDir, scriptAsync, tempDir } from "../helpers.mjs";
 import { launch } from "./cdp.mjs";
-import { RUN_MS, SKIP } from "./support.mjs";
+import { NAMED_STATES, RUN_MS, SKIP, STATE_FILES, STATES } from "./support.mjs";
 
 const WANT = "#d13d00"; // --fm-want in fermata.css
 // The wireframe's own grays (--wf-* in fermata.css, after Figma's Simple Design System).
@@ -148,16 +149,21 @@ describe("export.mjs on a spec", { skip: SKIP, timeout: 4 * RUN_MS }, () => {
   const svgDir = () => p.path("fermata/export/svg");
   const svgOf = (name) => readFileSync(join(svgDir(), name), "utf8");
   let first; // the SVGs the whole run made, before the scoped run
+  const EDITED = '<svg xmlns="http://www.w3.org/2000/svg"><text>edited by hand</text></svg>';
+  let kept; // the user's own SVG after the whole run, or null when it is gone
 
   before(async () => {
     p = project("spec");
-    // SVGs of a screen and a state the spec doesn't have, for the whole run to remove.
+    // SVGs of a screen and a state the spec doesn't have, for the whole run to remove, and one the
+    // user put there, for it to keep.
     p.write("fermata/export/svg/S-99.svg", "<svg/>");
     p.write("fermata/export/svg/S-02--gone.svg", "<svg/>");
+    p.write("fermata/export/svg/custom-edited.svg", EDITED);
     before1 = snapshot(p.root);
     whole = await exporter(["fermata"], p.root);
     after1 = snapshot(p.root);
-    first = new Map(readdirSync(svgDir()).map((name) => [name, svgOf(name)]));
+    kept = readdirSync(svgDir()).includes("custom-edited.svg") ? svgOf("custom-edited.svg") : null;
+    first = new Map(readdirSync(svgDir()).filter((name) => name !== "custom-edited.svg").map((name) => [name, svgOf(name)]));
     p.write("fermata/export/svg/S-99.svg", "<svg/>");
     scoped = await exporter(["fermata", "--feature", "Save a plan"], p.root);
     read = await reader();
@@ -201,6 +207,10 @@ describe("export.mjs on a spec", { skip: SKIP, timeout: 4 * RUN_MS }, () => {
 
   test("a run of all screens removes the SVGs of screens and states the spec doesn't have", () => {
     assert.deepEqual([...first.keys()].sort(), ["S-01.svg", "S-02--failed.svg", "S-02--failedSame.svg", "S-02--same.svg", "S-02.svg", "S-03.svg", "S-04.svg"]);
+  });
+
+  test("a run of all screens keeps a file in svg/ that isn't named as a screen's, as it was", () => {
+    assert.equal(kept, EDITED);
   });
 
   test("each SVG reads as SVG, holds shapes and text only, and is named after its screen", async () => {
@@ -273,6 +283,34 @@ describe("export.mjs on a spec", { skip: SKIP, timeout: 4 * RUN_MS }, () => {
     assert.ok(statSync(p.path("fermata/export/Plans screen spec.pdf")).size > 0);
     for (const name of ["S-03.svg", "S-04.svg"]) assert.equal(svgOf(name), first.get(name), name);
     assert.equal(svgOf("S-99.svg"), "<svg/>");
+  });
+});
+
+describe("export.mjs on states a file name can't hold as they are", { skip: SKIP, timeout: 2 * RUN_MS }, () => {
+  let p;
+  let run;
+  before(async () => {
+    p = project(null, NAMED_STATES);
+    run = await exporter(["fermata", "--svg"], p.root);
+  });
+  after(() => p?.remove());
+
+  test("an SVG for each state, named as look.mjs names its images, and as many files as it says", () => {
+    assert.equal(run.code, 0, run.out + run.err);
+    assert.deepEqual(run.lines, [
+      "fermata export: fermata/ — all screens, SVG",
+      ...STATE_FILES.map((name) => join("fermata", "export", "svg", `${name}.svg`)),
+      `${STATE_FILES.length} files: ${STATE_FILES.length} SVGs`,
+    ]);
+    const files = readdirSync(p.path("fermata/export/svg")).map((name) => name.normalize("NFC")).sort();
+    assert.deepEqual(files, STATE_FILES.map((name) => `${name}.svg`).sort());
+  });
+
+  test("each state's SVG is of that state", () => {
+    Object.values(STATES).forEach((title, i) => {
+      const svg = readFileSync(p.path("fermata/export/svg", `${STATE_FILES[i]}.svg`), "utf8");
+      assert.deepEqual(textsOf(group(svg, "screen")), [title], STATE_FILES[i]);
+    });
   });
 });
 

@@ -278,7 +278,23 @@ async function main() {
 
   const lookDir = join(dir, ".look");
   const page = pathToFileURL(join(dir, "index.html")).href;
-  const safe = (text) => text.replace(/[^\w.-]/g, "_");
+  const safe = (text) => text.replace(/[^\p{L}\p{M}\p{N}_.-]/gu, "_");
+  // The names of a screen's states after the first in its images' names (<id>--<name>): each key
+  // made safe, letters and digits of any language kept, and when two come out the same (a b and
+  // a_b, or Error and error, one file where the system doesn't tell case apart), the later one's
+  // with -2, -3 and on, never another state's name. export.mjs names its SVGs the same way.
+  const stateNames = (keys) => {
+    const same = (name) => name.normalize("NFC").toLowerCase();
+    const plain = new Set(keys.map((key) => same(safe(key))));
+    const used = new Set();
+    return new Map(keys.map((key) => {
+      const base = safe(key);
+      let name = base;
+      for (let n = 2; used.has(same(name)) || (name !== base && plain.has(same(name))); n++) name = `${base}-${n}`;
+      used.add(same(name));
+      return [key, name];
+    }));
+  };
   // A walk's one shot: the presses replayed from the screen, named after the screen and the presses,
   // so the same walk gives the same file and other walks can run at once. The page is told the
   // most of its height a shot takes, so it reads a place on the image as it was shot.
@@ -325,11 +341,12 @@ async function main() {
       else if (hasSource(def)) notes.push(`${id}: no url; add url to shoot it`);
       continue;
     }
+    const files = stateNames(keys.slice(1));
     for (const key of keys.slice(1)) {
       shots.push({
         id, label: named(key), desktop, base,
         url: `${page}?look#${encodeURIComponent(id)}/${encodeURIComponent(key)}`,
-        file: join(lookDir, `${id}--${safe(key)}.png`),
+        file: join(lookDir, `${id}--${files.get(key)}.png`),
       });
     }
   }
@@ -548,17 +565,20 @@ async function main() {
         }
       }
     }
-    // The window's size. When the browser gives no answer, it is asked once more in the same tab
-    // before the shot fails: a tab started afresh would lose a login kept in this one.
-    async function resize(width, height) {
-      Object.assign(tab, { width, height });
-      const size = { width, height, deviceScaleFactor: 1, mobile: false };
+    // A call that, when the browser gives no answer, is asked once more in the same tab before the
+    // shot fails: a tab started afresh would lose a login kept in this one.
+    async function twice(method, params) {
       try {
-        return await send("Emulation.setDeviceMetricsOverride", size);
+        return await send(method, params);
       } catch (err) {
         if (!err.late || drive.gone()) throw err;
-        return send("Emulation.setDeviceMetricsOverride", size);
+        return send(method, params);
       }
+    }
+    // The window's size, asked twice.
+    async function resize(width, height) {
+      Object.assign(tab, { width, height });
+      return twice("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
     }
     // Lets the page run for `budget` ms of the browser's virtual time, which stands still while a
     // request is pending, so a page is waited for until its data is in. A request that never ends
@@ -609,9 +629,10 @@ async function main() {
       const { errorText } = await send("Page.navigate", { url }, SHOT_TIMEOUT_MS);
       return errorText || null;
     }
-    // The window as it is, or beyond it, within `clip`. Returns the image's size in bytes.
+    // The window as it is, or beyond it, within `clip`, asked twice: seen on Windows, the browser
+    // gave no image of a page that kept a request open in 15 s. Returns the image's size in bytes.
     async function screenshot(file, clip = null) {
-      const { data } = await send("Page.captureScreenshot", clip ? { format: "png", captureBeyondViewport: true, clip } : { format: "png" });
+      const { data } = await twice("Page.captureScreenshot", clip ? { format: "png", captureBeyondViewport: true, clip } : { format: "png" });
       const image = Buffer.from(data, "base64");
       writeFileSync(file, image);
       return image.length;

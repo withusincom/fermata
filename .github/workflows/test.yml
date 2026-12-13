@@ -2,11 +2,11 @@
 # The scripts take Node 18 or later on any system; the browser tests use the Chrome each runner has.
 name: test
 
-# Pushes to main only: a pull request's branch runs once, as the pull request, and a new tag
-# doesn't run it again.
+# Pushes to main and develop only: a pull request's branch runs once, as the pull request, and a
+# new tag doesn't run it again.
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
 
 permissions:
@@ -73,8 +73,10 @@ jobs:
           retention-days: 7
 
   # A change to skills/, .claude-plugin/ or plugin.json since the last tag needs a higher version,
-  # and a new version needs its notes in CHANGELOG.md: see CONTRIBUTING.md. The whole history, for
-  # the tags.
+  # and a new version needs its notes in CHANGELOG.md: see CONTRIBUTING.md. Only for main, in a
+  # pull request into it or a push to it: develop gathers changes, and the version goes up on the
+  # way to main. The job runs every time and only its steps are skipped, since "All checks" fails
+  # a skipped job. The whole history, for the tags.
   version:
     name: Version
     runs-on: ubuntu-latest
@@ -87,9 +89,14 @@ jobs:
         with:
           node-version: 22
       - run: node tools/release.mjs --check
+        if: github.base_ref == 'main' || github.ref == 'refs/heads/main'
       - run: node tools/release.mjs --publish --dry-run
+        if: github.base_ref == 'main' || github.ref == 'refs/heads/main'
+      - name: Not into main
+        if: github.base_ref != 'main' && github.ref != 'refs/heads/main'
+        run: echo "The version is checked in pull requests into main, not here."
 
-  # The one check the main branch's rule requires, so a job renamed above needs no change there.
+  # The one check the rules for main and develop require, so a job renamed above needs no change there.
   # It runs whatever the jobs above did, and passes only when each of them passed.
   all:
     name: All checks
