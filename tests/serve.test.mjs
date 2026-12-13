@@ -9,7 +9,7 @@
 
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -780,6 +780,86 @@ describe("serve.mjs notes", () => {
     assert.equal(served.status, 200);
     assert.equal(String(served.body), md());
     await notes("--done", "fermata");
+  });
+
+  test("notes.md gets a line in fermata/.gitignore: the file made with it, or the line added to the user's once; --done never takes it out", async () => {
+    const IGNORE = "fermata/.gitignore";
+    const ignore = () => (existsSync(p.path(IGNORE)) ? p.read(IGNORE) : null);
+    const md = () => existsSync(p.path("fermata/notes.md"));
+    reset();
+    rmSync(p.path(IGNORE), { recursive: true, force: true });
+    try {
+      // None: made with the one line. More notes, --done writing notes.md again with the one that
+      // came in after, and --done removing it, add no second line and take none out.
+      assert.equal((await post({ notes: [EDIT] })).status, 200);
+      assert.equal(ignore(), "notes.md\n");
+      assert.equal((await post({ notes: [MEMO] })).status, 200);
+      assert.equal((await notes("--notes", "fermata")).code, 0);
+      assert.equal((await post({ notes: [{ screen: "S-02", memo: "later" }] })).status, 200);
+      assert.match((await notes("--done", "fermata")).lines[0], /, kept 1 that came in after the last --notes;/);
+      assert.ok(md(), "notes.md written again");
+      assert.equal(ignore(), "notes.md\n");
+      assert.equal((await notes("--done", "fermata")).code, 0);
+      assert.ok(!md(), "notes.md removed");
+      assert.equal(ignore(), "notes.md\n", "--done leaves it as it is");
+
+      // The user's own: kept as it is, with the line added once at its end, after a line break when
+      // it doesn't end with one, and with its CRLF when it has them.
+      for (const [mine, then] of [
+        ["drafts/\n", "drafts/\nnotes.md\n"],
+        ["drafts/", "drafts/\nnotes.md\n"],
+        ["# mine\r\ndrafts/", "# mine\r\ndrafts/\r\nnotes.md\r\n"],
+        ["", "notes.md\n"],
+      ]) {
+        reset();
+        p.write(IGNORE, mine);
+        assert.equal((await post({ notes: [EDIT] })).status, 200);
+        assert.equal((await post({ notes: [MEMO] })).status, 200);
+        assert.equal(ignore(), then, JSON.stringify(mine));
+      }
+      // The line there already, as notes.md or /notes.md, spaces around it or not: left as it is.
+      for (const mine of ["/notes.md\n", "drafts/\r\n  notes.md \r\n", "drafts/\n/notes.md"]) {
+        reset();
+        p.write(IGNORE, mine);
+        assert.equal((await post({ notes: [EDIT] })).status, 200);
+        assert.equal(ignore(), mine, JSON.stringify(mine));
+      }
+      // One that can't be read or written (a folder of that name): the notes are kept all the same.
+      reset();
+      rmSync(p.path(IGNORE), { force: true });
+      mkdirSync(p.path(IGNORE));
+      assert.equal((await post({ notes: [MEMO] })).status, 200);
+      assert.equal(kept().length, 1);
+      assert.ok(md(), "notes.md is there");
+    } finally {
+      reset();
+      rmSync(p.path(IGNORE), { recursive: true, force: true });
+    }
+  });
+
+  const git = spawnSync("git", ["--version"], { encoding: "utf8" });
+  test("git leaves notes.md out, by that line, and would add the rest of the folder", { skip: git.error || git.status !== 0 ? "no git" : false }, () => {
+    const alone = project("spec");
+    try {
+      // git with none of the user's own settings, which might leave notes.md out already.
+      const env = { ...process.env, HOME: alone.root, XDG_CONFIG_HOME: alone.path(".config"), GIT_CONFIG_NOSYSTEM: "1" };
+      const run = (...args) => spawnSync("git", args, { cwd: alone.root, env, encoding: "utf8" });
+      const init = run("init", "-q");
+      assert.equal(init.status, 0, init.stderr);
+      alone.write("fermata/notes.md", "# 2 notes from the spec page, waiting\n");
+      assert.equal(run("check-ignore", "-q", "fermata/notes.md").status, 1, "not left out without the line");
+      alone.write(NOTES_PATH, JSON.stringify({ notes: [{ id: 1, at: "2026-12-08T12:00:00.000Z", ...MEMO }, { id: 2, at: "2026-12-08T12:00:00.000Z", ...EDIT }] }));
+      alone.write("fermata/.serve/notes-read", "1\n");
+      const done = script("serve.mjs", ["--done", "fermata"], alone.root);
+      assert.equal(done.code, 0, done.err);
+      assert.ok(existsSync(alone.path("fermata/notes.md")), "notes.md written again, with the one left");
+      assert.equal(run("check-ignore", "-q", "fermata/notes.md").status, 0);
+      const added = run("add", "-A", "-n").stdout;
+      assert.ok(!added.includes("notes.md") && !added.includes(".serve/"), added);
+      assert.ok(added.includes("'fermata/.gitignore'") && added.includes("'fermata/index.html'"), added);
+    } finally {
+      alone.remove();
+    }
   });
 
   test("a note keeps no control character but its line breaks and tabs, and can't look like another note or a heading", async () => {
