@@ -319,6 +319,8 @@ fermata.screen("S-05", {
 
 A failure or an error says in `text` what stays and what is cleared (`"What was typed stays"`), unless a shared rule does (see A unit with no screen). A move with no `text` is for a part that only moves: a link, a tab.
 
+A message with a count in it reads right for every number, 1 included: `Try again in {minutes} min.` or `Minutes left: {minutes}`, never `Try again in {minutes} minutes.` ("Try again in 1 minutes."). A message has one form, so it can't say "minute" for 1 and "minutes" for other numbers. This doesn't apply to a language whose words keep one form for every number, such as Korean.
+
 ## A number is a row
 
 Each numbered part is one row of a functional spec.
