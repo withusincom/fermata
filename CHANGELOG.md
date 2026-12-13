@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- A message that counts something no longer shows "Try again in 1 minutes.": the draft words it to read right for every number, and Build fixes one that doesn't before building it.
+- The notes file that waits in `fermata/` is now kept out of git: `serve.mjs` adds `notes.md` to `fermata/.gitignore`, so `git add -A` no longer takes in what you wrote on the page.
+- Spec page: with + on, what you write for a new number and don't send stays with its element: pressing another element gives that one the next number in an empty box, and the first keeps its number, dashed, and your words, after the page reloads too; a number being sent is no longer given again to the next element you press.
+
 ## 0.1.1 (2026-12-13)
 
 - The skill tells the agent to run each of its scripts as one plain command and to write files with its file tools, not through the shell, so Claude Code's permission prompts show commands you can read and allow once.
