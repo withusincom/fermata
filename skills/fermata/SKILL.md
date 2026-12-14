@@ -58,6 +58,8 @@ Skip the draft only when one of these holds; say so in one line and do the work:
 - the request spells out the exact result and brings no new case: this label from A to B, this limit from 3 to 5
 - the user says to skip it ("바로 해줘", "시안 없이", "just do it")
 
+Anything else gets a draft. A new rule, message or state is a new case even when the request or the project's notes (`CLAUDE.md`, docs) give its numbers: what it counts, what the person sees and what ends it are still open. Having no `fermata/` folder yet is not a reason to skip: the draft starts one. Don't ask whether to draft, and never offer skipping it as a choice; the user can still say to skip it.
+
 When you skip it and `fermata/` already has the screens the work changes, bring them up to date once the work is done, as Refining says (on screens with `source`, today's behavior with its `from`), and run the check (see Check). With no `fermata/`, there is nothing to update.
 
 The one other change that gets no draft is a change to the look alone (colors, fonts, spacing, a dark theme), with every block, word, state and move left as it is: the spec is grayscale and can't show it. Say in a few lines what will change and where, and do it once the user says to.

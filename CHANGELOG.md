@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A new rule, message or state now gets a draft even when the request or the project's notes give its numbers ("Lock the login after 5 wrong passwords" with the policy in `CLAUDE.md`) or the project has no `fermata/` folder yet, and the agent no longer offers skipping the draft as a choice.
+
 ## 0.1.2 (2026-12-14)
 
 - A message that counts something no longer shows "Try again in 1 minutes.": the draft words it to read right for every number, and Build fixes one that doesn't before building it.
