@@ -159,7 +159,7 @@ When the user asks for a feature in detail, or agrees to the one you suggested:
    - `example` only on a part whose outcomes are hard to follow
    - messages, each written once, with `show` slots where they appear on the screen
    - a `how` for every case the user can trigger on the page
-   - cases the user can't cause on the page (server data, failures, limits, loading) as `states` (see `references/format.md`), never a picker inside the wireframe, each showing as soon as the screen opens: `setup` puts its result (message, disabled button, empty list…) on the screen right away, not after a click
+   - cases the user can't cause on the page (server data, failures, limits, loading) as `states` (see `references/format.md`), never a picker inside the wireframe, each showing as soon as the screen opens: `setup` puts its result (message, disabled button, empty list…) on the screen right away, not after a click, unless it only changes where a press goes
    - `setup` fake data that makes each case reachable
    - what the feature does with no screen (a scheduled job, a notification sent, what the server does by itself): a unit with no screen right after the screen that starts it (see A unit with no screen in `references/format.md`)
    - on a screen the app already has (one with `source`), what you add or change is a draft: as it will be, with a `want` (see Draft first step 3)
@@ -322,7 +322,7 @@ From the project root, run `node <path to this skill>/scripts/check.mjs fermata`
 
 - Fix every error and run it again until it reports 0 errors. Read the warnings and fix what applies.
 - On screens with `source`, it also checks the evidence: each file and line exists, each message is in the code word for word near its `from`, and no note is cited; a part marked `want` needs no `from`. A warning on a move means the cited code goes to another screen, or writes the target's address at another line: fix the `go` or the `from`, adding that line to the `from` when the warning gives one. Moves it can't match (its `moves:` line) need nothing.
-- Then go through what the script can't see (the "Check yourself" list in `references/format.md`): tone and terms, no spec-only controls in the wireframe, every state visibly changing the screen.
+- Then go through what the script can't see (the "Check yourself" list in `references/format.md`): tone and terms, no spec-only controls in the wireframe, every state visibly changing the screen or where a press goes.
 - If Node isn't available, go through the whole checklist in `references/format.md` by hand.
 
 ## Look
@@ -334,12 +334,12 @@ Look for:
 - a badge covering text or a control
 - text or buttons cut off, or outside the device
 - a screen that looks empty
-- two states that look the same (the script marks these)
+- two states that look the same (the script marks these `WARN`; a state that only changes where a press goes isn't one: its line says where, or, when the press needs something typed first, a walk from that state shows it)
 - failure, empty or loading without a visible message
 - a screen with no visible way on or back, where no `wf-rough` may hold one
 - labels or messages that don't follow `context.md`'s tone and terms
 
-To check a `how` line, an outcome or a move by pressing it, walk from a screen: from the project root, `node <path to this skill>/scripts/look.mjs fermata --walk S-03 --press "4,1=text"` starts at S-03, presses in order and shoots where that leads, with no badges, into `fermata/.look/walk/`; without `--press`, it shoots the first screen only. A press is a numbered part (`4`; `4.2` for the second of them; `1=text` types into 1) or a place on the image (`@512,830`, `@512,830=text`, 0 to 1000 across and down); write a comma in the text as `\,`. Each press prints where it led (`4  S-03 → S-04`); a place also prints the part it hit (`@512,830  hit 4  S-03 → S-04`, with `(near)` when beside it), or that there is nothing to press there. A walk needs the skill's own runtime, so run `node <path to this skill>/scripts/init.mjs fermata` first, and it can't start at a unit with no screen.
+To check a `how` line, an outcome or a move by pressing it, walk from a screen: from the project root, `node <path to this skill>/scripts/look.mjs fermata --walk S-03 --press "4,1=text"` starts at S-03, presses in order and shoots where that leads, with no badges, into `fermata/.look/walk/`; without `--press`, it shoots the first screen only. `--walk S-04/loggedout` starts in that state, for a `how` that picks a state and then presses. A press is a numbered part (`4`; `4.2` for the second of them; `1=text` types into 1) or a place on the image (`@512,830`, `@512,830=text`, 0 to 1000 across and down); write a comma in the text as `\,`. Each press prints where it led (`4  S-03 → S-04`); a place also prints the part it hit (`@512,830  hit 4  S-03 → S-04`, with `(near)` when beside it), or that there is nothing to press there. A walk needs the skill's own runtime, so run `node <path to this skill>/scripts/init.mjs fermata` first, and it can't start at a unit with no screen.
 
 For an existing app that is running, add `--app <address>` (e.g. `--app http://localhost:5173`): it also shoots each screen with `source` in the app, at its `url`, the whole page at the device's width, and lists each screen's app image beside its spec image (the default state only). The first line names the app that answered at that address, by its page title: if that isn't this project's app, stop and start this one at a free port (see Existing app's Flow step 6). In each pair, outside any `wf-rough` and any part with a `want` (it differs from the app on purpose), look for blocks missing or added, different words, and a different order. Report by screen. Where the spec records the app as it is, fix the spec, never the app. In Build it is the other way round: the draft is right, so fix the code where it differs, without waiting for the user to pick (see Build).
 

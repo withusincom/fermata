@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 // fermata look: a screenshot of each screen in each of its states, for the agent to look at.
 //   node <skill>/scripts/look.mjs [dir] [--feature "name"] [--screens S-01,S-02]
-//   node <skill>/scripts/look.mjs [dir] --walk S-03 [--press "@512,830,@500,412=text"]
+//   node <skill>/scripts/look.mjs [dir] --walk S-03[/state] [--press "@512,830,@500,412=text"]
 //   node <skill>/scripts/look.mjs [dir] --app http://localhost:5173 [--feature "name" | --screens S-01,S-02]
 //        [--sign-in "/#/login" [--press "@500,390=text,@500,520=text,@500,640"]]
 // dir defaults to ./fermata; with no option it shoots every screen. Shots go to <dir>/.look/.
-// --walk starts at a screen, presses in order and shoots where that leads, with no badges, to
-// <dir>/.look/walk/, keeping earlier walks' images. A press is a place on the image of the walk
-// so far (@512,830: 512/1000 of its width from the left, 830/1000 of its height from the top;
-// @512,830=text: types there) or a numbered part (4: the part numbered 4; 4.2: the second of
-// them; 1=text: types into 1); \, is a comma in the text. It needs the skill's own runtime.
+// --walk starts at a screen, or in one of its states (S-04/loggedout), presses in order and
+// shoots where that leads, with no badges, to <dir>/.look/walk/, keeping earlier walks' images.
+// A press is a place on the image of the walk so far (@512,830: 512/1000 of its width from the
+// left, 830/1000 of its height from the top; @512,830=text: types there) or a numbered part (4:
+// the part numbered 4; 4.2: the second of them; 1=text: types into 1); \, is a comma in the
+// text. It needs the skill's own runtime.
 // --app shoots each screen the app has today (one with `source`) in the running app, at that
 // address plus the screen's `url` (or its `route`, when it starts with / and has no parameters),
 // to <dir>/.look/app/, beside the spec's default state, so the two can be compared. The first
@@ -24,13 +25,22 @@
 // One browser takes every shot of a run, one after another: the spec's first, then the app's.
 // Each spec shot loads the page twice in look mode (index.html?look#S-01, only the device): once
 // to read the page's height from it, then to take the screenshot in a window that tall.
+// A state whose image is byte for byte that of an earlier shot of its screen (the default state
+// or another state) is then pressed, in the same tab, and so is that shot's state: the first part
+// of each number that has an outcome with a `go`, in order, with nothing typed, each press a load
+// of its own with no image (index.html?look&press=6#S-04/loggedout). A press that takes the
+// state to another screen, and that shot's state not to it, tells the two apart. Told apart from
+// every earlier shot with its image, the state's line says where the press goes, in place of the
+// warning that it looks the same. A press that doesn't finish tells nothing apart, and fails no
+// shot.
 // A unit with no screen (device "none") has nothing to shoot: it is skipped with a note, and a
 // walk can't start there.
 // Exit codes: 0 all shots ok, or nothing to shoot (a walk: its image was shot, even if a press
 // missed; a sign-in: its image was shot, even if it didn't sign in), 1 some shots failed, or the
 // sign-in page couldn't be opened or shot, 2 bad arguments, or the folder, index.html, a feature
 // or a screen can't be found, or no screen in scope is written yet, or a walk starts at a unit
-// with no screen or its runtime isn't the skill's, or the app can't be reached, 3 no browser.
+// with no screen or in a state its screen doesn't have, or its runtime isn't the skill's, or the
+// app can't be reached, 3 no browser.
 // Node 18+, no dependencies; uses Chrome, Chromium, Edge or Brave (or FERMATA_BROWSER).
 
 import { spawn } from "node:child_process";
@@ -43,7 +53,7 @@ import { loadSpecFile } from "./sandbox.mjs";
 
 const USAGE = [
   'usage: node <skill>/scripts/look.mjs [dir] [--feature "name" | --screens S-01,S-02]',
-  '       node <skill>/scripts/look.mjs [dir] --walk S-01 [--press "@512,830,@500,412=text"]',
+  '       node <skill>/scripts/look.mjs [dir] --walk S-01[/state] [--press "@512,830,@500,412=text"]',
   '       node <skill>/scripts/look.mjs [dir] --app http://localhost:5173 [--feature "name" | --screens S-01,S-02] [--sign-in "/#/login" [--press "@500,390=text,@500,640"]]',
 ].join("\n");
 const SKILL = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -175,6 +185,11 @@ async function main() {
   // Signing in presses places on sign-in.png: the app's page has no numbered parts.
   const numbered = signIn === null ? undefined : steps.find((step) => !step.startsWith("@"));
   if (numbered !== undefined) stop(2, `fermata look: with --sign-in, a press is a place on sign-in.png, @x,y or @x,y=text, not ${pressShown(numbered, true)}`, USAGE);
+  // --walk S-04/loggedout starts in a state: the screen's id before the first /, the state's key
+  // after it, as the page reads its address.
+  const cut = walkFrom === null ? -1 : walkFrom.indexOf("/");
+  const walkId = cut < 0 ? walkFrom : walkFrom.slice(0, cut);
+  const walkState = cut < 0 ? null : walkFrom.slice(cut + 1);
 
   const dir = resolve(dirArg || "fermata");
   const shown = (path) => relative(process.cwd(), path) || ".";
@@ -230,9 +245,16 @@ async function main() {
     if (unknown.length) stop(2, `fermata look: no screen file for ${unknown.join(", ")} in ${shown(screenDir)}`);
     scope = `screens ${targets.join(", ")}`;
   } else if (walkFrom !== null) {
-    if (!written.has(walkFrom)) stop(2, `fermata look: no screen file for ${walkFrom} in ${shown(screenDir)}`);
-    const from = load(join(screenDir, `${walkFrom}.js`)).calls.screen[0];
-    if (from && from.def && from.def.device === "none") stop(2, `fermata look: ${walkFrom} has no screen to walk`);
+    if (!written.has(walkId)) stop(2, `fermata look: no screen file for ${walkId} in ${shown(screenDir)}`);
+    const from = load(join(screenDir, `${walkId}.js`)).calls.screen[0];
+    if (from && from.def && from.def.device === "none") stop(2, `fermata look: ${walkId} has no screen to walk`);
+    // The state it starts in must be one of the screen's.
+    if (walkState !== null && from && from.def && typeof from.def === "object") {
+      const { states } = from.def;
+      const keys = states && typeof states === "object" && !Array.isArray(states) ? Object.keys(states) : [];
+      if (!keys.length) stop(2, `fermata look: ${walkId} has no states`);
+      if (!keys.includes(walkState)) stop(2, `fermata look: ${walkId} has no state ${JSON.stringify(walkState)}; its states: ${keys.join(", ")}`);
+    }
     // Only the skill's own runtime replays presses: init.mjs brings the spec's up to date.
     const firstLine = (file) => { const text = read(file); return text == null ? null : text.split(/\r?\n/, 1)[0].trim(); };
     const versionOf = (line) => ((line || "").match(/^\/\*\s*fermata\s+(\S+)\s*\*\/$/) || [])[1] || "(no version)";
@@ -244,7 +266,7 @@ async function main() {
         ? `fermata look: runtime/fermata.js is missing: ${refresh}`
         : `fermata look: runtime is ${versionOf(own)}, the skill has ${versionOf(skill)}, which a walk needs: ${refresh}`);
     }
-    targets = [walkFrom];
+    targets = [walkId];
     scope = `walk from ${walkFrom}, ${steps.length} press${steps.length === 1 ? "" : "es"}`;
   } else {
     targets = allScreens;
@@ -295,13 +317,14 @@ async function main() {
       return [key, name];
     }));
   };
-  // A walk's one shot: the presses replayed from the screen, named after the screen and the presses,
-  // so the same walk gives the same file and other walks can run at once. The page is told the
-  // most of its height a shot takes, so it reads a place on the image as it was shot.
+  // A walk's one shot: the presses replayed from the screen, in its state when it starts in one,
+  // named after the screen, the state and the presses, so the same walk gives the same file and
+  // other walks can run at once. The page is told the most of its height a shot takes, so it reads
+  // a place on the image as it was shot.
   const walkShot = (id, desktop) => ({
     id, label: "", desktop, budget: BUDGET_MS + PRESS_MS * steps.length,
-    url: `${page}?look&max=${MAX_HEIGHT}&press=${steps.map(encodeURIComponent).join(",")}#${encodeURIComponent(id)}`,
-    file: join(lookDir, "walk", `${safe(id)}-${createHash("sha1").update(JSON.stringify([id, steps])).digest("hex").slice(0, 10)}.png`),
+    url: `${page}?look&max=${MAX_HEIGHT}&press=${steps.map(encodeURIComponent).join(",")}#${encodeURIComponent(id)}${walkState === null ? "" : `/${encodeURIComponent(walkState)}`}`,
+    file: join(lookDir, "walk", `${safe(id)}-${createHash("sha1").update(JSON.stringify(walkState === null ? [id, steps] : [id, walkState, steps])).digest("hex").slice(0, 10)}.png`),
   });
   // The app's address for a screen it has today: --app plus `url`, or a `route` that starts with /
   // and has no parameters; null when there is neither.
@@ -329,7 +352,13 @@ async function main() {
     const desktop = def.device === "desktop";
     if (walkFrom !== null) { shots.push(walkShot(id, desktop)); continue; }
     const named = (key) => `${states[key]} (${key})`;
-    const base = { id, label: keys.length ? named(keys[0]) : "", url: `${page}?look#${encodeURIComponent(id)}`, file: join(lookDir, `${id}.png`), desktop };
+    // The parts a press may take to another screen, to tell apart states that look the same: those
+    // with an outcome that has a `go`, in order.
+    const items = def.items && typeof def.items === "object" && !Array.isArray(def.items) ? def.items : {};
+    const goes = Object.keys(items)
+      .filter((n) => /^\d+$/.test(n) && items[n] && Array.isArray(items[n].outcomes) && items[n].outcomes.some((o) => o && o.go))
+      .sort((a, b) => a - b);
+    const base = { id, label: keys.length ? named(keys[0]) : "", url: `${page}?look#${encodeURIComponent(id)}`, file: join(lookDir, `${id}.png`), desktop, goes };
     shots.push(base);
     // Beside the running app: the spec's default state, and the app's screen when it has one; a
     // skeleton's line says it isn't compared.
@@ -344,7 +373,7 @@ async function main() {
     const files = stateNames(keys.slice(1));
     for (const key of keys.slice(1)) {
       shots.push({
-        id, label: named(key), desktop, base,
+        id, label: named(key), desktop, base, goes,
         url: `${page}?look#${encodeURIComponent(id)}/${encodeURIComponent(key)}`,
         file: join(lookDir, `${id}--${files.get(key)}.png`),
       });
@@ -661,6 +690,77 @@ async function main() {
     return { ...shot, bytes, note, walk, problem: null };
   };
 
+  // The shots of r's screen before it, the default state or another state, whose image is r's
+  // byte for byte: r is a state, and both images were shot.
+  const alike = (r) => {
+    if (!r || r.problem || !r.base) return [];
+    let image;
+    try { image = readFileSync(r.file); } catch { return []; }
+    return results.slice(0, results.indexOf(r)).filter((other) => {
+      if (!other || other.id !== r.id || other.problem) return false;
+      try { return readFileSync(other.file).equals(image); } catch { return false; }
+    });
+  };
+  // What each state that looks the same as an earlier shot of its screen says at the end of its
+  // line: where a press takes it, when one tells it apart from every such shot, else that it looks
+  // the same as the first it isn't told apart from.
+  const sameAs = new Map();
+  // Tells such states apart by pressing, in the tab that shot them: each part with an outcome
+  // that has a `go`, in order, in the state and in the earlier shot's. A press tells them apart
+  // when it takes the state to another screen, and the earlier shot's state not to that one.
+  async function tellApart(drive, tab) {
+    const done = new Map();
+    // What pressing the first part numbered n, with no text, did on a shot's page, opened afresh
+    // with press=n (index.html?look&press=6#S-04/loggedout), with no image: the walk's report of
+    // it ({ from, to, note, toast, miss }), or null when that isn't known (the page didn't finish,
+    // the browser didn't answer, or the runtime doesn't report walks). Each page opens once.
+    const press = async (r, n) => {
+      const key = `${r.url}\n${n}`;
+      if (done.has(key)) return done.get(key);
+      let step = null;
+      try {
+        const why = drive.gone() || tab.dead;
+        if (why) throw new Error(why);
+        if (!tab.session || tab.broken) await tab.start();
+        const at = r.url.indexOf("#");
+        const error = await tab.go(`${r.url.slice(0, at)}&press=${encodeURIComponent(n)}${r.url.slice(at)}`, WIDTH[r.desktop ? "desktop" : "phone"], PROBE_HEIGHT, true);
+        if (!error && (await tab.runFor(BUDGET_MS + PRESS_MS, WAIT_MS))) {
+          const walked = JSON.parse((await tab.evaluate(`document.documentElement.getAttribute("data-fm-walk")`)) || "null");
+          const first = walked && Array.isArray(walked.steps) ? walked.steps[0] : null;
+          if (first && typeof first.from === "string" && typeof first.to === "string") step = first;
+        }
+      } catch (err) {
+        if (err.late) tab.broken = true; // a tab started afresh for the next press
+      }
+      done.set(key, step);
+      return step;
+    };
+    // The first press that tells r apart from an earlier shot, with what it did in each, or null.
+    const apart = async (r, other) => {
+      for (const n of r.goes) {
+        const mine = await press(r, n);
+        if (!mine || mine.to === mine.from) continue;
+        const theirs = await press(other, n);
+        if (theirs && theirs.to !== mine.to) return { n, mine, theirs };
+      }
+      return null;
+    };
+    for (const r of results) {
+      let first = null;
+      let warn = null;
+      for (const other of alike(r)) {
+        const found = await apart(r, other);
+        if (!found) { warn = `WARN looks the same as ${other.label}`; break; }
+        if (!first) first = { other, ...found };
+      }
+      if (warn) sameAs.set(r, warn);
+      else if (first) {
+        const { other, n, mine, theirs } = first;
+        sameAs.set(r, `same image as ${other.label}: ${n} goes to ${mine.to}${theirs.to !== theirs.from ? `, not ${theirs.to}` : " only in this state"}`);
+      }
+    }
+  }
+
   // The page's height, and the most that a box scrolling inside it hides (an app whose frame is
   // as tall as the window, its content scrolling within): a box set to scroll, at least a third
   // of the window tall. <body> scrolls itself only when <html> doesn't take its overflow.
@@ -897,6 +997,7 @@ async function main() {
     try {
       const specTab = tabIn(drive);
       await specTab.inTurn(shots.filter((shot) => !shot.app), specShot(specTab));
+      if (app === null && walkFrom === null) await tellApart(drive, specTab);
       await specTab.close();
       const appShots = shots.filter((shot) => shot.app);
       if (appShots.length || signIn !== null) signedIn = await shootApp(drive, appShots);
@@ -972,24 +1073,11 @@ async function main() {
     return failures.length || (signedIn && signedIn.failed) ? 1 : 0;
   }
 
-  // A state that looks the same as a shot of its screen before it, the default state or another
-  // state: both images were shot, and they match byte for byte.
-  const same = (r) => {
-    if (r.problem || !r.base) return null;
-    let image;
-    try { image = readFileSync(r.file); } catch { return null; }
-    for (const other of results.slice(0, results.indexOf(r))) {
-      if (other.id !== r.id || other.problem) continue;
-      try { if (readFileSync(other.file).equals(image)) return `WARN looks the same as ${other.label}`; } catch { /* no image */ }
-    }
-    return null;
-  };
-
   console.log(`fermata look: ${shown(dir)}/ — ${scope}, ${shots.length} shot${shots.length === 1 ? "" : "s"}`);
   for (const r of results) {
     const columns = [r.id, r.label, shown(r.file)].filter(Boolean).join("  ");
     if (r.problem) failures.push(`FAIL  ${r.id}${r.label ? `  ${r.label}` : ""}  ${r.problem}`);
-    else console.log([columns, r.bytes < BLANK_BYTES ? `WARN possibly blank (${r.bytes} bytes)` : r.note, same(r)].filter(Boolean).join("  "));
+    else console.log([columns, r.bytes < BLANK_BYTES ? `WARN possibly blank (${r.bytes} bytes)` : r.note, sameAs.get(r)].filter(Boolean).join("  "));
   }
   for (const line of [...notes, ...failures]) console.log(line);
   console.log("Look at every image listed above, one by one, before reporting.");

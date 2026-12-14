@@ -3,6 +3,8 @@
 ## Unreleased
 
 - A new rule, message or state now gets a draft even when the request or the project's notes give its numbers ("Lock the login after 5 wrong passwords" with the policy in `CLAUDE.md`) or the project has no `fermata/` folder yet, and the agent no longer offers skipping the draft as a choice.
+- Look no longer warns that a state looks the same as another when it only changes where a press goes: it presses in both states and says where the press goes instead (`same image as Logged in · Free (ok): 6 goes to S-01, not S-05`). A state that changes nothing is still marked.
+- A walk can start in a state, for a `how` that picks a state and then presses: `look.mjs fermata --walk S-04/loggedout --press 6`.
 
 ## 0.1.2 (2026-12-14)
 
