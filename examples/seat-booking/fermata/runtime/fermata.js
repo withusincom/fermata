@@ -1,4 +1,4 @@
-/* fermata 0.1.1 */
+/* fermata 0.1.2 */
 /*
  * fermata runtime: one screen spec page.
  * Top: from flows.js, the entry pages as tabs; under the selected one, its features, the selected
@@ -1642,7 +1642,7 @@
       const fresh = s.layer ? target.closest(".fm-badge.is-new") : null;
       if (fresh && s.layer.contains(fresh)) {
         const place = s.newPlaces.get(fresh);
-        if (place) toggleIsland(s, place);
+        if (place) toggleIsland(s, place, place.el ? chainOf(s, place.el) : null);
         return;
       }
       const id = target.closest(".fm-head .fm-id");
@@ -2669,6 +2669,11 @@
   let copied = [];       // the numbers to add a page opened as a file copied: { screen, add }
   let adding = false;    // adding a number: the toolbar's last button on
   const typed = new Map(); // what was written in the box and not sent, by place
+  // The numbers to add written for in a box since closed, and not sent: each one's place (its
+  // screen, its number, its element's path and tag), by place; what was written, in typed. Each
+  // stays on its element, dashed, until it is sent or what was written for it is cleared.
+  const unsent = new Map();
+  const posting = []; // the places of memos for numbers to add being sent, the server's word not back yet
   const ISLAND = "fermata-island"; // sessionStorage: the box open when --done reloads the page
   // What stops at the device's frame while adding a number, so setup hears none of it; those
   // that would act (a link, a field, a checkbox) are kept from it too.
@@ -2731,7 +2736,7 @@
       const num = h("span", { class: "fm-num is-new", text: place.add.n });
       if (!steps) return [num, place.add.text && h("span", { class: "fm-ask-name", text: place.add.text })];
       const s = current;
-      const others = newAdds(place.screen).filter((p) => p.add.n != null && placeId(p) !== placeId(place));
+      const others = pendingAdds(place.screen).filter((p) => p.add.n != null && placeId(p) !== placeId(place));
       const chips = [];
       steps.forEach((el, i) => {
         if (i) chips.push(h("span", { class: "fm-ask-sep", "aria-hidden": "true", text: "›" }));
@@ -2760,16 +2765,18 @@
     : kids.map((el) => el && el.textContent)).filter(Boolean).join(" ");
 
   // Opens the box for a place, or closes it when it is open for that place already.
-  function toggleIsland(s, place) {
+  function toggleIsland(s, place, steps) {
     if (island && placeId(island.place) === placeId(place)) closeIsland();
-    else openIsland(place);
+    else openIsland(place, steps);
   }
 
-  // steps: for a number to add not sent yet, the elements it can move to (chainOf).
+  // steps: for a number to add not sent yet, the elements it can move to (chainOf). One kept
+  // unsent is in the box again, and no longer among those closed.
   function openIsland(place, steps) {
     if (island) closeIsland(true);
+    unsent.delete(placeId(place));
     const hint = place.add ? (place.add.n != null ? T.askNew : T.askHere) : T.ask;
-    if (!(steps && place.add && place.add.n != null && place.el && !waitingAdd(place))) steps = null;
+    if (!(steps && place.add && place.add.n != null && place.el && !waitingAdd(place) && !postingAdd(place))) steps = null;
     const kids = islandHead(place, steps);
     const close = h("button", { type: "button", class: "fm-ask-close", title: T.close, "aria-label": T.close, text: "×" });
     const head = h("header", { class: "fm-ask-head" }, kids, close);
@@ -2790,14 +2797,19 @@
   }
 
   // Closes the box, keeping what was written in it; quiet: as another screen opens, which picks
-  // nothing anyway. Else the part picked goes with it.
+  // nothing anyway. Else the part picked goes with it. A number to add not sent stays on its
+  // element while something is written for it (unsent), and goes with an empty box.
   function closeIsland(quiet) {
     if (!island) return;
     const { box, place, field, timer, wake } = island;
     clearTimeout(timer);
     clearTimeout(wake);
-    if (field.value.trim()) typed.set(placeId(place), field.value);
-    else typed.delete(placeId(place));
+    const id = placeId(place);
+    const words = Boolean(field.value.trim());
+    if (words) typed.set(id, field.value);
+    else typed.delete(id);
+    if (words && unsentAdd(place)) unsent.set(id, { screen: place.screen, add: place.add });
+    else unsent.delete(id);
     island = null;
     box.remove();
     document.documentElement.classList.remove("fm-asking");
@@ -2941,6 +2953,7 @@
     if (!talkUrl) {
       clip(copyText([note]), () => {
         if (place.add && place.add.n != null && !copied.some((c) => placeId(c) === placeId(place))) copied.push({ screen: place.screen, add: place.add });
+        unsent.delete(placeId(place)); // copied: kept unsent only by a box closed before the copy was done
         if (island !== box) return;
         drawTalk();
         box.field.value = rest;
@@ -2952,6 +2965,9 @@
     box.sending = memo;
     box.field.value = rest;
     typed.delete(placeId(place));
+    // A number to add being sent keeps its number, dashed on its element, as the box is left.
+    const post = place.add ? { screen: place.screen, add: place.add } : null;
+    if (post) posting.push(post);
     fitField();
     drawTalk(true);
     let body = null;
@@ -2966,13 +2982,15 @@
       body = null;
     }
     box.sending = null;
+    if (post) posting.splice(posting.indexOf(post), 1);
     if (body && Array.isArray(body.notes)) {
       takeSent(body);
       return;
     }
     // Not sent: the words go back to the box's place, in the box open there (this one, or one
-    // opened there again meanwhile) or kept for it (typed). Alone, as they were written, the rest
-    // left in the line included; with words written there meanwhile, before them, a line between.
+    // opened there again meanwhile) or kept for it (typed; a number to add's, with its place:
+    // unsent). Alone, as they were written, the rest left in the line included; with words
+    // written there meanwhile, before them, a line between.
     const id = placeId(place);
     const open = island && placeId(island.place) === id ? island : null;
     const later = open ? open.field.value : typed.get(id) || "";
@@ -2984,7 +3002,9 @@
       flash(T.sendFailed);
     } else {
       typed.set(id, back);
+      if (unsentAdd(place)) unsent.set(id, { screen: place.screen, add: place.add });
     }
+    if (current && current.root) current.schedule();
   }
 
   function listenForIsland() {
@@ -3033,32 +3053,54 @@
   }
 
   // The box open as --done reloads the page, to open again after (restoreIsland): its place,
-  // what was written in it, and whether a number was being added; and what was written and not
-  // sent in the boxes closed before, on every screen (typed), to be there again as each opens.
+  // what was written in it, and whether a number was being added; what was written and not sent
+  // in the boxes closed before, on every screen (typed), to be there again as each opens; the
+  // numbers to add not sent (unsent), the open box's too; and the numbers to add not done yet on
+  // every screen, which none given after may be.
   function keepIsland() {
     const open = island ? placeId(island.place) : null;
     const closed = Array.from(typed).filter(([id, text]) => id !== open && text.trim());
     if (!island && !adding && !closed.length) return;
     const place = island ? Object.assign({}, island.place) : null;
     if (place) delete place.el;
+    const fresh = Array.from(unsent.values()).concat(island && unsentAdd(island.place) ? [place] : []);
+    const taken = [];
+    for (const id of screens.keys()) for (const p of pendingAdds(id)) if (p.add.n != null) taken.push([id, String(p.add.n)]);
+    if (place && place.add && place.add.n != null) taken.push([place.screen, String(place.add.n)]);
     try {
-      sessionStorage.setItem(ISLAND, JSON.stringify({ place, text: island ? island.field.value : "", adding, typed: closed }));
+      sessionStorage.setItem(ISLAND, JSON.stringify({ place, text: island ? island.field.value : "", adding, typed: closed, unsent: fresh, taken }));
     } catch (err) { /* it opens closed, and the boxes empty */ }
   }
 
   // A number to add that the AI has since written is its part's; an element to number is found
   // again by its place in the screen; a place pressed is the screen's. What was written in a box
   // closed goes back to its place, a number to add's to its part's once the AI has written it;
-  // the open box's goes after any a closed box left at the place it opens at.
+  // the open box's goes after any a closed box left at the place it opens at. A number to add not
+  // sent stays on its element with what was written for it; the spec having a part of that number
+  // since (the AI wrote it for another memo), it takes the next number on its screen instead, in
+  // the order the numbers were, for none of what was written is that part's.
   function restoreIsland() {
     let kept = null;
     try { kept = JSON.parse(sessionStorage.getItem(ISLAND) || "null"); sessionStorage.removeItem(ISLAND); } catch (err) { kept = null; }
+    const taken = (kept && Array.isArray(kept.taken) ? kept.taken : []).filter((pair) => Array.isArray(pair) && typeof pair[0] === "string");
+    const takenOn = (screen) => taken.filter((pair) => pair[0] === screen).map((pair) => pair[1]);
+    const renamed = new Map(); // a number to add not sent, by its place as kept: as it is now
+    const fresh = (kept && Array.isArray(kept.unsent) ? kept.unsent : []).filter((p) => p && typeof p === "object" && screens.has(p.screen)
+      && p.add && typeof p.add === "object" && /^\d+$/.test(String(p.add.n)) && typeof p.add.path === "string");
+    for (const p of fresh.sort((a, b) => Number(a.add.n) - Number(b.add.n))) {
+      const n = hasPart(p.screen, p.add.n) ? nextNumber(p.screen, takenOn(p.screen)) : String(p.add.n);
+      const now = { screen: p.screen, add: Object.assign({}, p.add, { n }) };
+      taken.push([p.screen, n]);
+      renamed.set(placeId(p), now);
+    }
+    const open = kept && kept.place && typeof kept.place === "object" ? renamed.get(placeId(kept.place)) : null;
+    for (const now of renamed.values()) if (now !== open) unsent.set(placeId(now), now);
     for (const pair of kept && Array.isArray(kept.typed) ? kept.typed : []) {
       if (!Array.isArray(pair) || typeof pair[0] !== "string" || typeof pair[1] !== "string" || !pair[1].trim()) continue;
       const [id, text] = pair;
       const screen = id.slice(0, id.indexOf("\n"));
       const add = /\n\+(\d+)$/.exec(id);
-      typed.set(add && hasPart(screen, add[1]) ? `${screen}\n${add[1]}` : id, text);
+      typed.set(renamed.has(id) ? placeId(renamed.get(id)) : add && hasPart(screen, add[1]) ? `${screen}\n${add[1]}` : id, text);
     }
     const s = current;
     if (!kept || !s || !s.root && !s.spec) return;
@@ -3066,11 +3108,12 @@
     let place = kept.place && typeof kept.place === "object" && kept.place.screen === s.id ? kept.place : null;
     if (!place) return;
     const n = place.part != null ? String(place.part) : place.add && place.add.n != null ? String(place.add.n) : null;
-    if (n != null && hasPart(s.id, n)) place = { screen: s.id, part: n };
+    if (!open && n != null && hasPart(s.id, n)) place = { screen: s.id, part: n };
     else if (place.part != null) return;
     else if (place.add && place.add.n != null) {
-      const el = s.root ? elementOn(s, place.add.path, place.add.tag) : null;
-      place = el ? Object.assign({}, place, { el }) : { screen: s.id };
+      const at = open || place;
+      const el = s.root ? elementOn(s, at.add.path, at.add.tag) : null;
+      place = el ? Object.assign({}, at, { el }) : { screen: s.id };
     } else place = { screen: s.id }; // what was asked to be added there is the screen's talk
     if (typeof kept.text === "string" && kept.text.trim()) {
       const before = typed.get(placeId(place));
@@ -3102,25 +3145,47 @@
     return newAdds(place.screen).some((p) => placeId(p) === id);
   }
 
+  // An add being sent: its memo posted, the server's word not back yet.
+  function postingAdd(place) {
+    const id = placeId(place);
+    return posting.some((p) => placeId(p) === id);
+  }
+
+  // A number to add neither sent, being sent, nor copied.
+  const unsentAdd = (place) => Boolean(place.add) && place.add.n != null && !waitingAdd(place) && !postingAdd(place);
+
+  // A list of places with each place once, the first of it staying.
+  function onceEach(list) {
+    const seen = new Set();
+    return list.filter((p) => { const id = placeId(p); if (seen.has(id)) return false; seen.add(id); return true; });
+  }
+
   // The numbers to add on a screen, and the places pressed, sent and not done yet, or copied:
   // each as a place.
   function newAdds(screen) {
     const waiting = waitingIds();
     const whole = (add) => Boolean(add) && typeof add === "object" && (add.n != null ? typeof add.path === "string" : Array.isArray(add.at));
-    const list = talk.filter((e) => e.screen === screen && whole(e.add) && waiting.has(String(e.id)))
+    return onceEach(talk.filter((e) => e.screen === screen && whole(e.add) && waiting.has(String(e.id)))
       .map((e) => ({ screen, add: e.add }))
-      .concat(copied.filter((c) => c.screen === screen));
-    const seen = new Set();
-    return list.filter((p) => { const id = placeId(p); if (seen.has(id)) return false; seen.add(id); return true; });
+      .concat(copied.filter((c) => c.screen === screen)));
   }
 
-  // The next number on a screen: one more than its parts', its elements' and those to add.
-  function nextNumber(s) {
+  // Those, and those being sent, and the numbers to add written for in a box since closed and
+  // not sent: all a screen shows dashed, besides the box's.
+  const pendingAdds = (screen) => onceEach(newAdds(screen)
+    .concat(posting.filter((p) => p.screen === screen), Array.from(unsent.values()).filter((p) => p.screen === screen)));
+
+  // The next number on a screen: one more than its parts', its elements' (its html's, or the
+  // screen shown's, setup's too), those to add, and any more given (restoreIsland's).
+  function nextNumber(id, more) {
     let most = 0;
     const take = (n) => { if (/^\d+$/.test(String(n))) most = Math.max(most, Number(n)); };
-    s.keys.forEach(take);
-    for (const el of s.root.querySelectorAll("[data-n]")) take(el.getAttribute("data-n"));
-    for (const p of newAdds(s.id)) if (p.add.n != null) take(p.add.n);
+    const def = screens.get(id) || {};
+    Object.keys(def.items || {}).forEach(take);
+    const within = current && current.id === id && current.root ? current.root : htmlOf(def);
+    for (const el of within.querySelectorAll("[data-n]")) take(el.getAttribute("data-n"));
+    for (const p of pendingAdds(id)) if (p.add.n != null) take(p.add.n);
+    for (const n of more || []) take(n);
     return String(most + 1);
   }
 
@@ -3140,16 +3205,21 @@
     return el && el !== s.root && (!tag || el.localName === tag) ? el : null;
   }
 
-  // Whether the screen's html has the element at its place, with its tag and classes: if not,
-  // setup drew it (a row of a list, from data).
+  // A screen's html as it is written, read once: no setup has changed it.
   const templates = new WeakMap();
-  function inHtml(def, path, el) {
+  function htmlOf(def) {
     if (!templates.has(def)) {
       const t = document.createElement("template");
       t.innerHTML = typeof def.html === "string" ? def.html : "";
       templates.set(def, t.content);
     }
-    let node = templates.get(def);
+    return templates.get(def);
+  }
+
+  // Whether the screen's html has the element at its place, with its tag and classes: if not,
+  // setup drew it (a row of a list, from data).
+  function inHtml(def, path, el) {
+    let node = htmlOf(def);
     for (const step of path.split(">")) { node = node && node.children[Number(step)]; }
     if (!node || node.localName !== el.localName) return false;
     const own = (node.getAttribute("class") || "").split(/\s+/).filter(Boolean);
@@ -3262,11 +3332,17 @@
     }
     if (s.pick != null) pick(s, null);
     if (found.el) {
-      // An element with a number to add already, open in the box, sent or copied: that one.
+      // An element with a number to add already, open in the box, written for in one closed,
+      // being sent, sent or copied: that one, with what was written for it.
       const open = island && island.place.screen === s.id && island.place.add && island.place.add.n != null ? [island.place] : [];
-      const same = open.concat(newAdds(s.id)).find((p) => p.add.n != null && (p.el === found.el || elementOn(s, p.add.path, p.add.tag) === found.el));
-      if (same) toggleIsland(s, Object.assign({}, same, { el: found.el }));
-      else openIsland(addPlace(s, found.el, nextNumber(s)), chainOf(s, found.el));
+      const same = open.concat(pendingAdds(s.id)).find((p) => p.add.n != null && (p.el === found.el || elementOn(s, p.add.path, p.add.tag) === found.el));
+      if (same) toggleIsland(s, Object.assign({}, same, { el: found.el }), chainOf(s, found.el));
+      else {
+        // The box open closes first: a number to add written for keeps its element and its
+        // number, and the next is this one's; an empty box's number goes, to be this one's.
+        closeIsland(true);
+        openIsland(addPlace(s, found.el, nextNumber(s.id)), chainOf(s, found.el));
+      }
     } else {
       const root = s.root.getBoundingClientRect();
       const state = addressState(s.def, s.state);
@@ -3310,12 +3386,13 @@
     s.hover.hidden = false;
   }
 
-  // The numbers to add, as the badges are placed: the box's, and those sent and not done yet, or
-  // copied. Each a dashed box round its element and its number on its top right corner, dashed
-  // too, in the page's color; a place pressed, a "+" there. Pressing one opens its talk box.
+  // The numbers to add, as the badges are placed: the box's, those written for in a box since
+  // closed and not sent, those being sent, and those sent and not done yet, or copied. Each a
+  // dashed box round its element and its number on its top right corner, dashed too, in the
+  // page's color; a place pressed, a "+" there. Pressing one opens its talk box.
   function drawNews(s, base) {
     if (!NOTES_ON) return;
-    const list = newAdds(s.id);
+    const list = pendingAdds(s.id);
     if (island && island.place.add && island.place.screen === s.id && !list.some((p) => placeId(p) === placeId(island.place))) list.push(island.place);
     if (!s.news && !list.length) return;
     if (!s.news) { s.news = h("div", { class: "fm-news" }); s.layer.append(s.news); }

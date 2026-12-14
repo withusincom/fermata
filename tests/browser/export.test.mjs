@@ -80,7 +80,12 @@ const pagesIn = (file) => (readFileSync(file).toString("latin1").match(/\/Type\s
 // in an SVG, each [left, top, width, height] from the device's top-left corner.
 async function reader() {
   const browser = await launch();
-  const tab = await browser.open("about:blank", { width: 1400, height: 900 });
+  // The browser is closed if the tab doesn't open: the caller gets nothing to close it with, and a
+  // browser left running keeps this file's process from ending.
+  const tab = await browser.open("about:blank", { width: 1400, height: 900 }).catch(async (err) => {
+    await browser.close();
+    throw err;
+  });
   return {
     close: () => browser.close(),
     async svg(file) {

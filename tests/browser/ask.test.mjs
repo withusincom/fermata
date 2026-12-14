@@ -5,8 +5,9 @@
 // agent hasn't read says so after a while, and one it is done with unanswered has a check. With +
 // on, the screen's setup hears nothing, the innermost element under the pointer is tinted and
 // takes the next number, dashed, in a numbered part or round one too, the box's first line moving
-// it to an element round it; a numbered element is picked, and the screen's frame asks for
-// something there. None of it in look mode, print or the export. The box fits a low window, takes
+// it to an element round it; words written for one and not sent stay with its element and its
+// number, while being sent and through --done's reload too, and another element takes the next;
+// a numbered element is picked, and the screen's frame asks for something there. None of it in look mode, print or the export. The box fits a low window, takes
 // no more than a memo holds, keeps both texts when a send fails while more is written, keeps its
 // talk where it is read, opens from the keyboard, waits with the dots for a memo another tab sent,
 // and keeps an answer that comes before the server's word on a send. One browser and one serve.mjs
@@ -712,6 +713,247 @@ describe("the talk box and adding a number", { skip: SKIP, timeout: 180000 }, ()
     await write("The plan's name");
     await enter();
     assert.match(await tab.until("window.copied"), /\n1 {2}S-01, add number 5 to span "Plan A" inside 3 \(html 4>0>0 drawn by setup, box [\d,]+\), memo: The plan's name$/);
+  });
+
+  // Until the number to add dashed on an element, at its top right corner, as a sent one is, and
+  // whether a dashed box is round it, are as expected: [null, false] for none. They are drawn
+  // again as the badges are placed, after what changed them.
+  const dashed = (selector, expected) => tab.until(`JSON.stringify((() => {
+    const el = document.querySelector(${q(selector)}).getBoundingClientRect();
+    const badge = [...document.querySelectorAll(".fm-badges .fm-news > .fm-badge")].find((b) => {
+      const r = b.getBoundingClientRect();
+      return b.className === "fm-badge is-new" && Math.round(r.left + r.width / 2 - el.right) === 0 && Math.round(r.top + r.height / 2 - el.top) === 0;
+    });
+    const box = [...document.querySelectorAll(".fm-new-box")].some((b) => {
+      const r = b.getBoundingClientRect();
+      return [el.left - r.left, el.top - r.top, r.right - el.right, r.bottom - el.bottom].every((d) => Math.round(d) === 5);
+    });
+    return [badge ? badge.textContent : null, box];
+  })()) === ${q(q(expected))}`);
+  // A press on the dashed number n.
+  const pressNew = async (n) => pressAt(...await tab.eval(`(() => {
+    const r = [...document.querySelectorAll(".fm-badges .fm-badge.is-new")].find((b) => b.textContent === ${q(n)}).getBoundingClientRect();
+    return [r.left + r.width / 2, r.top + r.height / 2];
+  })()`));
+  // What was written in the box, selected and deleted with the keyboard.
+  const clear = async () => {
+    await tab.eval(`(() => { const field = document.querySelector(".fm-ask-field"); field.focus(); field.select(); return true; })()`);
+    await key("Backspace", "Backspace", 8);
+  };
+  const newsAre = (list) => tab.until(`${q(q([...list].sort()))} === JSON.stringify([...document.querySelectorAll(".fm-badges .fm-badge.is-new")].filter((b) => b.getClientRects().length).map((b) => b.textContent).sort())`);
+
+  test("words written for a number to add stay with its element: another element pressed takes the next number, in an empty box, and Enter sends that box's words for it", async () => {
+    await fresh();
+    await adding(true);
+    await press(".fm-screen .wf-title");
+    await write("Make the title bigger");
+    await press(".fm-screen .wf-bar .wf-meta");
+    assert.deepEqual((await island()).head[0], ["fm-num is-new", "5"]);
+    assert.deepEqual(await steps(), [["Free for a…", true], ["Bar", false]]);
+    assert.deepEqual((await island()).field, ["Say what it does", ""]);
+    // The title keeps its number, dashed as one sent is.
+    await newsAre(["4", "5"]);
+    await dashed(".fm-screen .wf-title", ["4", true]);
+    await dashed(".fm-screen .wf-bar .wf-meta", ["5", true]);
+    await write("Say when the trial ends");
+    await enter();
+    await tab.until(sentAll);
+    // The title pressed again: its box, its number, its words and its chips; sent, for it.
+    await press(".fm-screen .wf-title");
+    assert.deepEqual((await island()).head[0], ["fm-num is-new", "4"]);
+    assert.deepEqual(await steps(), [["Plans", true]]);
+    assert.deepEqual((await island()).field, ["Say what it does", "Make the title bigger"]);
+    await enter();
+    await tab.until(sentAll);
+    assert.deepEqual(JSON.parse(p.read(NOTES)).notes.map((n) => [n.add.n, n.add.path, n.add.text, n.memo]),
+      [["5", "1>0", "Free for a month", "Say when the trial ends"], ["4", "0", "Plans", "Make the title bigger"]]);
+    const printed = await serve("--notes", "fermata");
+    assert.match(printed.lines[1], /^1 {2}S-01, add number 5 to p\.wf-meta "Free for a month" \(html 1>0, box [\d,]+\), memo: Say when the trial ends$/);
+    assert.match(printed.lines[2], /^2 {2}S-01, add number 4 to h1\.wf-title "Plans" \(html 0, box [\d,]+\), memo: Make the title bigger$/);
+  });
+
+  test("a number to add's dashed number opens its box with its words, + on or off; a chip moves the number and the words together; emptied and closed, the number goes; an empty box's moves to the next element pressed", async () => {
+    await fresh();
+    await adding(true);
+    await press(".fm-screen .wf-title");
+    await write("Make the title bigger");
+    await press(".fm-ask-close");
+    await newsAre(["4"]);
+    await dashed(".fm-screen .wf-title", ["4", true]);
+    // Its dashed number, + off: its box, with its words and its chips.
+    await adding(false);
+    await pressNew("4");
+    assert.deepEqual((await island()).head[0], ["fm-num is-new", "4"]);
+    assert.deepEqual(await steps(), [["Plans", true]]);
+    assert.deepEqual((await island()).field, ["Say what it does", "Make the title bigger"]);
+    await escape();
+    await newsAre(["4"]);
+    // A chip: the number and the words move together, and stay where it put them.
+    await adding(true);
+    await press(".fm-screen .wf-row:nth-child(2) span");
+    assert.deepEqual((await island()).head[0], ["fm-num is-new", "5"]);
+    await write("The plan's name");
+    await press('.fm-ask-step[data-step="1"]');
+    await press(".fm-screen .wf-bar .wf-meta");
+    assert.deepEqual((await island()).head[0], ["fm-num is-new", "6"]);
+    await newsAre(["4", "5", "6"]);
+    await dashed(".fm-screen .wf-row:nth-child(2)", ["5", true]);
+    await pressNew("5");
+    assert.deepEqual((await island()).head[0], ["fm-num is-new", "5"]);
+    assert.deepEqual(await steps(), [["Row", true], ["3", "fm-num"]], "from the row out");
+    assert.deepEqual((await island()).field, ["Say what it does", "The plan's name"]);
+    // The meta's box was empty: its number went as it closed.
+    await newsAre(["4", "5"]);
+    // An empty box: its number moves to the next element pressed, none left where it was.
+    await press(".fm-screen .wf-bar .wf-meta");
+    assert.deepEqual((await island()).head[0], ["fm-num is-new", "6"]);
+    await press(".fm-screen ul + .wf-meta");
+    assert.deepEqual((await island()).head[0], ["fm-num is-new", "6"]);
+    await newsAre(["4", "5", "6"]);
+    await dashed(".fm-screen .wf-bar .wf-meta", [null, false]);
+    await dashed(".fm-screen ul + .wf-meta", ["6", true]);
+    // Its words cleared, a box closed loses its number, which the next element pressed takes.
+    await pressNew("5");
+    assert.deepEqual((await island()).field, ["Say what it does", "The plan's name"]);
+    await clear();
+    await press(".fm-ask-close");
+    await newsAre(["4"]);
+    await press(".fm-screen .wf-bar .wf-meta");
+    assert.deepEqual((await island()).head[0], ["fm-num is-new", "5"]);
+    assert.deepEqual((await island()).field, ["Say what it does", ""]);
+    await escape();
+  });
+
+  test("a number to add being sent keeps its number: an element pressed meanwhile takes the next", async () => {
+    await fresh();
+    await adding(true);
+    await press(".fm-screen .wf-title");
+    await write("Make the title bigger");
+    // The first POST held until the test lets it go.
+    await tab.eval(`(() => {
+      const real = window.fetch;
+      let held = false;
+      window.fetch = (url, options) => (options && options.method === "POST" && !held
+        ? (held = true, new Promise((done) => { window.release = () => done(real(url, options)); }))
+        : real(url, options));
+      return true;
+    })()`);
+    await enter();
+    await tab.until("window.release");
+    await press(".fm-screen .wf-bar .wf-meta");
+    assert.deepEqual((await island()).head[0], ["fm-num is-new", "5"]);
+    assert.deepEqual((await island()).field, ["Say what it does", ""]);
+    await newsAre(["4", "5"]);
+    await dashed(".fm-screen .wf-title", ["4", true]);
+    await tab.eval("window.release(), true");
+    for (let i = 0; i < 100 && JSON.parse(p.read(NOTES)).notes.length < 1; i++) await sleep(50);
+    await write("Say when the trial ends");
+    await enter();
+    await tab.until(sentAll);
+    assert.deepEqual(JSON.parse(p.read(NOTES)).notes.map((n) => [n.add.n, n.add.path, n.memo]),
+      [["4", "0", "Make the title bigger"], ["5", "1>0", "Say when the trial ends"]]);
+    // Each in a thread of its own.
+    const memos = async () => (await island()).talk.filter(([kind]) => kind === "fm-talk-me").map(([, text]) => text);
+    assert.deepEqual(await memos(), ["Say when the trial ends"]);
+    await press(".fm-screen .wf-title");
+    assert.deepEqual((await island()).head, [["fm-num is-new", "4"], ["fm-ask-name", "Plans"]]);
+    assert.deepEqual(await memos(), ["Make the title bigger"]);
+  });
+
+  test("opened as a file: words written for a number to add stay with its element, and each box's words are copied for its own element", async () => {
+    await open(`${file}#S-01`);
+    await tab.eval("localStorage.clear(), true");
+    await open(`${file}#S-01`);
+    await tab.eval(`navigator.clipboard.writeText = (text) => { window.copied = text; return Promise.resolve(); }, true`);
+    await adding(true);
+    await press(".fm-screen .wf-title");
+    await write("Make the title bigger");
+    await press(".fm-screen .wf-bar .wf-meta");
+    assert.deepEqual((await island()).head[0], ["fm-num is-new", "5"]);
+    assert.deepEqual((await island()).field, ["Say what it does", ""]);
+    await newsAre(["4", "5"]);
+    await dashed(".fm-screen .wf-title", ["4", true]);
+    await write("Say when the trial ends");
+    await enter();
+    assert.match(await tab.until("window.copied"), /\n1 {2}S-01, add number 5 to p\.wf-meta "Free for a month" \(html 1>0, box [\d,]+\), memo: Say when the trial ends$/);
+    await tab.eval("window.copied = null, true");
+    await press(".fm-screen .wf-title");
+    assert.deepEqual((await island()).head[0], ["fm-num is-new", "4"]);
+    assert.deepEqual(await steps(), [["Plans", true]]);
+    assert.deepEqual((await island()).field, ["Say what it does", "Make the title bigger"]);
+    await enter();
+    assert.match(await tab.until("window.copied"), /\n1 {2}S-01, add number 4 to h1\.wf-title "Plans" \(html 0, box [\d,]+\), memo: Make the title bigger$/);
+    // Closed with words, its dashed number opens it; emptied and closed, the number goes.
+    await press(".fm-screen ul + .wf-meta");
+    assert.deepEqual((await island()).head[0], ["fm-num is-new", "6"]);
+    await write("When were they updated?");
+    await press(".fm-ask-close");
+    await newsAre(["4", "5", "6"]);
+    await pressNew("6");
+    assert.deepEqual((await island()).field, ["Say what it does", "When were they updated?"]);
+    await clear();
+    await press(".fm-ask-close");
+    await newsAre(["4", "5"]);
+    // An empty box's number moves to the next element pressed.
+    await press(".fm-screen .wf-row:nth-child(2) span");
+    await press(".fm-screen ul + .wf-meta");
+    assert.deepEqual((await island()).head[0], ["fm-num is-new", "6"]);
+    await dashed(".fm-screen ul + .wf-meta", ["6", true]);
+    await escape();
+  });
+
+  test("--done's reload keeps a number to add not sent, with its words and its element; one the spec has as a part since takes the next number, its words with it", async () => {
+    p.write("fermata/screens/S-01.js", spec()["fermata/screens/S-01.js"]);
+    try {
+      await fresh();
+      await adding(true);
+      await press(".fm-screen .wf-title");
+      await write("Make the title bigger");
+      await press(".fm-screen .wf-bar .wf-meta");
+      await write("Say when the trial ends");
+      const reload = async () => {
+        await tab.eval("window.before = true");
+        assert.equal((await serve("--done", "fermata")).code, 0);
+        await tab.until(`!window.before && document.querySelector(".fm-ask") && [...document.querySelectorAll(".fm-badge")].some((b) => b.style.left)`);
+      };
+      await reload();
+      assert.deepEqual((await island()).head[0], ["fm-num is-new", "5"]);
+      assert.deepEqual(await steps(), [["Free for a…", true], ["Bar", false]]);
+      assert.deepEqual((await island()).field, ["Say what it does", "Say when the trial ends"]);
+      await newsAre(["4", "5"]);
+      await dashed(".fm-screen .wf-title", ["4", true]);
+      await press(".fm-screen .wf-title");
+      assert.deepEqual((await island()).head[0], ["fm-num is-new", "4"]);
+      assert.deepEqual((await island()).field, ["Say what it does", "Make the title bigger"]);
+
+      // The AI writes parts 4 and 5 for other memos, and is done: the title, its box open, and
+      // the line in the bar take 6 and 7, in the order they were, each with its words.
+      p.edit("fermata/screens/S-01.js", '<div style=\\"height: 160px\\"></div>"', '<div style=\\"height: 160px\\" data-n=\\"4\\"></div>\\n<p class=\\"wf-text\\" data-n=\\"5\\">Ends in 30 days</p>"');
+      p.edit("fermata/screens/S-01.js", '  "items": {\n', '  "items": {\n    "4": { "name": "Plan picture", "kind": "display", "desc": "Shows the plan" },\n    "5": { "name": "Trial end", "kind": "display", "desc": "Says when the trial ends" },\n');
+      await reload();
+      assert.deepEqual((await island()).head[0], ["fm-num is-new", "6"]);
+      assert.deepEqual(await steps(), [["Plans", true]]);
+      assert.deepEqual((await island()).field, ["Say what it does", "Make the title bigger"]);
+      await newsAre(["6", "7"]);
+      await dashed(".fm-screen .wf-bar .wf-meta", ["7", true]);
+      await press(".fm-screen .wf-bar .wf-meta");
+      assert.deepEqual((await island()).head[0], ["fm-num is-new", "7"]);
+      assert.deepEqual((await island()).field, ["Say what it does", "Say when the trial ends"]);
+      // The parts the AI wrote have none of it.
+      await mark();
+      await press(badge(5));
+      assert.deepEqual((await island()).head, [["fm-num", "5"], ["fm-ask-name", "Trial end"]]);
+      assert.deepEqual((await island()).field, ["Ask, or say what to change", ""]);
+      await press(badge(4));
+      assert.deepEqual((await island()).field, ["Ask, or say what to change", ""]);
+      // And the next number after them all.
+      await press(".fm-ask-close");
+      await press(".fm-screen ul + .wf-meta");
+      assert.deepEqual((await island()).head[0], ["fm-num is-new", "8"]);
+      await escape();
+    } finally {
+      p.write("fermata/screens/S-01.js", spec()["fermata/screens/S-01.js"]);
+    }
   });
 
   test("in a narrow window the box fits it, above the bar; look mode, print and the export show none of it", async () => {

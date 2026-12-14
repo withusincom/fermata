@@ -40,7 +40,9 @@
 // question or request about a part, the screen, or an element to give a number to (`add`). The
 // server adds an id and the time to each and keeps them in dir/.serve/notes.json until the agent
 // is done with them, with a copy in dir/notes.md while there are any, so an agent looking in the
-// folder sees them; GET /__fermata/notes lists them, and with ?wait=60 waits up to 60 s for one.
+// folder sees them, and a notes.md line in dir/.gitignore (made if there is none, never taken
+// out), so git leaves the copy out; GET /__fermata/notes lists them, and with ?wait=60 waits up to
+// 60 s for one.
 // The page never changes a spec file.
 // Talk: each memo is also kept in dir/.serve/talk.json, which --done keeps, marking the memos it
 // clears done (with the time), with the answers --reply gives it; GET /__fermata/talk lists them,
@@ -72,7 +74,7 @@
 // Node 18+, no dependencies.
 
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { connect } from "node:net";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -934,6 +936,7 @@ function saveNotes(dir, notes) {
   // note ends it, and no line in it reads as a heading or as anything else.
   const lines = noteLines(notes, `${basename(dir)}/`).slice(1);
   const fence = "`".repeat(Math.max(3, ...lines.flatMap((line) => (line.match(/`+/g) || []).map((run) => run.length + 1))));
+  ignoreNotesFile(dir);
   put("notes.md", join(dir, "notes.md"), [
     `# ${notes.length} note${notes.length === 1 ? "" : "s"} from the spec page, waiting`,
     "",
@@ -946,6 +949,25 @@ function saveNotes(dir, notes) {
     `\`${projectCommand(dir, `--done ${basename(dir)}`)}\`, which removes this file.`,
     "",
   ].join("\n"));
+}
+
+// notes.md holds what the user wrote on the page, so git leaves it out: dir/.gitignore gets a
+// notes.md line, made if there is none. The file is only added to, with its own line breaks, and
+// left as it is when it has the line already (notes.md or /notes.md) or can't be read. One that
+// can't be written leaves the notes kept all the same.
+function ignoreNotesFile(dir) {
+  const file = join(dir, ".gitignore");
+  let text = "";
+  try {
+    text = readFileSync(file, "utf8");
+  } catch (err) {
+    if (err.code !== "ENOENT") return;
+  }
+  if (text.split(/\r?\n/).some((line) => line.trim() === "notes.md" || line.trim() === "/notes.md")) return;
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  try {
+    appendFileSync(file, `${text === "" || text.endsWith("\n") ? "" : eol}notes.md${eol}`);
+  } catch { /* the notes are kept all the same */ }
 }
 
 // This script's command as run from the folder that holds dir (the project root), for a file
