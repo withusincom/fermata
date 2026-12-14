@@ -515,7 +515,7 @@ The user asks to lock the login after 5 wrong passwords, and the draft adds it t
 - Number what needs explaining: inputs, buttons, links, toggles, lists, messages, main blocks and areas. Not static decoration.
 - Every user-visible message is an outcome `message`, written once. `setup` never hard-codes message text; it calls `screen.outcome("id")`. An element used as a `show` target starts `hidden` and empty, and has its own item (`kind: "message"`).
 - On a detailed screen, outcomes cover what can happen for the item: the five cases (see A number is a row), empty, loading. Add `how` for every case the user can trigger on the page.
-- Cases a user can cause get a `how`; cases they can't (server data, failures, limits, loading) get `states`, with a `how` that names the state to pick. A state shows as soon as the screen opens: `setup` puts its result (message, disabled button, empty list…) on the screen right away, not after a click. Never put spec-only controls (state pickers, debug toggles) inside `html`.
+- Cases a user can cause get a `how`; cases they can't (server data, failures, limits, loading) get `states`, with a `how` that names the state to pick. A state shows as soon as the screen opens: `setup` puts its result (message, disabled button, empty list…) on the screen right away, not after a click. The one state that shows nothing is a state that only changes where a press goes (pressing Book while logged out opens the login screen, with no message): the screen has nothing of it to show, so its `how` names the state and the press. Never put spec-only controls (state pickers, debug toggles) inside `html`.
 - `go` only to ids in the screen list, never to a unit with no screen.
 - `html` is a template literal: no backticks and no `${` inside it.
 - No colors, images, web fonts, external URLs, modules or libraries. The page must work offline by double-click.
@@ -566,7 +566,7 @@ The check script covers:
 Check yourself:
 
 1. Messages and labels follow the tone and terms in `fermata/context.md`.
-2. No spec-only controls in `html`, and every state visibly changes the screen.
+2. No spec-only controls in `html`, and every state visibly changes the screen, or only where a press goes.
 3. On a detailed screen, a screen that needs something to be true has its `pre`, and what happens when it opens while that isn't true; each number reads as a row (see A number is a row); a move with no `text` is on a part that only moves.
 4. If you can open a browser, open `fermata/index.html` and check that it shows no errors.
 

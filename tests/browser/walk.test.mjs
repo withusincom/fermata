@@ -1,6 +1,7 @@
 // look.mjs --walk: presses by number and by place on the image (typing too), the part a place
-// hit, a place with nothing to press, the screen the walk ends on, an image with no badges, and
-// the same walk giving the same output and image again. Three runs of look.mjs.
+// hit, a place with nothing to press, the screen the walk ends on, an image with no badges, the
+// same walk giving the same output and image again, and a walk that starts in a state. Five runs
+// of look.mjs.
 // The places are on S-01's image (500 x 708): its parts have fixed heights in fermata.css, so
 // they are the same on any system's fonts.
 
@@ -68,5 +69,39 @@ describe("look.mjs --walk", { skip: SKIP, timeout: 2 * RUN_MS }, () => {
     assert.equal(again.out, byPlace.out);
     assert.ok(read(imageOf(again)).equals(images.byPlace));
     assert.deepEqual(pngsIn(p.path("fermata/.look/walk")), [imageOf(byNumber), imageOf(byPlace)].map((file) => file.split(/[\\/]/).pop()).sort());
+  });
+});
+
+describe("look.mjs --walk from a state", { skip: SKIP, timeout: 2 * RUN_MS }, () => {
+  let p;
+  let fromState;
+  let fromScreen;
+  const imageOf = (run) => run.lines.at(-2).split("  ")[1];
+  const read = (file) => readFileSync(join(p.root, file));
+
+  before(async () => {
+    p = project("spec");
+    fromState = await look(["fermata", "--walk", "S-02/failed", "--press", "2"], { cwd: p.root });
+    fromScreen = await look(["fermata", "--walk", "S-02", "--press", "2"], { cwd: p.root });
+  });
+  after(() => p?.remove());
+
+  test("it presses in that state: the walk as typed on the first line, then each press", () => {
+    assert.equal(fromState.code, 0, fromState.out + fromState.err);
+    assert.deepEqual(fromState.lines.slice(0, 2), [
+      "fermata look: fermata/ — walk from S-02/failed, 1 press",
+      '2  S-02  "Saved Ann"',
+    ]);
+    assert.match(fromState.lines[2], new RegExp(`^S-02  ${join("fermata", ".look", "walk", "S-02-").replace(/[.\\]/g, "\\$&")}[0-9a-f]{10}\\.png$`));
+    assert.equal(fromState.lines[3], "View the image, then pick the next press.");
+    assert.equal(fromState.browsers, 1);
+  });
+
+  test("the same press from the screen's first state: another file, and another image", () => {
+    assert.equal(fromScreen.code, 0, fromScreen.out + fromScreen.err);
+    assert.equal(fromScreen.lines[0], "fermata look: fermata/ — walk from S-02, 1 press");
+    assert.equal(fromScreen.lines[1], fromState.lines[1]);
+    assert.notEqual(imageOf(fromScreen), imageOf(fromState));
+    assert.ok(!read(imageOf(fromScreen)).equals(read(imageOf(fromState))), "the state shows on its image");
   });
 });

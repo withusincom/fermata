@@ -96,6 +96,18 @@ describe("look.mjs without a browser", () => {
     assert.match(run.err, /^fermata look: S-05 has no screen to walk$/m);
   });
 
+  test("a walk can't start in a state its screen doesn't have, nor on a screen with no file", () => {
+    const missing = look("--walk", "S-02/gone");
+    assert.equal(missing.code, 2);
+    assert.match(missing.err, /^fermata look: S-02 has no state "gone"; its states: ok, same, failed, failedSame$/m);
+    const stateless = look("--walk", "S-01/ok");
+    assert.equal(stateless.code, 2);
+    assert.match(stateless.err, /^fermata look: S-01 has no states$/m);
+    const noFile = look("--walk", "S-99/ok");
+    assert.equal(noFile.code, 2);
+    assert.match(noFile.err, /^fermata look: no screen file for S-99 in fermata[\\/]screens$/m);
+  });
+
   test("a walk needs the skill's own runtime, and says how to bring the spec's up to date", () => {
     const file = p.path("fermata/runtime/fermata.js");
     const runtime = readFileSync(file);
