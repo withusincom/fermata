@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.2 (2026-12-14)
 
 - A message that counts something no longer shows "Try again in 1 minutes.": the draft words it to read right for every number, and Build fixes one that doesn't before building it.
 - The notes file that waits in `fermata/` is now kept out of git: `serve.mjs` adds `notes.md` to `fermata/.gitignore`, so `git add -A` no longer takes in what you wrote on the page.
