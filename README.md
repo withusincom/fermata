@@ -1,39 +1,40 @@
-<p align="center">
+<h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
-    <img src="docs/images/logo.svg" width="96" height="96" alt="">
+    <img src="docs/images/logo.svg" width="36" height="36" align="absmiddle" alt="">
   </picture>
-</p>
-
-<h1 align="center">fermata</h1>
+  fermata
+</h1>
 
 <p align="center"><b>Click through every screen before your agent writes the code.</b></p>
 
-<p align="center">Ask your coding agent for an app or a change. With fermata it draws the screens first, as a screen spec (화면설계서) you can click, with every case, and stops. It builds when you tell it to.</p>
-
-<p align="center">A draft took 81 seconds of agent time and $0.45 at the median of 10 recorded runs with Claude Sonnet 5.5. <a href="#measured">How it was measured</a></p>
-
 <p align="center">
-  <a href="https://withusincom.github.io/fermata/examples/book-club-en/">Live example</a> · <a href="https://withusincom.github.io/fermata/">Homepage</a> · <a href="README.ko.md">한국어</a>
+  <img src="docs/images/loop-en.gif" width="740" alt="Asking &quot;Lock the login after 5 wrong passwords&quot;: the agent asks one question, then draws the login screen as a draft before writing any app code. The draft is switched to its Locked state, the parts that change are outlined in color, and the reply is &quot;Looks right. Build it.&quot;">
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Agent_Skill-1b1b1b" alt="Agent Skill">
-  <img src="https://img.shields.io/badge/tested_with-Claude_Code-1b1b1b" alt="Tested with Claude Code">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-1b1b1b" alt="License: Apache-2.0"></a>
+  <a href="https://withusincom.github.io/fermata/examples/seat-booking-en/fermata/#S-01/locked">Click through this draft</a> · <a href="https://withusincom.github.io/fermata/">Homepage</a> · <a href="README.ko.md">한국어</a>
 </p>
-
-<p align="center">
-  <a href="#why">Why</a> · <a href="#draft-first">Draft first</a> · <a href="#how-it-works">How it works</a> · <a href="#install">Install</a> · <a href="#works-with">Works with</a> · <a href="#use">Use</a> · <a href="#existing-apps">Existing apps</a> · <a href="#what-you-get">What you get</a> · <a href="#measured">Measured</a> · <a href="#checks">Checks</a> · <a href="#troubleshooting">Troubleshooting</a> · <a href="#privacy">Privacy</a> · <a href="#try-it-without-installing">Try it</a> · <a href="#contributing">Contributing</a> · <a href="#license">License</a>
-</p>
-
-![Asking "Lock the login after 5 wrong passwords": the agent asks one question, then draws the login screen as a draft before writing any app code. The draft is switched to its Locked state, the parts that change are outlined in color, and the reply is "Looks right. Build it."](docs/images/loop-en.gif)
 
 ```sh
 npx skills add withusincom/fermata
 ```
 
-Then ask your agent as you always do, for example `Lock the login after 5 wrong passwords`. It drafts the change first. Requirements, the Claude Code plugin and other ways to install are [below](#install).
+Then ask your agent as you always do, for example `Lock the login after 5 wrong passwords`. With fermata it draws the screens first, as a screen spec (화면설계서) you can click, with every case, and stops. It builds when you tell it to. Requirements, the Claude Code plugin and other ways to install are [below](#install).
+
+A draft took 81 seconds of agent time and $0.45 at the median of 10 recorded runs with Claude Sonnet 5.5. [How it was measured](#measured)
+
+fermata has no telemetry and no hooks: a plain `SKILL.md` plus five scripts. [Privacy](#privacy)
+
+## How is it different from plan mode?
+
+| | Before the code, you get | You check it by |
+| --- | --- | --- |
+| Plan mode | a plan in text | reading it |
+| [Spec Kit](https://github.com/github/spec-kit) | a spec, a plan and tasks, in Markdown | reading them |
+| fermata | the screens, with every case: failure, empty, loading | clicking through them |
+
+fermata is for changes to what people see or do. For refactoring and tests it skips the draft.
 
 ## Why
 
@@ -201,6 +202,8 @@ Recorded with Claude Sonnet 5.5. The first four rows are from December 7–9, 20
 | The spec in `examples/seat-booking`: map, skeleton, one drafted change, one feature in detail | 4 requests | 5 min 17 s in all | $1.87 in all |
 | A new app from one sentence: three stages, then the first feature built | 4 requests | 3 min 59 s in all | $1.81 in all |
 | A draft of a change in a larger app, from its code alone: the app wasn't installed or run | 3, of 2 changes | 53 s, 58 s, 64 s | $0.44, $0.43, $0.52 |
+
+What it reads: when the skill loads, `SKILL.md` enters the conversation, about 21,000 tokens. A request that draws a screen also reads `references/format.md`, about 21,000 more. Counted on v0.1.2.
 
 The spec in `examples/seat-booking` is the one these requests wrote. Since then the test account's address was changed, and the screens of the detailed feature (S-03 to S-06) were brought to the current format by hand: each part's description, preconditions and the cases it can't have, with a few cases added or sorted again; and the shared rules (S-07) and what My bookings does when opened without logging in were written from the code. The runtime files in it are kept at the current release. `examples/seat-booking-en` is its translation. The requests were made in Korean.
 

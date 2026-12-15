@@ -1,4 +1,4 @@
-> This folder is a fermata example. The spec is [fermata/index.html](fermata/index.html). It is a translation of the Korean example in [../seat-booking](../seat-booking), which the fermata skill wrote in four requests. There, only the test account's address was changed; the runtime files are kept at the current release.
+> This folder is a fermata example. The spec is [fermata/index.html](fermata/index.html). It is a translation of the Korean example in [../seat-booking](../seat-booking), which the fermata skill wrote in four requests. What was changed by hand since then is listed under [Measured](../../README.md#measured) in the root README; the runtime files are kept at the current release.
 
 # Grab a Seat
 
