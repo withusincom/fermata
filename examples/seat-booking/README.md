@@ -1,4 +1,4 @@
-> 이 폴더는 fermata의 예제입니다. 설계서는 [fermata/index.html](fermata/index.html)이고, fermata 스킬이 요청 네 번으로 쓴 것입니다. 테스트 계정의 주소만 바꿨고, 런타임 파일은 릴리스에 맞춰 갱신합니다.
+> 이 폴더는 fermata의 예제입니다. 설계서는 [fermata/index.html](fermata/index.html)이고, fermata 스킬이 요청 네 번으로 쓴 것입니다. 그 뒤에 손으로 고친 것은 루트 README의 [잰 값](../../README.ko.md#잰-값)에 적혀 있고, 런타임 파일은 릴리스에 맞춰 갱신합니다.
 
 # 자리잡기
 
