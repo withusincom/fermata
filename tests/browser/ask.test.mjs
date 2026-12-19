@@ -1,5 +1,6 @@
 // The talk box and adding a number on the spec page, read from its DOM in a browser: a part's
-// number, or the screen's id, opens the box at the window's bottom; Send posts a memo at once
+// number, or the screen's id, opens the box at the window's bottom, under the spec beside the
+// device, clear of the part's row and badge; Send posts a memo at once
 // (served) or copies it (opened as a file); serve.mjs --reply's answer comes by an event, and what
 // was said stays after a reload and --done, and so does what was written and not sent. A memo the
 // agent hasn't read says so after a while, and one it is done with unanswered has a check. With +
@@ -31,6 +32,7 @@ const TALK = "fermata/.serve/talk.json";
 const READ = "fermata/.serve/notes-read";
 const WANT = "rgb(209, 61, 0)"; // --fm-want in fermata.css
 const FILL = "rgb(244, 244, 244)"; // --fm-fill
+const MUTED = "rgb(107, 107, 107)"; // --fm-muted on screen
 const RULE = "rgb(27, 27, 27) 3px 0px 0px 0px inset"; // --fm-ink, down a block's left
 
 // S-01: a title and a line with no number (the line in a bar, which only lays it out), a field, a
@@ -256,7 +258,7 @@ describe("the talk box and adding a number", { skip: SKIP, timeout: 180000 }, ()
     p?.remove();
   });
 
-  test("a part's number, on the screen or in the table, opens the box at the window's bottom, in the middle, for that part; no memo button is left", async (t) => {
+  test("a part's number, on the screen or in the table, opens the box at the window's bottom, under the spec beside the device, for that part; no memo button is left", async (t) => {
     t.diagnostic(`browser: ${browser.program}`);
     await fresh();
     assert.equal(await tab.eval(`document.querySelectorAll(".fm-memo-add, .fm-memo").length`), 0, "no memo button");
@@ -276,12 +278,17 @@ describe("the talk box and adding a number", { skip: SKIP, timeout: 180000 }, ()
     } finally {
       await tab.send("Emulation.setEmulatedMedia", { media: "" });
     }
-    // At the bottom, in the middle of what the spec beside the device leaves of the window.
+    // At the bottom, in the middle of the spec's column, clear of the device; and clear of the
+    // part's row, which the window scrolled up over it.
     const r = await box(".fm-ask");
+    const spec = await box(".fm-spec");
+    const device = await box(".fm-device");
     assert.equal(r.width, 480);
-    assert.ok(Math.abs(r.left + r.width / 2 - 640) <= 1, `from ${r.left} to ${r.right}`);
+    assert.ok(Math.abs(r.left + r.width / 2 - (spec.left + spec.width / 2)) <= 1, `from ${r.left} to ${r.right}, the spec from ${spec.left} to ${spec.right}`);
+    assert.ok(r.left >= device.right, `from ${r.left}, the device to ${device.right}`);
     assert.ok(Math.abs(r.bottom - (800 - 16)) <= 1, `to ${r.bottom}`);
     assert.ok(r.height < 800 * 0.45 + 1);
+    await tab.until(`document.querySelector('.fm-table .fm-row[data-row="2"]').getBoundingClientRect().bottom <= document.querySelector(".fm-ask").getBoundingClientRect().top`);
     // Its first line, a part's name, and only a hint in the line to write in: no other words.
     assert.deepEqual(await tab.eval(`[...document.querySelector(".fm-ask").querySelectorAll("*")].filter((el) => !el.children.length && el.textContent.trim()).map((el) => el.textContent)`), ["2", "Save", "×", "Send"]);
 
@@ -1096,7 +1103,7 @@ describe("the talk box and adding a number", { skip: SKIP, timeout: 180000 }, ()
     assert.deepEqual(await tab.eval(`(() => {
       const s = getComputedStyle(document.querySelector(".fm-talk-unread"));
       return [s.color, s.fontSize, s.backgroundColor, document.querySelector(".fm-talk").getAttribute("aria-busy")];
-    })()`), ["rgb(115, 115, 115)", "12px", "rgba(0, 0, 0, 0)", "false"]);
+    })()`), [MUTED, "12px", "rgba(0, 0, 0, 0)", "false"]);
     // Opened again later: the line at once.
     await open(`${served}#S-01`);
     await mark();

@@ -107,7 +107,8 @@ describe("wireframe parts' sizes and grays", { skip: SKIP, timeout: 120000 }, ()
     p = project(null, files());
     page = pathToFileURL(p.path("fermata/index.html")).href;
     browser = await launch();
-    tab = await browser.open("about:blank", { width: 1600, height: 900 });
+    // Wide enough for a desktop's wireframe at its own size beside the spec.
+    tab = await browser.open("about:blank", { width: 1920, height: 900 });
   });
   after(async () => {
     await browser?.close();

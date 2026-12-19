@@ -1,8 +1,10 @@
-// A part picked on the spec page, read from its DOM in a browser: beside the device the spec is as
-// tall as the toolbar and the device and scrolls in it; pressing a badge or a number in the table
-// picks its part, which shows a box in ink and rings, and brings its row, or the part, into view;
-// the same number again, Esc or another screen lets it go, another state keeps it. Presses are the
-// mouse's, so what the badges' layer lets through counts. One browser for the whole file.
+// A part picked on the spec page, read from its DOM in a browser: beside the device the window
+// scrolls the spec, which has no scrolling of its own, and the toolbar and the device stay in view;
+// pressing a badge or a number in the table picks its part, which shows a box in ink and rings,
+// and brings its row, or the part, into view; the same number again, Esc or another screen lets it
+// go, another state keeps it. A desktop's wireframe shown smaller says by how much, and a press
+// shows it at its own size above the spec, and back. Presses are the mouse's, so what the badges'
+// layer lets through counts. One browser for the whole file.
 
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
@@ -94,7 +96,7 @@ describe("a part picked on the spec page", { skip: SKIP, timeout: 120000 }, () =
     for (const b of badges) b.setAttribute("data-test", b.textContent);
     return true;
   })()`);
-  const layout = () => tab.eval(`["beside", "over", "under"].filter((name) => document.querySelector(".fm-page").classList.contains("is-" + name))`);
+  const layout = () => tab.eval(`["beside", "under"].filter((name) => document.querySelector(".fm-page").classList.contains("is-" + name))`);
   // A press of the mouse in the middle of what the selector finds, as a person would make it.
   const press = async (selector) => {
     // Where it stays: a badge pressed before scrolls its row into the spec smoothly, and a press
@@ -135,12 +137,19 @@ describe("a part picked on the spec page", { skip: SKIP, timeout: 120000 }, () =
     assert.deepEqual(await tab.eval(PICKED), want, message);
   };
   const none = { rows: [], badges: [], boxes: 0 };
-  // Whether row n shows whole in the spec's box (beside, or in the panel) and in the window.
+  // Whether row n's first line shows in the window, under the screens' tabs and over the talk box.
   const rowShows = (n) => `(() => {
-    const spec = document.querySelector(".fm-spec").getBoundingClientRect();
-    const r = document.querySelector(${q(row(n))}).getBoundingClientRect();
-    const top = Math.max(spec.top, document.querySelector(".fm-tabs")?.getBoundingClientRect().bottom || 0, 0);
-    return r.top >= top - 0.5 && r.bottom <= Math.min(spec.bottom, innerHeight) + 0.5;
+    const r = document.querySelector(${q(`${row(n)} .fm-row-head`)}).getBoundingClientRect();
+    const top = Math.max(document.querySelector(".fm-tabs")?.getBoundingClientRect().bottom || 0, 0);
+    const ask = document.querySelector(".fm-ask");
+    return r.top >= top - 0.5 && r.bottom <= Math.min(ask ? ask.getBoundingClientRect().top : innerHeight, innerHeight) + 0.5;
+  })()`;
+  // Whether badge n shows whole in the window, under the screens' tabs, and nothing covers its middle.
+  const badgeShows = (n) => `(() => {
+    const el = document.querySelector(${q(badge(n))});
+    const r = el.getBoundingClientRect();
+    const top = document.querySelector(".fm-tabs").getBoundingClientRect().bottom;
+    return r.top >= top && r.bottom <= innerHeight && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === el;
   })()`;
 
   before(async () => {
@@ -161,55 +170,41 @@ describe("a part picked on the spec page", { skip: SKIP, timeout: 120000 }, () =
     p?.remove();
   });
 
-  test("beside the device the spec is as tall as the toolbar and the device, scrolls in that height, and follows the device's height", async () => {
-    await open(1600, url("#S-01"));
+  test("beside the device the window scrolls the spec, which has no scrolling of its own; the toolbar and the device stay in view under the tabs; a taller state shows its top first", async () => {
+    await open(1920, url("#S-01"));
     assert.deepEqual(await layout(), ["beside"]);
-    const heights = () => tab.eval(`(() => {
-      const stage = document.querySelector(".fm-stage").getBoundingClientRect();
-      const spec = document.querySelector(".fm-spec");
-      const r = spec.getBoundingClientRect();
-      return { stage: stage.height, spec: r.height, top: r.top - stage.top, scrolls: spec.scrollHeight > spec.clientHeight + 1, overflow: getComputedStyle(spec).overflowY };
-    })()`);
-    const short = await heights();
-    assert.ok(Math.abs(short.spec - short.stage) <= 1, `spec ${short.spec}, toolbar and device ${short.stage}`);
-    assert.ok(Math.abs(short.top) <= 1, "level with the toolbar");
-    assert.deepEqual([short.scrolls, short.overflow], [true, "auto"]);
-    assert.ok(short.stage < 900, `the device's column ${short.stage} tall`);
+    const inner = () => tab.eval(`[...document.querySelectorAll("body *")].filter((el) => /auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1).map((el) => el.className)`);
+    assert.deepEqual(await inner(), []);
+    assert.ok(await tab.eval(`document.documentElement.scrollHeight > innerHeight + 500`), "the window scrolls the spec");
+    const stage = () => tab.eval(`(() => { const r = document.querySelector(".fm-stage").getBoundingClientRect(); return { top: r.top, bottom: r.bottom, tabs: document.querySelector(".fm-tabs").getBoundingClientRect().bottom }; })()`);
+    await tab.eval("scrollTo(0, 1200), true");
+    await tab.until(`Math.abs(document.querySelector(".fm-stage").getBoundingClientRect().top - document.querySelector(".fm-tabs").getBoundingClientRect().bottom - 24) <= 1`);
 
-    // Another state with a taller device.
+    // Another state with a taller device: it starts at the page's top, its top in view.
+    await tab.eval("scrollTo(0, 0), true");
     await press('.fm-state[data-state="long"]');
     await tab.until(`location.hash === "#S-01/long"`);
     await placed();
-    const long = await heights();
-    assert.ok(long.stage > short.stage + 700, `${long.stage} after ${short.stage}`);
-    assert.ok(Math.abs(long.spec - long.stage) <= 1, `spec ${long.spec}, toolbar and device ${long.stage}`);
+    const long = await stage();
+    assert.ok(long.bottom - long.top > 1600, `${long.bottom - long.top} tall`);
+    assert.ok(long.top > long.tabs && long.top < 400, `its top at ${long.top}`);
+    assert.deepEqual(await inner(), []);
 
-    // The device changed by its screen's own markup.
-    await tab.eval(`document.querySelector('.fm-screen [data-n="14"]').style.height = "200px", true`);
-    const changed = await tab.until(`(() => {
-      const stage = document.querySelector(".fm-stage").getBoundingClientRect().height;
-      const spec = document.querySelector(".fm-spec").getBoundingClientRect().height;
-      return stage < ${long.stage - 700} && Math.abs(spec - stage) <= 1 && { stage, spec };
-    })()`);
-    assert.ok(changed);
-
-    // In the panel and under the device the spec keeps its own height.
-    await open(1280, url("#S-01"));
-    assert.deepEqual(await layout(), ["over"]);
-    assert.equal((await tab.eval(box(".fm-spec"))).bottom, 900);
+    // Under the device the spec keeps its own height too.
     await open(600, url("#S-01"));
     assert.deepEqual(await layout(), ["under"]);
     assert.deepEqual(await tab.eval(`[getComputedStyle(document.querySelector(".fm-spec")).overflowY, document.querySelector(".fm-spec").scrollHeight <= document.querySelector(".fm-spec").clientHeight + 1]`), ["visible", true]);
   });
 
-  test("pressing a badge picks its part: a box in ink round it, rings on the badge and the row's number, and the row scrolled into the spec", async () => {
-    await open(1600, url("#S-01"));
+  test("pressing a badge picks its part: a box in ink round it, rings on the badge and the row's number, and the row scrolled into the window, the badge still in view", async () => {
+    await open(1920, url("#S-01"));
     await picked(none);
-    assert.equal(await tab.eval(rowShows(12)), false, "row 12 starts below the spec's bottom");
+    assert.equal(await tab.eval(rowShows(12)), false, "row 12 starts below the window's bottom");
     await press(badge(12));
     await picked({ rows: ["12"], badges: ["12"], boxes: 1 });
     await tab.until(rowShows(12));
-    assert.ok(await tab.eval(`document.querySelector(".fm-spec").scrollTop > 0`));
+    assert.ok(await tab.eval(`scrollY > 0`));
+    await tab.until(badgeShows(12));
 
     // The box: 2px of ink, 7px out from the part all round.
     const part = await tab.eval(box('.fm-screen [data-n="12"]'));
@@ -236,19 +231,25 @@ describe("a part picked on the spec page", { skip: SKIP, timeout: 120000 }, () =
     assert.equal(through, "7");
   });
 
-  test("on a device taller than the window, the row is scrolled into what shows of the spec, and the page stays", async () => {
-    await open(1600, url("#S-01/long"));
+  test("on a device taller than the window, a badge pressed brings its row into the window, its badge still in view; a row's number pressed brings its part's badge into view, the row still in view", async () => {
+    await open(1920, url("#S-01/long"));
     assert.ok((await tab.eval(box(".fm-stage"))).height > 1600);
     const before = await tab.eval(box(row(8)));
     assert.ok(before.top > 900, `row 8 at ${before.top}`);
     await press(badge(8));
     await picked({ rows: ["8"], badges: ["8"], boxes: 1 });
     await tab.until(rowShows(8));
-    assert.deepEqual(await tab.eval(`[scrollY, document.querySelector(".fm-spec").scrollTop > 0]`), [0, true]);
+    await tab.until(badgeShows(8));
+    // Part 14, 1400px tall, under the others: its badge comes into view as its row is picked.
+    await escape();
+    await tab.eval(`scrollBy(0, document.querySelector(${q(`${row(14)} .fm-num`)}).getBoundingClientRect().top - 450), true`);
+    await press(`${row(14)} .fm-num`);
+    await picked({ rows: ["14"], badges: ["14"], boxes: 1 });
+    await tab.until(`${badgeShows(14)} && ${rowShows(14)}`);
   });
 
   test("the same badge again, or Esc, lets it go; another state keeps it, and draws no box for a part it hides; another screen lets it go", async () => {
-    await open(1600, url("#S-01"));
+    await open(1920, url("#S-01"));
     await press(badge(3));
     await picked({ rows: ["3"], badges: ["3"], boxes: 1 });
     await press(badge(3));
@@ -279,7 +280,7 @@ describe("a part picked on the spec page", { skip: SKIP, timeout: 120000 }, () =
   });
 
   test("a number in the table picks its part, and brings the part into the window", async () => {
-    await open(1600, url("#S-01"));
+    await open(1920, url("#S-01"));
     await press(`${row(2)} .fm-num`);
     await picked({ rows: ["2"], badges: ["2"], boxes: 1 });
     await press(`${row(2)} .fm-num`);
@@ -307,23 +308,57 @@ describe("a part picked on the spec page", { skip: SKIP, timeout: 120000 }, () =
     await tab.until(rowShows(5));
   });
 
-  test("in the panel, a badge opens it when it is folded, keeps it open on reopening, and scrolls its row into it", async () => {
-    await open(1280, url("#S-01"));
-    await tab.eval("localStorage.clear(), true");
-    await open(1280, url("#S-01"));
-    assert.deepEqual(await layout(), ["over"]);
-    await press(".fm-fold");
-    await tab.until(`document.querySelector(".fm-page").classList.contains("is-folded")`);
-    await press(badge(13));
-    assert.deepEqual(await tab.eval(`[document.querySelector(".fm-page").classList.contains("is-folded"), document.querySelector(".fm-fold").getAttribute("aria-expanded")]`), [false, "true"]);
-    await picked({ rows: ["13"], badges: ["13"], boxes: 1 });
-    await tab.until(rowShows(13));
-    await open(1280, url("#S-01"));
-    assert.equal(await tab.eval(`document.querySelector(".fm-page").classList.contains("is-folded")`), false);
+  test("a desktop's wireframe shown smaller beside the spec says by how much on a button; pressed, at its own size above the spec, and back, the button where it was", async () => {
+    await open(1440, url("#S-01"));
+    const view = () => tab.eval(`(() => {
+      const button = document.querySelector(".fm-zoom");
+      const r = button.getBoundingClientRect();
+      return {
+        layout: ["beside", "under"].filter((name) => document.querySelector(".fm-page").classList.contains("is-" + name))[0],
+        says: button.textContent, name: button.getAttribute("aria-label"), top: Math.round(r.top),
+        device: Math.round(document.querySelector(".fm-device").getBoundingClientRect().width),
+      };
+    })()`);
+    // Where each badge is from its part's top left corner, in the wireframe's own pixels.
+    const places = () => tab.eval(`(() => {
+      const zoom = parseFloat(document.querySelector(".fm-page").style.getPropertyValue("--fm-zoom")) || 1;
+      return [1, 2, 3, 4, 5].map((n) => {
+        const b = document.querySelector('.fm-badges .fm-badge[data-test="' + n + '"]').getBoundingClientRect();
+        const p = document.querySelector('.fm-screen [data-n="' + n + '"]').getBoundingClientRect();
+        return [(b.left + b.width / 2 - p.left) / zoom, (b.top + b.height / 2 - p.top) / zoom];
+      });
+    })()`);
+    const fitted = await view();
+    const smaller = await places();
+    assert.equal(fitted.layout, "beside");
+    assert.match(fitted.says, /^\d\d%$/);
+    assert.equal(fitted.name, `${fitted.says}, Show at actual size`);
+    assert.ok(fitted.device < 1024, `the device ${fitted.device} wide`);
+    await tab.eval("scrollTo(0, 600), true");
+    await tab.until(`document.querySelector(".fm-stage").getBoundingClientRect().top < 120`);
+    const was = (await view()).top;
+    await press(".fm-zoom");
+    await tab.until(`document.querySelector(".fm-page").classList.contains("is-under")`);
+    const full = await view();
+    assert.deepEqual([full.layout, full.says, full.name, full.device, full.top], ["under", "100%", "100%, Fit beside the spec", 1024, was]);
+    await placed();
+    // The badges where they were on the wireframe shown smaller, as far from their parts.
+    (await places()).forEach(([x, y], i) => {
+      assert.ok(Math.abs(x - smaller[i][0]) <= 1 && Math.abs(y - smaller[i][1]) <= 1, `badge ${i + 1}: ${smaller[i]} smaller, ${[x, y]} at its own size`);
+    });
+    // On another screen it stays at its own size, and back.
+    await tab.eval(`location.hash = "#S-02", true`);
+    await tab.until(`document.querySelector(".fm-id")?.textContent === "S-02"`);
+    await tab.eval(`location.hash = "#S-01", true`);
+    await tab.until(`document.querySelector(".fm-id")?.textContent === "S-01" && document.querySelector(".fm-zoom")`);
+    assert.equal((await view()).layout, "under");
+    await press(".fm-zoom");
+    await tab.until(`document.querySelector(".fm-page").classList.contains("is-beside")`);
+    assert.deepEqual((await view()).says, fitted.says);
   });
 
   test("a text in the table still changes in place and picks nothing; Esc that ends a change keeps the pick", async () => {
-    await open(1600, url("#S-01"));
+    await open(1920, url("#S-01"));
     const name = `${row(3)} .fm-item .fm-edit`;
     await press(name);
     assert.equal(await tab.eval(`document.activeElement === document.querySelector(${q(name)}) && document.activeElement.isContentEditable`), true);
@@ -339,12 +374,13 @@ describe("a part picked on the spec page", { skip: SKIP, timeout: 120000 }, () =
     await picked(none);
   });
 
-  test("beside the device, the row of a part serve.mjs --show --n names is scrolled into the spec", async () => {
+  test("beside the device, the row of a part serve.mjs --show --n names is scrolled into the window, its badge in view", async () => {
     await open(1600, `${server.url}/served.html#S-01`);
     await tab.until(`document.querySelector(${q(row(13))})?.classList.contains("is-hot")`);
     assert.deepEqual(await layout(), ["beside"]);
-    assert.ok(await tab.eval(`document.querySelector(".fm-spec").scrollTop > 0`));
-    assert.equal(await tab.eval(rowShows(13)), true);
+    await tab.until(rowShows(13));
+    assert.ok(await tab.eval(`scrollY > 0`));
+    await tab.until(badgeShows(13));
     await picked(none, "a part the AI points at isn't picked");
   });
 

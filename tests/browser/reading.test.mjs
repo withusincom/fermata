@@ -1,0 +1,388 @@
+// Reading a long desktop spec (../fixtures/desk: a screen of 28 parts and 12 ways in, and a form
+// taller than a laptop's window) on the spec page in a browser, at a laptop's windows, a large
+// screen's and a phone's: nothing scrolls on its own but the window; the device and the spec never
+// meet, the spec 440px wide or more beside the device; every badge on a wireframe shown smaller
+// takes its press, which picks its row; a device taller than the window shows its top first, and
+// picking any row brings its badge into view with the row; the talk box covers neither; the ways in
+// past five wait behind a line that shows them where they are; every value of a screen starts on
+// one line, and a part's texts on four at most. The user's wish for less motion is kept. One
+// browser for the whole file.
+
+import assert from "node:assert/strict";
+import { pathToFileURL } from "node:url";
+import { after, before, describe, test } from "node:test";
+import { project } from "../helpers.mjs";
+import { launch } from "./cdp.mjs";
+import { SKIP } from "./support.mjs";
+
+const q = JSON.stringify;
+const SIZES = [[1280, 800], [1440, 900], [1920, 1080], [390, 844]];
+
+describe("reading a long desktop spec", { skip: SKIP, timeout: 300000 }, () => {
+  let p;
+  let browser;
+  let tab;
+  let page;
+  // The page at a screen in a window of the given size, once its badges are placed, the user
+  // asking for less motion unless `motion`.
+  const open = async (width, height, hash, { motion = false, file = page } = {}) => {
+    await tab.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: motion ? "no-preference" : "reduce" }] });
+    await tab.goto(`${file}${hash}`);
+    await tab.until(`(() => {
+      const badges = [...document.querySelectorAll(".fm-badges .fm-badge")];
+      return document.querySelector(".fm-spec") && badges.length > 0 && badges.every((b) => b.hidden || b.style.left);
+    })()`);
+  };
+  const key = async (name, code, keyCode) => {
+    const text = name === "Enter" ? { text: "\r", unmodifiedText: "\r" } : {};
+    await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key: name, code, windowsVirtualKeyCode: keyCode, ...text });
+    await tab.send("Input.dispatchKeyEvent", { type: "keyUp", key: name, code, windowsVirtualKeyCode: keyCode });
+  };
+  const click = async ({ x, y }) => {
+    for (const type of ["mousePressed", "mouseReleased"]) await tab.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+  };
+  // The line at the window's top, the talk box's top (or the window's bottom), and badge n's and
+  // row n's boxes; whether nothing covers the badge's middle, and whether the row is picked.
+  const where = (n) => tab.eval(`(() => {
+    const line = (document.querySelector(".fm-tabs") || document.querySelector(".fm-entries")).getBoundingClientRect().bottom;
+    const ask = document.querySelector(".fm-ask");
+    const a = ask ? ask.getBoundingClientRect() : null;
+    const el = [...document.querySelectorAll(".fm-badges .fm-badge")].find((b) => b.textContent === ${q(String(n))});
+    const b = el && !el.hidden ? el.getBoundingClientRect() : null;
+    const row = document.querySelector('.fm-table .fm-row[data-row="${n}"]');
+    const head = row.querySelector(".fm-row-head").getBoundingClientRect();
+    const meets = (r) => Boolean(a) && a.left < r.right && a.right > r.left && a.top < r.bottom && a.bottom > r.top;
+    return {
+      badge: b && { top: b.top, bottom: b.bottom, x: b.left + b.width / 2, y: b.top + b.height / 2, width: b.width,
+        shows: b.top >= line && b.bottom <= innerHeight, hit: document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2) === el, covered: meets(b) },
+      row: { shows: head.top >= line - 0.5 && head.bottom <= (a ? a.top : innerHeight) + 0.5, covered: meets(head), picked: row.classList.contains("is-picked") },
+    };
+  })()`);
+
+  before(async () => {
+    p = project("desk");
+    page = pathToFileURL(p.path("fermata/index.html")).href;
+    browser = await launch();
+    tab = await browser.open("about:blank", { width: 1280, height: 800 });
+  });
+  after(async () => {
+    await browser?.close();
+    p?.remove();
+  });
+
+  test("the fixture is what these tests need: a screen of 25 parts or more and 10 ways in or more, one taller than 800px, with planned changes and questions", async () => {
+    await open(1920, 1080, "#S-04");
+    const s04 = await tab.eval(`[document.querySelectorAll(".fm-table > .fm-row").length, document.querySelectorAll(".fm-ways > .fm-way").length]`);
+    assert.ok(s04[0] >= 25 && s04[1] >= 10, `S-04: ${s04[0]} parts, ${s04[1]} ways in`);
+    await open(1920, 1080, "#S-15");
+    assert.ok(await tab.eval(`document.querySelector(".fm-device").getBoundingClientRect().height > 1080`));
+    const run = p.check();
+    assert.deepEqual(run.errors, []);
+  });
+
+  for (const [width, height] of SIZES) {
+    test(`at ${width}×${height}: nothing scrolls on its own but the window, the device and the spec never meet, and beside the device the spec is 440 to 760px wide`, async () => {
+      for (const hash of ["#S-04", "#S-15", "#S-01"]) {
+        await open(width, height, hash);
+        for (const y of [0, 900, 2400]) {
+          await tab.eval(`scrollTo(0, ${y}), true`);
+          const got = await tab.eval(`(() => {
+            const inner = [...document.querySelectorAll("body *")].filter((el) => /auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1 && el.getClientRects().length);
+            const a = document.querySelector(".fm-stage").getBoundingClientRect();
+            const b = document.querySelector(".fm-spec").getBoundingClientRect();
+            const meet = Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0;
+            return { inner: inner.map((el) => el.className), meet, beside: document.querySelector(".fm-page").classList.contains("is-beside"), spec: b.width, fits: b.left >= 0 && b.right <= innerWidth };
+          })()`);
+          assert.deepEqual(got.inner, [], `${hash} scrolled to ${y}`);
+          assert.equal(got.meet, false, `${hash} scrolled to ${y}: the device and the spec meet`);
+          assert.equal(got.fits, true, `${hash}: the spec runs past the window`);
+          if (got.beside) assert.ok(got.spec >= 440 && got.spec <= 760, `${hash}: the spec ${got.spec} wide`);
+          else assert.equal(width, 390, `${hash}: under the device at ${width}`);
+        }
+      }
+    });
+  }
+
+  for (const [width, height] of [[1280, 800], [1440, 900]]) {
+    test(`at ${width}×${height}, on the wireframe shown smaller, nothing covers any badge, at least 16px across with an 11px number, and a press on it picks its row and brings the row into view, the badge still in view and clear of the talk box`, async () => {
+      await open(width, height, "#S-04");
+      assert.ok(await tab.eval(`parseFloat(document.querySelector(".fm-page").style.getPropertyValue("--fm-zoom")) < 1`));
+      // The stage stuck under the line, where all of it shows.
+      await tab.eval("scrollTo(0, 500), true");
+      const numbers = await tab.eval(`[...document.querySelectorAll(".fm-badges .fm-badge")].filter((b) => !b.hidden).map((b) => b.textContent)`);
+      assert.equal(numbers.length, 27);
+      const sizes = await tab.eval(`[...document.querySelectorAll(".fm-badges .fm-badge")].filter((b) => !b.hidden).map((b) => {
+        const zoom = parseFloat(document.querySelector(".fm-page").style.getPropertyValue("--fm-zoom"));
+        return [b.getBoundingClientRect().width, parseFloat(getComputedStyle(b).fontSize) * zoom];
+      })`);
+      for (const [across, text] of sizes) assert.ok(across >= 16 && text >= 11 - 0.01, `a badge ${across}px across, its number ${text}px`);
+      for (const n of numbers) {
+        const before = await where(n);
+        assert.ok(before.badge.shows && before.badge.hit, `badge ${n} before: ${q(before.badge)}`);
+        await click(before.badge);
+        await tab.until(`document.querySelector('.fm-row[data-row="${n}"]').classList.contains("is-picked")`);
+        const after = await where(n);
+        assert.deepEqual([after.row.shows, after.row.covered, after.badge.shows, after.badge.hit, after.badge.covered], [true, false, true, true, false], `badge ${n} pressed: ${q(after)}`);
+        await key("Escape", "Escape", 27);
+        await tab.until(`!document.querySelector(".fm-ask")`);
+      }
+    });
+  }
+
+  for (const [width, height] of [[1280, 800], [1440, 900], [1920, 1080]]) {
+    test(`at ${width}×${height}, a device taller than the window shows its top first, and picking any row from the keyboard brings its badge into view with the row, clear of the talk box`, async () => {
+      await open(width, height, "#S-15");
+      const first = await tab.eval(`(() => {
+        const line = document.querySelector(".fm-entries").getBoundingClientRect().bottom;
+        const stage = document.querySelector(".fm-stage").getBoundingClientRect();
+        return { top: stage.top, line, tall: stage.height > innerHeight - line - 48, duration: getComputedStyle(document.querySelector(".fm-stage")).transitionDuration };
+      })()`);
+      assert.ok(first.tall, "taller than the window leaves it");
+      assert.ok(first.top > first.line && first.top < height / 2, `its top at ${first.top}`);
+      assert.equal(first.duration, "0s", "no motion asked for: it moves at once");
+      const rows = await tab.eval(`[...document.querySelectorAll(".fm-table > .fm-row")].map((row) => row.getAttribute("data-row"))`);
+      for (const n of rows) {
+        // Tab to the row's number, as the keyboard reaches it, and press Enter.
+        await tab.eval(`document.querySelector('.fm-row[data-row="${n}"] .fm-num').focus(), true`);
+        await key("Enter", "Enter", 13);
+        await tab.until(`document.querySelector('.fm-row[data-row="${n}"]').classList.contains("is-picked") && document.querySelector(".fm-ask")`);
+        await tab.until(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`);
+        const got = await where(n);
+        assert.deepEqual([got.row.shows, got.row.covered, got.badge.shows, got.badge.hit, got.badge.covered], [true, false, true, true, false], `row ${n}: ${q(got)}`);
+        await key("Escape", "Escape", 27);
+        await tab.until(`!document.querySelector(".fm-ask")`);
+      }
+      // Read down the spec to its end: the device's bottom comes into view.
+      await tab.eval("scrollTo(0, document.documentElement.scrollHeight), true");
+      await tab.until(`document.querySelector(".fm-device").getBoundingClientRect().bottom <= innerHeight`);
+    });
+  }
+
+  test("with motion allowed, the stage moves smoothly; asked for less, at once", async () => {
+    await open(1280, 800, "#S-15", { motion: true });
+    assert.notEqual(await tab.eval(`getComputedStyle(document.querySelector(".fm-stage")).transitionDuration`), "0s");
+  });
+
+  test("on a phone's window, picking a row from the table leaves it clear of the talk box", async () => {
+    await open(390, 844, "#S-04");
+    for (const n of ["4", "16", "24"]) {
+      await tab.eval(`(() => { const el = document.querySelector('.fm-row[data-row="${n}"] .fm-num'); el.scrollIntoView({ block: "end" }); scrollBy(0, 40); return true; })()`);
+      const at = await tab.eval(`(() => { const r = document.querySelector('.fm-row[data-row="${n}"] .fm-num').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      await click(at);
+      await tab.until(`document.querySelector('.fm-row[data-row="${n}"]').classList.contains("is-picked") && document.querySelector(".fm-ask")`);
+      // A badge pressed instead: its row to the middle, over the talk box.
+      await key("Escape", "Escape", 27);
+      await tab.until(`!document.querySelector(".fm-ask")`);
+      await tab.eval("scrollTo(0, 0), true");
+      const badge = await tab.eval(`(() => { const b = [...document.querySelectorAll(".fm-badges .fm-badge")].find((e) => e.textContent === ${q(n)}); b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      await click(badge);
+      await tab.until(`document.querySelector('.fm-row[data-row="${n}"]').classList.contains("is-picked") && document.querySelector(".fm-ask")`);
+      const got = await where(n);
+      assert.deepEqual([got.row.shows, got.row.covered], [true, false], `row ${n}: ${q(got.row)}`);
+      await key("Escape", "Escape", 27);
+      await tab.until(`!document.querySelector(".fm-ask")`);
+    }
+  });
+
+  test("ways in past five wait behind one line that says how many more, in both languages; pressed, they show where they are, the focus on the first of them; no line is cut short", async () => {
+    await open(1440, 900, "#S-04");
+    const ways = () => tab.eval(`(() => {
+      const dd = document.querySelector(".fm-ways");
+      const more = dd.querySelector(".fm-more");
+      return {
+        shown: [...dd.querySelectorAll(".fm-way")].filter((el) => el.getClientRects().length).map((el) => el.querySelector("a").textContent),
+        more: more && more.getClientRects().length ? [more.localName, more.textContent, more.getAttribute("aria-expanded")] : null,
+        cut: [...dd.querySelectorAll(".fm-way")].filter((el) => el.getClientRects().length && (el.scrollWidth > el.clientWidth + 1 || getComputedStyle(el).textOverflow !== "clip" || getComputedStyle(el).whiteSpace === "nowrap")).length,
+      };
+    })()`);
+    assert.deepEqual(await ways(), { shown: ["S-02", "S-03", "S-05", "S-06", "S-07"], more: ["button", "7 more screens", "false"], cut: 0 });
+    await tab.eval(`document.querySelector(".fm-more").focus(), true`);
+    await key("Enter", "Enter", 13);
+    await tab.until(`document.querySelector(".fm-ways").classList.contains("is-open")`);
+    const open_ = await ways();
+    assert.deepEqual([open_.shown.length, open_.more, open_.cut], [12, null, 0]);
+    assert.equal(await tab.eval(`document.activeElement.textContent`), "S-08", "the focus on the first shown");
+    // In a window too narrow for a line, it wraps.
+    await open(390, 844, "#S-04");
+    assert.equal((await ways()).cut, 0);
+    assert.ok(await tab.eval(`[...document.querySelectorAll(".fm-ways > .fm-way")].some((el) => el.getClientRects().length > 0 && el.getBoundingClientRect().height > 30)`), "a line wraps");
+    // Printed, all of them and no line to press.
+    await tab.send("Emulation.setEmulatedMedia", { media: "print" });
+    try {
+      assert.deepEqual([(await ways()).shown.length, (await ways()).more], [12, null]);
+    } finally {
+      await tab.send("Emulation.setEmulatedMedia", { media: "" });
+    }
+    // In Korean.
+    p.write("fermata/ko.html", p.read("fermata/index.html").replace('<html lang="en">', '<html lang="ko">'));
+    await open(1440, 900, "#S-04", { file: pathToFileURL(p.path("fermata/ko.html")).href });
+    assert.deepEqual((await ways()).more, ["button", "외 7개 화면", "false"]);
+  });
+
+  test("every field's text on a screen starts on one line, its own block's and each part's; in a part, its texts start on four lines at most: names and tags, values, and the boxes' and chips' edges with them", async () => {
+    for (const [width, height] of [[1440, 900], [1280, 800], [1920, 1080]]) {
+      await open(width, height, "#S-04");
+      const got = await tab.eval(`(() => {
+        const values = new Set([...document.querySelectorAll(".fm-spec .fm-fields > dd")].map((dd) => Math.round(dd.getBoundingClientRect().left)));
+        // Where each line of text starts in a part's description: the leftmost of its texts' boxes
+        // on that line, a text counted from the edge of the box it sits in when that has a ground
+        // or a rule of its own (a tag, a chip, a choice, a want's or a question's box).
+        const starts = (desc) => {
+          const items = [];
+          const range = document.createRange();
+          const walker = document.createTreeWalker(desc, NodeFilter.SHOW_TEXT);
+          while (walker.nextNode()) {
+            const node = walker.currentNode;
+            if (!node.textContent.trim() || !node.parentElement.getClientRects().length) continue;
+            const boxed = node.parentElement.closest(".fm-tag, .fm-msg, .fm-choice, .fm-num, .fm-cue-n, .fm-ref");
+            range.selectNodeContents(node);
+            for (const r of range.getClientRects()) {
+              if (r.width > 0) items.push({ left: boxed ? boxed.getBoundingClientRect().left : r.left, middle: r.top + r.height / 2 });
+            }
+          }
+          const lines = [];
+          for (const item of items.sort((a, b) => a.middle - b.middle)) {
+            const line = lines.find((l) => Math.abs(l.middle - item.middle) <= 5);
+            if (line) line.left = Math.min(line.left, item.left);
+            else lines.push({ ...item });
+          }
+          return new Set(lines.map((l) => Math.round(l.left)));
+        };
+        const rows = [...document.querySelectorAll(".fm-table > .fm-row")].map((row) => [row.getAttribute("data-row"), starts(row.querySelector(":scope > .fm-desc"))]);
+        return { values: values.size, most: Math.max(...rows.map(([, l]) => l.size)), rows: rows.filter(([, l]) => l.size > 4).map(([n, l]) => [n, [...l]]) };
+      })()`);
+      assert.equal(got.values, 1, `${width}: every value of the screen on one line`);
+      assert.ok(got.most <= 4, `${width}: parts starting texts on more than four lines: ${q(got.rows)}`);
+    }
+  });
+
+  test("on the wireframe shown smaller, + tints the element under the pointer where it is, and a part picked from its row has a box round each of its elements, as far out as at its own size", async () => {
+    for (const [width, height] of [[1280, 800], [1440, 900]]) {
+      await open(width, height, "#S-04");
+      await tab.eval("scrollTo(0, 500), true");
+      const zoom = await tab.eval(`parseFloat(document.querySelector(".fm-page").style.getPropertyValue("--fm-zoom"))`);
+      assert.ok(zoom < 1, `at ${zoom}`);
+      await tab.eval(`document.querySelector(".fm-add").click(), true`);
+      const label = await tab.eval(`(() => { const e = [...document.querySelectorAll(".fm-screen .wf-meta")].find((x) => x.textContent === "Member"); const r = e.getBoundingClientRect(); return { x: r.left + 4, y: r.top + r.height / 2, r: [r.left, r.top, r.width, r.height] }; })()`);
+      await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: label.x, y: label.y });
+      const tint = await tab.until(`(() => { const t = document.querySelector(".fm-hover"); if (!t || t.hidden) return null; const r = t.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()`);
+      tint.forEach((v, i) => assert.ok(Math.abs(v - label.r[i]) <= 0.6, `${width}: the tint ${q(tint)}, the element ${q(label.r)}`));
+      await tab.eval(`document.querySelector(".fm-add").click(), true`);
+      await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+      // Part 23, a row of the waiting list, twice: a box 7px out of each, its 2px rule outside that.
+      await tab.eval(`document.querySelector('.fm-row[data-row="23"] .fm-num').click(), true`);
+      await tab.until(`document.querySelectorAll(".fm-picks .fm-pick").length === 2`);
+      const boxes = await tab.eval(`(() => {
+        const r = (el) => { const b = el.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+        return { parts: [...document.querySelectorAll('.fm-screen [data-n="23"]')].map(r), picks: [...document.querySelectorAll(".fm-picks .fm-pick")].map(r) };
+      })()`);
+      // The rule's width, 2px at the wireframe's size, is drawn on whole pixels: 1px shown smaller,
+      // so the box's far sides are up to 1.3px in.
+      const out = 9 * zoom;
+      boxes.parts.forEach(([l, t, rr, b], i) => {
+        const [pl, pt, pr, pb] = boxes.picks[i];
+        assert.ok([l - out - pl, t - out - pt, pr - rr - out, pb - b - out].every((d) => Math.abs(d) <= 1.5), `${width}: part ${q(boxes.parts[i])}, its box ${q(boxes.picks[i])}`);
+      });
+      await key("Escape", "Escape", 27);
+      await tab.until(`!document.querySelector(".fm-ask")`);
+    }
+  });
+
+  test("an outcome's tag and when stay in the page's accessibility tree, as do the version and how the screen was checked", async () => {
+    await open(1440, 900, "#S-04");
+    await tab.send("Accessibility.enable");
+    try {
+      const { nodes } = await tab.send("Accessibility.getFullAXTree");
+      const names = new Set(nodes.filter((n) => n.role && n.role.value === "StaticText").map((n) => n.name && n.name.value));
+      for (const text of ["Exception", "the loan number doesn't exist", "Success", "the server doesn't answer", "v3 · 2026-12-16", "New screen"]) {
+        assert.ok(names.has(text), `${text} isn't in the tree`);
+      }
+    } finally {
+      await tab.send("Accessibility.disable");
+    }
+  });
+});
+
+// Korean words outside the table too, in the screen's own block and on the overview: a word stays
+// whole on its line, and a token too long for its line (a path, an address) breaks rather than
+// runs past the column.
+describe("Korean words in a narrow spec", { skip: SKIP, timeout: 120000 }, () => {
+  let p;
+  let browser;
+  let tab;
+  let page;
+  const LONG = "경로는 docs/wireframes/src/start-project.json 이고 주소는 https://example.com/plans/edit/another-plan-line/with/a/long/path?view=all 이다.";
+  const files = () => {
+    const out = {};
+    const screen = (id, def) => { out[`fermata/screens/${id}.js`] = `fermata.screen(${q(id)}, ${JSON.stringify(def, null, 2)});\n`; };
+    screen("S-01", {
+      name: "다른 계획서 줄 고치기", purpose: `계획서를 고치러 가기 전에 다른 계획서 줄을 살펴본다. ${LONG}`, pre: "다른 계획서 줄이 열려 있다",
+      device: "desktop", version: 1, updated: "2026-12-19", want: `고치러 가기 단추를 계획서 줄마다 둔다. ${LONG}`,
+      unsure: "다른 계획서 줄을 고치러 가기 전에 저장할까요?",
+      html: '<p class="wf-text" data-n="1">계획서</p>', items: { 1: { name: "계획서 제목", kind: "display", desc: "다른 계획서 줄의 제목을 본다" } },
+    });
+    // Ways in of every length, so that some lines wrap where a word is.
+    const words = ["다른계획서줄", "고치러가기", "계획서목록에서", "단추를누르면", "새로운계획서", "지난계획서줄들"];
+    for (let i = 2; i <= 8; i++) {
+      screen(`S-0${i}`, {
+        name: `${words.slice(0, i - 1).join(" ")} 목록`, purpose: `${words.slice(i - 2).join(" ")} 고르러 가기 전에 다른 계획서 줄을 본다.`,
+        device: "desktop", version: 1, updated: "2026-12-19",
+        html: '<button type="button" class="wf-link" data-n="1">고치러 가기</button>',
+        items: { 1: { name: `${words.slice(i % 3).join(" ")} 단추 ${i}`, kind: "link", outcomes: [{ id: "go", type: "success", when: "누르면", go: "S-01" }] } },
+      });
+    }
+    const ids = ["S-01", "S-02", "S-03", "S-04", "S-05", "S-06", "S-07", "S-08"];
+    out["fermata/index.html"] = [
+      "<!doctype html>", '<html lang="ko">', '<head><meta charset="utf-8"><title>다른 계획서 화면설계서</title><link rel="stylesheet" href="runtime/fermata.css"></head>', "<body>",
+      '  <script src="runtime/fermata.js"></script>', ...ids.map((id) => `  <script src="screens/${id}.js"></script>`), "</body>", "</html>", "",
+    ].join("\n");
+    return out;
+  };
+  // Words split over two lines, and texts that run past the box (container) they are in.
+  const read = (container) => tab.eval(`(() => {
+    const box = document.querySelector(${q(container)});
+    const edge = box.getBoundingClientRect().right;
+    const split = [];
+    let past = 0;
+    const range = document.createRange();
+    const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (!node.parentElement.getClientRects().length || getComputedStyle(node.parentElement).display === "none") continue;
+      for (const m of node.textContent.matchAll(/\\S+/g)) {
+        range.setStart(node, m.index);
+        range.setEnd(node, m.index + m[0].length);
+        const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+        if (rects.some((r) => r.right > edge + 0.5)) past += 1;
+        if (new Set(rects.map((r) => Math.round(r.top))).size > 1 && !/[/:.]/.test(m[0])) split.push(m[0]);
+      }
+    }
+    return { split, past, wide: box.scrollWidth <= box.clientWidth + 1 };
+  })()`);
+
+  before(async () => {
+    p = project(null, files());
+    page = pathToFileURL(p.path("fermata/index.html")).href;
+    browser = await launch();
+    tab = await browser.open("about:blank", { width: 1440, height: 900 });
+  });
+  after(async () => {
+    await browser?.close();
+    p?.remove();
+  });
+
+  for (const [width, height] of [[1280, 800], [1440, 900]]) {
+    test(`at ${width}×${height}: in the screen's own block, words stay whole and long tokens break inside the column; the same on the overview`, async () => {
+      await tab.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      await tab.goto(`${page}#S-01`);
+      await tab.until(`document.querySelector(".fm-own") && [...document.querySelectorAll(".fm-badge")].every((b) => b.hidden || b.style.left)`);
+      await tab.eval(`document.querySelector(".fm-more")?.click(), true`);
+      assert.ok(await tab.eval(`document.querySelector(".fm-spec").getBoundingClientRect().width < 520`));
+      assert.deepEqual(await read(".fm-own"), { split: [], past: 0, wide: true });
+      await tab.goto(`${page}#/`);
+      await tab.until(`document.querySelector(".fm-overview")`);
+      assert.deepEqual(await read(".fm-overview"), { split: [], past: 0, wide: true });
+    });
+  }
+});
