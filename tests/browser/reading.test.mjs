@@ -304,9 +304,10 @@ describe("reading a long desktop spec", { skip: SKIP, timeout: 300000 }, () => {
   });
 });
 
-// Korean words outside the table too, in the screen's own block and on the overview: a word stays
-// whole on its line, and a token too long for its line (a path, an address) breaks rather than
-// runs past the column.
+// Korean words outside the table too, in the screen's own block and on the overview: their style
+// keeps a word whole on its line, and a token too long for its line (a path, an address) breaks
+// rather than runs past the column; where the browser draws Hangul with a font, no word is split
+// over two lines.
 describe("Korean words in a narrow spec", { skip: SKIP, timeout: 120000 }, () => {
   let p;
   let browser;
@@ -339,27 +340,79 @@ describe("Korean words in a narrow spec", { skip: SKIP, timeout: 120000 }, () =>
     ].join("\n");
     return out;
   };
-  // Words split over two lines, and texts that run past the box (container) they are in.
+  // In the box (container): how its words may break (word-break, overflow-wrap); the words split
+  // over two lines (split: their boxes on lines apart, tops more than half a line apart), and the
+  // words whose boxes merely stand at different heights on one line (uneven: as glyphs from
+  // different fonts can), for the diagnostic; and the texts that run past the box.
   const read = (container) => tab.eval(`(() => {
     const box = document.querySelector(${q(container)});
     const edge = box.getBoundingClientRect().right;
     const split = [];
+    const uneven = [];
     let past = 0;
     const range = document.createRange();
     const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       const node = walker.currentNode;
       if (!node.parentElement.getClientRects().length || getComputedStyle(node.parentElement).display === "none") continue;
+      const half = (parseFloat(getComputedStyle(node.parentElement).lineHeight) || 20) / 2;
       for (const m of node.textContent.matchAll(/\\S+/g)) {
         range.setStart(node, m.index);
         range.setEnd(node, m.index + m[0].length);
         const rects = [...range.getClientRects()].filter((r) => r.width > 0);
         if (rects.some((r) => r.right > edge + 0.5)) past += 1;
-        if (new Set(rects.map((r) => Math.round(r.top))).size > 1 && !/[/:.]/.test(m[0])) split.push(m[0]);
+        if (/[/:.]/.test(m[0])) continue; // a path or an address may break anywhere
+        const tops = rects.map((r) => r.top);
+        if (Math.max(...tops) - Math.min(...tops) > half) split.push(m[0]);
+        else if (new Set(tops.map(Math.round)).size > 1) uneven.push(m[0] + "@" + tops.map(Math.round).join("/"));
       }
     }
-    return { split, past, wide: box.scrollWidth <= box.clientWidth + 1 };
+    const style = getComputedStyle(box);
+    return { breaks: [style.wordBreak, style.overflowWrap], split, uneven, past, wide: box.scrollWidth <= box.clientWidth + 1 };
   })()`);
+  // Whether the page's font draws Hangul: two syllables drawn on a canvas in it differ. With no
+  // font for them, a browser draws the same empty box for both, and where lines break says nothing.
+  const hangul = () => tab.eval(`(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 64;
+    const g = canvas.getContext("2d");
+    g.font = "40px " + getComputedStyle(document.body).fontFamily;
+    const draw = (text) => { g.clearRect(0, 0, 64, 64); g.fillText(text, 8, 48); return g.getImageData(0, 0, 64, 64).data.join(""); };
+    return draw("가") !== draw("힣");
+  })()`);
+  // The fonts the browser drew a node's text with (the first one the selector finds), for the
+  // diagnostic.
+  const fontsOf = async (selector) => {
+    await tab.send("DOM.enable");
+    await tab.send("CSS.enable");
+    try {
+      const { root } = await tab.send("DOM.getDocument", { depth: 0 });
+      const { nodeId } = await tab.send("DOM.querySelector", { nodeId: root.nodeId, selector });
+      const { fonts } = await tab.send("CSS.getPlatformFontsForNode", { nodeId });
+      return fonts.map((f) => `${f.familyName}${f.postScriptName ? ` (${f.postScriptName})` : ""} ×${f.glyphCount}`).join(", ") || "none";
+    } catch (err) {
+      return `unknown: ${err.message}`;
+    } finally {
+      await tab.send("CSS.disable").catch(() => {});
+      await tab.send("DOM.disable").catch(() => {});
+    }
+  };
+  // The checks on one box: Korean kept whole by its style, and nothing past its edge, everywhere;
+  // no word split over two lines where the browser draws Hangul with a font. A line for the log
+  // when a word splits or stands uneven, or when no font draws Hangul: what the browser drew it with.
+  const check = async (t, where, container, sample) => {
+    const got = await read(container);
+    assert.deepEqual(got.breaks, ["keep-all", "anywhere"], where);
+    assert.deepEqual([got.past, got.wide], [0, true], `${where}: a text runs past the column`);
+    const drawn = await hangul();
+    if (!drawn || got.split.length || got.uneven.length) {
+      t.diagnostic(`${where}: Hangul ${drawn ? "drawn with a font" : "drawn with no font (the same box for 가 and 힣)"}; `
+        + `fonts for ${sample}: ${await fontsOf(sample)}; split: ${got.split.join(" ") || "none"}; uneven on a line: ${got.uneven.join(" ") || "none"}`);
+    }
+    if (drawn) assert.deepEqual(got.split, [], `${where}: words split over two lines`);
+    else t.diagnostic(`${where}: no font draws Hangul here, so where its lines break is not checked`);
+  };
 
   before(async () => {
     p = project(null, files());
@@ -373,16 +426,16 @@ describe("Korean words in a narrow spec", { skip: SKIP, timeout: 120000 }, () =>
   });
 
   for (const [width, height] of [[1280, 800], [1440, 900]]) {
-    test(`at ${width}×${height}: in the screen's own block, words stay whole and long tokens break inside the column; the same on the overview`, async () => {
+    test(`at ${width}×${height}: in the screen's own block, words stay whole and long tokens break inside the column; the same on the overview`, async (t) => {
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
       await tab.goto(`${page}#S-01`);
       await tab.until(`document.querySelector(".fm-own") && [...document.querySelectorAll(".fm-badge")].every((b) => b.hidden || b.style.left)`);
       await tab.eval(`document.querySelector(".fm-more")?.click(), true`);
       assert.ok(await tab.eval(`document.querySelector(".fm-spec").getBoundingClientRect().width < 520`));
-      assert.deepEqual(await read(".fm-own"), { split: [], past: 0, wide: true });
+      await check(t, `${width}, the screen's own block`, ".fm-own", ".fm-own .fm-way");
       await tab.goto(`${page}#/`);
       await tab.until(`document.querySelector(".fm-overview")`);
-      assert.deepEqual(await read(".fm-overview"), { split: [], past: 0, wide: true });
+      await check(t, `${width}, the overview`, ".fm-overview", ".fm-overview .fm-ov-table tbody tr:nth-child(2) .fm-ov-name");
     });
   }
 });
