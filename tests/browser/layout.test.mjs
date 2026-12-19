@@ -1,14 +1,16 @@
 // How the spec page stands the spec to the device, read from its DOM in a browser at several window
-// widths: beside it when there is room, in a panel over its right side that folds away and stays
-// folded from screen to screen and on reopening, or under it on a narrow page; beside it or with
-// the panel, down to the window's bottom with the device in the middle of the page's height; and
-// the toolbar above the device, Spec | Live then the states on one row, and + at its right end. One browser for the whole
-// file.
+// widths: beside it when there is room, a desktop's wireframe shown smaller to leave the spec its
+// room, or under it on a narrow page or for a desktop that can't fit; beside it, the window
+// scrolls the spec and the toolbar with the device stays under the line at the window's top, the
+// spec's title first on that line and the current screen last; and the toolbar above the device,
+// Spec | Live then the states on one row, and + at its right end. One browser for the whole file.
 
 import assert from "node:assert/strict";
+import { copyFileSync } from "node:fs";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { after, before, describe, test } from "node:test";
-import { httpServer, project, staticFiles } from "../helpers.mjs";
+import { REPO, SKILL, copyTree, httpServer, project, removeDir, staticFiles, tempDir } from "../helpers.mjs";
 import { launch } from "./cdp.mjs";
 import { SKIP } from "./support.mjs";
 
@@ -21,7 +23,6 @@ const box = (selector) => `(() => {
   return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
 })()`;
 const middle = (r) => r.top + r.height / 2;
-const INK = "rgb(27, 27, 27)"; // --fm-ink in fermata.css
 
 // A spec of five units, one per row: [id, name, device, states, parts]. A screen with parts has as
 // many tall numbered blocks and rows in its table; one with `source` and `url` has the app's
@@ -71,7 +72,7 @@ function spec() {
   return { files, page };
 }
 
-describe("the spec beside, over or under the device", { skip: SKIP, timeout: 120000 }, () => {
+describe("the spec beside or under the device", { skip: SKIP, timeout: 120000 }, () => {
   let p;
   let browser;
   let tab;
@@ -89,12 +90,8 @@ describe("the spec beside, over or under the device", { skip: SKIP, timeout: 120
     const badges = [...document.querySelectorAll(".fm-badge")];
     return document.querySelector(".fm-spec") && (!document.querySelector(".fm-device") || (badges.length > 0 && badges.every((b) => b.hidden || b.style.left)));
   })()`);
-  const layout = () => tab.eval(`["beside", "over", "under"].filter((name) => document.querySelector(".fm-page").classList.contains("is-" + name))`);
+  const layout = () => tab.eval(`["beside", "under"].filter((name) => document.querySelector(".fm-page").classList.contains("is-" + name))`);
   const click = (selector) => tab.eval(`document.querySelector(${q(selector)}).click(), true`);
-  // The folded panel's tab and the device, in one read: [tab, device]. The tab starts level with
-  // the device, below the toolbar if there is one.
-  const tabAndDevice = `[${box(".fm-fold")}, ${box(".fm-device")}]`;
-  const level = ([fold, device], where) => assert.ok(Math.abs(fold.top - device.top) <= 1, `${where}: tab at ${fold.top}, device at ${device.top}`);
 
   before(async () => {
     p = project(null, files);
@@ -121,101 +118,46 @@ describe("the spec beside, over or under the device", { skip: SKIP, timeout: 120
     p?.remove();
   });
 
-  test("a desktop's spec stands beside its device in a wide window, clear of it", async () => {
-    await open(1600, url("index.html", "#S-01"));
+  test("a desktop's spec stands beside its device in a wide window, clear of it, 760px wide at most", async () => {
+    await open(1920, url("index.html", "#S-01"));
     assert.deepEqual(await layout(), ["beside"]);
     const device = await tab.eval(box(".fm-device"));
     const spec = await tab.eval(box(".fm-spec"));
     assert.equal(device.width, 1024);
     assert.ok(spec.left >= device.right + 40, `spec at ${spec.left}, device to ${device.right}`);
-    assert.ok(spec.width >= 360, `spec ${spec.width} wide`);
-    assert.ok(spec.right <= 1600 - 32, `spec to ${spec.right}`);
-    assert.deepEqual(await tab.eval(`[getComputedStyle(document.querySelector(".fm-spec")).position, document.querySelector(".fm-fold").getClientRects().length]`), ["static", 0]);
+    assert.ok(spec.width >= 440 && spec.width <= 760, `spec ${spec.width} wide`);
+    assert.ok(spec.right <= 1920 - 32, `spec to ${spec.right}`);
+    assert.deepEqual(await tab.eval(`[getComputedStyle(document.querySelector(".fm-spec")).position, document.querySelectorAll(".fm-side, .fm-fold").length, document.querySelector(".fm-zoom").hidden]`), ["static", 0, true]);
   });
 
-  test("in a laptop's window it is a panel at the window's right, over the device's right side, under the navigation", async () => {
-    await open(1280, url("index.html", "#S-01"));
-    await tab.eval("localStorage.clear(), true"); // nothing folded yet
-    await open(1280, url("index.html", "#S-01"));
-    assert.deepEqual(await layout(), ["over"]);
+  test("in a laptop's window a desktop's wireframe is shown smaller beside the spec, which keeps 440px or more, clear of it; the button says how much", async () => {
+    for (const [width, height] of [[1280, 800], [1440, 900]]) {
+      await tab.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      await tab.goto(url("index.html", "#S-01"));
+      await settled();
+      assert.deepEqual(await layout(), ["beside"], `${width} wide`);
+      const device = await tab.eval(box(".fm-device"));
+      const spec = await tab.eval(box(".fm-spec"));
+      const zoom = await tab.eval(`parseFloat(document.querySelector(".fm-page").style.getPropertyValue("--fm-zoom"))`);
+      assert.ok(zoom >= 0.6 && zoom < 1, `at ${zoom}`);
+      assert.equal(device.left, 32, "the device keeps to the left");
+      assert.ok(Math.abs(device.width - (1021 * zoom + 3)) <= 1, `the device ${device.width} wide at ${zoom}`);
+      assert.ok(spec.left >= device.right + 40, `spec at ${spec.left}, device to ${device.right}`);
+      assert.ok(spec.width >= Math.max(440, width * 0.34) - 0.5, `spec ${spec.width} wide in ${width}`);
+      assert.deepEqual(await tab.eval(`[document.querySelector(".fm-zoom").hidden, document.querySelector(".fm-zoom").textContent]`), [false, `${Math.round(zoom * 100)}%`]);
+      // The wireframe is laid out at its own width, only shown smaller.
+      assert.equal(await tab.eval(`document.querySelector(".fm-screen").offsetWidth`), 1021);
+    }
+  });
+
+  test("a desktop's wireframe that can't fit beside the spec at 60% of its size or more is at its own size above the spec, with no button", async () => {
+    await open(1000, url("index.html", "#S-01"));
+    assert.deepEqual(await layout(), ["under"]);
     const device = await tab.eval(box(".fm-device"));
-    const side = await tab.eval(box(".fm-side"));
-    const nav = await tab.eval(box(".fm-flows"));
-    assert.equal(device.left, 32, "the device keeps to the left");
-    assert.equal(device.width, 1024, "and keeps its width");
-    assert.equal(side.right, 1280);
-    assert.ok(side.left > device.left + 500 && side.left < device.right, `panel from ${side.left}, device ${device.left} to ${device.right}`);
-    assert.ok(side.top >= nav.bottom - 0.5 && side.top <= device.top, `panel at ${side.top}, navigation to ${nav.bottom}, device at ${device.top}`);
-    assert.equal(side.bottom, 900);
-    // The spec scrolls in the panel; the panel stays in the window as the page scrolls.
-    assert.ok(await tab.eval(`document.querySelector(".fm-spec").scrollHeight > document.querySelector(".fm-spec").clientHeight`));
-    await tab.eval("scrollTo(0, 400), true");
-    await tab.until(`document.querySelector(".fm-side").getBoundingClientRect().top === 0`);
-    // The button that folds it sits on its left edge.
-    const fold = await tab.eval(box(".fm-fold"));
-    assert.ok(Math.abs(fold.left + fold.width / 2 - side.left) <= 1, `button at ${fold.left}, panel at ${side.left}`);
-    assert.deepEqual(await tab.eval(`[document.querySelector(".fm-fold").getAttribute("aria-label"), document.querySelector(".fm-fold").getAttribute("aria-expanded"), document.querySelector(".fm-fold").textContent]`), ["Spec panel", "true", ""]);
-    // Its border in ink, and its color, which the chevron takes; its corners rounded as the folded tab's.
-    assert.deepEqual(await tab.eval(`(() => { const s = getComputedStyle(document.querySelector(".fm-fold")); return [s.borderTopColor, s.color, s.borderTopLeftRadius]; })()`), [INK, INK, "8px"]);
-  });
-
-  test("the panel folds away to its button at the window's edge, and stays folded on another screen and on reopening", async () => {
-    await open(1280, url("index.html", "#S-01"));
-    await click(".fm-fold");
-    const folded = async () => {
-      const shown = await tab.eval(`[
-        document.querySelector(".fm-page").classList.contains("is-folded"),
-        document.querySelector(".fm-fold").getAttribute("aria-expanded"),
-        getComputedStyle(document.querySelector(".fm-spec")).visibility,
-      ]`);
-      const side = await tab.eval(`document.querySelector(".fm-side").getBoundingClientRect().left`);
-      const fold = await tab.eval(box(".fm-fold"));
-      return { shown, gone: side >= 1280, button: fold && fold.right <= 1280 && fold.left >= 1280 - 60 };
-    };
-    const isFolded = { shown: [true, "false", "hidden"], gone: true, button: true };
-    assert.deepEqual(await folded(), isFolded);
-    // The button is a tab in ink, long as a bookmark, on the window's edge.
-    const fold = await tab.eval(box(".fm-fold"));
-    assert.deepEqual([fold.right, fold.width, fold.height], [1280, 28, 96], `button ${fold.left}–${fold.right}, ${fold.width} × ${fold.height}`);
-    assert.equal(await tab.eval(`getComputedStyle(document.querySelector(".fm-fold")).backgroundColor`), INK);
-    level(await tab.eval(tabAndDevice), "under the toolbar");
-    // The toolbar has the device's width again.
-    assert.equal((await tab.eval(box(".fm-tools"))).width, 1024);
-
-    await tab.eval(`location.hash = "#S-02", true`);
-    await tab.until(`document.querySelector(".fm-id")?.textContent === "S-02"`);
-    assert.deepEqual(await layout(), ["over"]);
-    assert.deepEqual(await folded(), isFolded, "on another screen");
-    assert.deepEqual(await tab.eval(`[...document.querySelector(".fm-tools").children].map((el) => el.className)`), ["fm-add"], "S-02's toolbar: + alone");
-    level(await tab.eval(tabAndDevice), "under a toolbar of + alone");
-    await open(1280, url("index.html", "#S-02"));
-    assert.deepEqual(await folded(), isFolded, "on reopening");
-
-    await click(".fm-fold");
-    const unfolded = { shown: [false, "true", "visible"], gone: false, button: false };
-    assert.deepEqual(await folded(), unfolded);
-    await open(1280, url("index.html", "#S-02"));
-    assert.deepEqual(await folded(), unfolded, "open on reopening");
-  });
-
-  test("the tab starts level with the device as soon as the panel folds, though the toolbar then takes fewer lines", async () => {
-    // A phone with eight states in a small window: the toolbar, narrower beside the open panel,
-    // takes more lines than when it is folded, four to three. The states are 100px wide on this
-    // page, from its first layout on, so that how many lines they take doesn't hang on the font.
-    p.write("fermata/fixed.html", page(["  <style>.fm-state { width: 100px; }</style>"]));
-    await open(700, url("fixed.html", "#S-03"));
-    await tab.eval("localStorage.clear(), true"); // nothing folded yet
-    await open(700, url("fixed.html", "#S-03"));
-    assert.deepEqual(await layout(), ["over"]);
-    const unfolded = (await tab.eval(box(".fm-tools"))).height;
-    // The click and the read in one go: no scroll or resize between them to place the panel again.
-    const [rects, tools] = await tab.eval(`(() => {
-      document.querySelector(".fm-fold").click();
-      return [${tabAndDevice}, ${box(".fm-tools")}];
-    })()`);
-    assert.ok(tools.height < unfolded, `toolbar ${unfolded} high unfolded, ${tools.height} folded`);
-    level(rects, "as it folds");
-    await click(".fm-fold"); // unfolded again, for the tests after
+    const spec = await tab.eval(box(".fm-spec"));
+    assert.ok(spec.top >= device.bottom, `spec at ${spec.top}, device to ${device.bottom}`);
+    assert.ok(spec.width <= 760, `spec ${spec.width} wide`);
+    assert.deepEqual(await tab.eval(`[document.querySelector(".fm-page").style.getPropertyValue("--fm-zoom"), document.querySelector(".fm-zoom").hidden]`), ["1", true]);
   });
 
   test("on a narrow page the spec is under the device", async () => {
@@ -224,34 +166,60 @@ describe("the spec beside, over or under the device", { skip: SKIP, timeout: 120
     const device = await tab.eval(box(".fm-device"));
     const spec = await tab.eval(box(".fm-spec"));
     assert.ok(spec.top >= device.bottom, `spec at ${spec.top}, device to ${device.bottom}`);
-    assert.deepEqual(await tab.eval(`[getComputedStyle(document.querySelector(".fm-spec")).position, document.querySelector(".fm-fold").getClientRects().length]`), ["static", 0]);
+    assert.deepEqual(await tab.eval(`[getComputedStyle(document.querySelector(".fm-spec")).position, document.querySelectorAll(".fm-side, .fm-fold").length]`), ["static", 0]);
   });
 
-  test("a phone's spec is beside it in a laptop's window, a panel in a small one, and under it on a narrow page", async () => {
-    for (const [width, want] of [[1280, "beside"], [800, "over"], [600, "under"]]) {
+  test("a phone's spec is beside it while it gets 360px or more, as in the homepage's frame, and under it in a small window or on a narrow page", async () => {
+    for (const [width, want] of [[1280, "beside"], [908, "beside"], [800, "under"], [600, "under"]]) {
       await open(width, url("index.html", "#S-03"));
       assert.deepEqual(await layout(), [want], `${width} wide`);
       assert.equal((await tab.eval(box(".fm-device"))).width, 375);
+      if (want === "beside") assert.ok((await tab.eval(box(".fm-spec"))).width >= 360, `${width} wide`);
+    }
+  });
+
+  test("the book-club example in the homepage's frame, 908px wide: the phone and its spec side by side in the first view, clear of each other, nothing scrolling on its own", async () => {
+    const root = tempDir();
+    try {
+      copyTree(join(REPO, "examples", "book-club-en"), root);
+      for (const name of ["fermata.js", "fermata.css"]) copyFileSync(join(SKILL, "assets/runtime", name), join(root, "runtime", name));
+      await tab.send("Emulation.setDeviceMetricsOverride", { width: 908, height: 900, deviceScaleFactor: 1, mobile: false });
+      await tab.goto(pathToFileURL(join(root, "index.html")).href);
+      await settled();
+      assert.deepEqual(await layout(), ["beside"]);
+      const got = await tab.eval(`(() => {
+        const a = document.querySelector(".fm-stage").getBoundingClientRect();
+        const b = document.querySelector(".fm-spec").getBoundingClientRect();
+        return {
+          spec: b.width, clear: a.right <= b.left, first: a.top < innerHeight && b.top < innerHeight,
+          inner: [...document.querySelectorAll("body *")].filter((el) => /auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1).length,
+        };
+      })()`);
+      assert.ok(got.spec >= 360, `the spec ${got.spec} wide`);
+      assert.deepEqual([got.clear, got.first, got.inner], [true, true, 0]);
+    } finally {
+      removeDir(root);
     }
   });
 
   test("as the window changes its width, the spec moves with it", async () => {
-    await open(1600, url("index.html", "#S-01"));
-    for (const [width, want] of [[1280, "over"], [600, "under"], [1600, "beside"]]) {
+    await open(1920, url("index.html", "#S-01"));
+    for (const [width, want, zoom] of [[1280, "beside", "0.71"], [600, "under", "1"], [1920, "beside", "1"]]) {
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
-      await tab.until(`document.querySelector(".fm-page").classList.contains("is-${want}")`);
+      await tab.until(`document.querySelector(".fm-page").classList.contains("is-${want}") && document.querySelector(".fm-page").style.getPropertyValue("--fm-zoom") === "${zoom}"`);
       assert.deepEqual(await layout(), [want], `${width} wide`);
     }
   });
 
-  test("a unit with no screen has its spec alone, with no panel", async () => {
+  test("a unit with no screen has its spec alone, 760px wide at most", async () => {
     await open(1280, url("index.html", "#S-05"));
-    assert.deepEqual(await tab.eval(`[document.querySelector(".fm-page").className, document.querySelectorAll(".fm-side, .fm-fold").length, getComputedStyle(document.querySelector(".fm-spec")).position]`),
+    assert.deepEqual(await tab.eval(`[document.querySelector(".fm-page").className, document.querySelectorAll(".fm-side, .fm-fold, .fm-stage").length, getComputedStyle(document.querySelector(".fm-spec")).position]`),
       ["fm-page is-none", 0, "static"]);
+    assert.equal((await tab.eval(box(".fm-spec"))).width, 760);
   });
 
   test("the toolbar holds Spec | Live, a rule, then the states, on one row, and + at its right end; Live shows the app's address there in place of the states and +", async () => {
-    await open(1600, url("live.html", "#S-01"));
+    await open(1920, url("live.html", "#S-01"));
     const row = () => tab.eval(`(() => {
       const r = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, top: b.top, right: b.right, height: b.height }; };
       const shown = (el) => el.getClientRects().length > 0;
@@ -267,7 +235,8 @@ describe("the spec beside, over or under the device", { skip: SKIP, timeout: 120
       };
     })()`);
     const spec = await row();
-    assert.deepEqual(spec.tools, ["fm-switch", "fm-states", "fm-open", "fm-add"]);
+    // The button that shows the wireframe at its own size before +, hidden while it is.
+    assert.deepEqual(spec.tools, ["fm-switch", "fm-states", "fm-open", "fm-zoom", "fm-add"]);
     assert.equal(spec.width, 1024, "as wide as the device");
     assert.ok(spec.add && spec.add.right === spec.right && Math.abs(middle(spec.add) - middle(spec.view)) <= 1, "+ at the row's right end, on its line");
     assert.equal(spec.rule, "1px");
@@ -289,14 +258,14 @@ describe("the spec beside, over or under the device", { skip: SKIP, timeout: 120
     assert.equal((await row()).states.length, 3);
 
     // Opened as a file: the states, with no rule, and +; one state and no app: + alone.
-    await open(1600, url("index.html", "#S-01"));
-    assert.deepEqual(await tab.eval(`[[...document.querySelector(".fm-tools").children].map((el) => el.className), getComputedStyle(document.querySelector(".fm-states"), "::before").content]`), [["fm-states", "fm-add"], "none"]);
-    await open(1600, url("index.html", "#S-04"));
+    await open(1920, url("index.html", "#S-01"));
+    assert.deepEqual(await tab.eval(`[[...document.querySelector(".fm-tools").children].map((el) => el.className), getComputedStyle(document.querySelector(".fm-states"), "::before").content]`), [["fm-states", "fm-zoom", "fm-add"], "none"]);
+    await open(1920, url("index.html", "#S-04"));
     assert.deepEqual(await tab.eval(`[...document.querySelector(".fm-tools").children].map((el) => el.className)`), ["fm-add"]);
   });
 
   test("many states wrap onto more lines without widening the device", async () => {
-    await open(1600, url("live.html", "#S-03"));
+    await open(1920, url("live.html", "#S-03"));
     const { tools, device, tops } = await tab.eval(`({
       tools: document.querySelector(".fm-tools").getBoundingClientRect().width,
       device: document.querySelector(".fm-device").getBoundingClientRect().width,
@@ -306,14 +275,6 @@ describe("the spec beside, over or under the device", { skip: SKIP, timeout: 120
     assert.ok(tops.length > 1, `${tops.length} line`);
   });
 
-  // The page in a window of the given size, on a copy of the spec whose screens are short enough
-  // to stand in the middle of what the navigation leaves of a laptop's window.
-  const openShort = async (width, height, hash) => {
-    p.write("fermata/short.html", page(["  <style>html .fm-screen, html .fm-device.is-desktop .fm-screen { min-height: 360px; }</style>"]));
-    await tab.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
-    await tab.goto(url("short.html", hash));
-    await settled();
-  };
   // The page's box inside its padding, where the toolbar and the device stand.
   const inner = `(() => {
     const page = document.querySelector(".fm-page");
@@ -323,35 +284,23 @@ describe("the spec beside, over or under the device", { skip: SKIP, timeout: 120
   })()`;
   const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 1, `${what}: ${a} and ${b}`);
 
-  test("beside the device, the page reaches the window's bottom; the device stands in the middle of its height, and the spec takes all of it, its text in the middle while short", async () => {
-    await openShort(1440, 900, "#S-04");
-    assert.deepEqual(await layout(), ["beside"]);
-    const area = await tab.eval(inner);
-    const stage = await tab.eval(box(".fm-stage"));
-    const spec = await tab.eval(box(".fm-spec"));
-    near(area.pageBottom, 900, "the page's bottom and the window's");
-    near(middle(stage), (area.top + area.bottom) / 2, "the device's middle and the page's");
-    near(spec.top, area.top, "the spec's top");
-    near(spec.bottom, area.bottom, "the spec's bottom");
-    // Its text, shorter than the spec, as far from its top as from its bottom.
-    const [first, last] = await tab.eval(`[${box(".fm-spec > :first-child")}, ${box(".fm-spec > :last-child")}]`);
-    assert.ok(first.top > spec.top + 10, `text from ${first.top}, spec from ${spec.top}`);
-    near(first.top - spec.top, spec.bottom - last.bottom, "the space above the text and below it");
+  test("beside the device, the toolbar with the device and the spec start at the page's top; as the window scrolls the spec, the toolbar and the device stay 24px under the line at the window's top", async () => {
+    for (const [width, hash] of [[1440, "#S-04"], [1280, "#S-01"]]) {
+      await open(width, url("index.html", hash));
+      assert.deepEqual(await layout(), ["beside"]);
+      const area = await tab.eval(inner);
+      const stage = await tab.eval(box(".fm-stage"));
+      const spec = await tab.eval(box(".fm-spec"));
+      near(stage.top, area.top, `${hash}: the toolbar's top and the page's`);
+      near(spec.top, area.top, `${hash}: the spec's top and the page's`);
+      if (await tab.eval(`document.documentElement.scrollHeight < innerHeight + 300`)) continue;
+      await tab.eval("scrollTo(0, 300), true");
+      const line = await tab.eval(`document.querySelector(".fm-entries").getBoundingClientRect().bottom`);
+      await tab.until(`Math.abs(document.querySelector(".fm-stage").getBoundingClientRect().top - ${line + 24}) <= 1`);
+    }
   });
 
-  test("with the panel, the toolbar and the device stand in the middle of the page's height, the panel's button level with the toolbar's top", async () => {
-    await openShort(1280, 900, "#S-02");
-    await tab.eval("localStorage.clear(), true"); // nothing folded
-    await openShort(1280, 900, "#S-02");
-    assert.deepEqual(await layout(), ["over"]);
-    const area = await tab.eval(inner);
-    const stage = await tab.eval(box(".fm-stage"));
-    near(area.pageBottom, 900, "the page's bottom and the window's");
-    near(middle(stage), (area.top + area.bottom) / 2, "the toolbar and the device's middle and the page's");
-    near((await tab.eval(box(".fm-fold"))).top, stage.top - 1, "the button's top and the toolbar's");
-  });
-
-  test("in a window lower than the device, the device starts at the page's top, whole, and the page scrolls", async () => {
+  test("in a window lower than the device, the device starts at the page's top, whole, its top in view, and the page scrolls", async () => {
     for (const hash of ["#S-04", "#S-03"]) {
       await tab.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 640, deviceScaleFactor: 1, mobile: false });
       await tab.goto(url("index.html", hash));
@@ -360,17 +309,51 @@ describe("the spec beside, over or under the device", { skip: SKIP, timeout: 120
       const area = await tab.eval(inner);
       const stage = await tab.eval(box(".fm-stage"));
       near(stage.top, area.top, `${hash}: the toolbar's or the device's top and the page's`);
+      assert.ok(stage.top < 640, `${hash}: from ${stage.top}`);
       assert.ok(area.pageBottom > 640 && stage.bottom <= area.bottom + 0.5, `${hash}: device to ${stage.bottom}, page to ${area.pageBottom}`);
     }
   });
 
-  test("in the panel, the row of a part serve.mjs --show --n names is scrolled into view", async () => {
+  test("beside a smaller wireframe, the row of a part serve.mjs --show --n names is scrolled into the window, and its badge shows", async () => {
     await open(1280, `${server.url}/served.html#S-01`);
     await tab.until(`document.querySelector('.fm-table .fm-row[data-row="12"]')?.classList.contains("is-hot")`);
-    assert.deepEqual(await layout(), ["over"]);
-    const spec = await tab.eval(box(".fm-spec"));
-    const row = await tab.eval(box('.fm-table .fm-row[data-row="12"]'));
-    assert.ok(await tab.eval(`document.querySelector(".fm-spec").scrollTop > 0`));
-    assert.ok(row.top >= spec.top && row.bottom <= spec.bottom, `row ${row.top}–${row.bottom} in ${spec.top}–${spec.bottom}`);
+    assert.deepEqual(await layout(), ["beside"]);
+    await tab.until(`(() => {
+      const line = document.querySelector(".fm-entries").getBoundingClientRect().bottom;
+      const row = document.querySelector('.fm-table .fm-row[data-row="12"] .fm-row-head').getBoundingClientRect();
+      const badge = [...document.querySelectorAll(".fm-badges .fm-badge")].find((b) => b.textContent === "12").getBoundingClientRect();
+      return scrollY > 0 && row.top >= line && row.bottom <= innerHeight && badge.top >= line && badge.bottom <= innerHeight;
+    })()`);
+  });
+
+  test("on the line at the window's top: the spec's title first, a link to the overview; once the screen's head has scrolled up under the line, the screen's id and name at its right end", async () => {
+    await open(1440, url("index.html", "#S-01"));
+    const line = () => tab.eval(`(() => {
+      const bar = document.querySelector(".fm-entries");
+      const here = bar.querySelector(".fm-here");
+      return {
+        first: [bar.firstElementChild.localName, bar.firstElementChild.textContent, bar.firstElementChild.getAttribute("href")],
+        here: [getComputedStyle(here).visibility, here.textContent, here.getAttribute("aria-hidden")],
+        right: Math.round(bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight) - here.getBoundingClientRect().right),
+        height: bar.getBoundingClientRect().height,
+      };
+    })()`);
+    const top = await line();
+    assert.deepEqual([top.first, top.here[0], top.right], [["a", "Layout screen spec", "#/"], "hidden", 0]);
+    await tab.eval(`scrollTo(0, document.querySelector(".fm-head").getBoundingClientRect().bottom + scrollY), true`);
+    await tab.until(`getComputedStyle(document.querySelector(".fm-here")).visibility === "visible"`);
+    assert.deepEqual((await line()).here, ["visible", "S-01Desk", "true"]);
+    // The line's rule runs on under it: its ground draws the rule again.
+    assert.equal(await tab.eval(`getComputedStyle(document.querySelector(".fm-entries > .fm-here")).boxShadow`), await tab.eval(`getComputedStyle(document.querySelector(".fm-entries")).boxShadow`));
+    assert.equal((await line()).height, top.height, "as tall as before");
+    await tab.eval("scrollTo(0, 0), true");
+    await tab.until(`getComputedStyle(document.querySelector(".fm-here")).visibility === "hidden"`);
+    // Printed: neither.
+    await tab.send("Emulation.setEmulatedMedia", { media: "print" });
+    try {
+      assert.deepEqual(await tab.eval(`[...document.querySelectorAll(".fm-doc, .fm-doc-rule, .fm-here, .fm-zoom")].map((el) => getComputedStyle(el).display)`), ["none", "none", "none", "none"]);
+    } finally {
+      await tab.send("Emulation.setEmulatedMedia", { media: "" });
+    }
   });
 });

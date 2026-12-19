@@ -1,10 +1,13 @@
 // How the spec page shows its longer texts, read from its DOM in a browser: a text of sentences a
-// sentence a line, two lines or more as a list with a dot before each; never cut in a number, an
-// address, an abbreviation, brackets or quotes; its asides in brackets faint, and in a want or
-// unsure what the app does today (지금은…) faint too; every character kept. An outcome's tag and
-// when on a first line, with what happens after when when it is a sentence, more under them; a
-// want and an unsure in boxes, and the PDF's copy alike; a text changed in place shows whole while
-// it is changed. One browser for the whole file.
+// sentence a line, two lines or more as a list with a dot before each, hanging in the margin; never
+// cut in a number, an address, an abbreviation, brackets or quotes; its asides in brackets faint,
+// and in a want or unsure what the app does today (지금은…) faint too; on screen without the full
+// stop that ends a line, which comes back while it is changed and printed; every character kept.
+// The fields' names and the outcomes' tags in one column, the texts on one line down the screen;
+// an outcome's tag and when on a first line, with what happens after when when it is a sentence,
+// more under them, only when bold, its message a light chip; a want and an unsure in boxes, and
+// the PDF's copy alike; a text changed in place shows whole while it is changed. One browser for
+// the whole file.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -18,7 +21,7 @@ import { SKIP } from "./support.mjs";
 
 const q = JSON.stringify;
 const TEXT = "rgb(51, 51, 51)"; // --fm-text in fermata.css
-const MUTED = "rgb(115, 115, 115)"; // --fm-muted
+const MUTED = "rgb(107, 107, 107)"; // --fm-muted on screen
 const INK = "rgb(27, 27, 27)"; // --fm-ink
 const WANT = "rgb(209, 61, 0)"; // --fm-want
 const WANT_SOFT = "rgb(252, 243, 239)"; // --fm-want-soft
@@ -104,7 +107,7 @@ describe("the spec page's texts, a sentence a line", { skip: SKIP, timeout: 1200
     });
   });
 
-  test("two lines or more are a list, a dot before each line; one line is a plain text", async () => {
+  test("two lines or more are a list, a dot before each line, hanging in the margin, so its lines start where a plain text does; one line is a plain text; printed, set in past the dot", async () => {
     await open("#S-01");
     const look = (selector) => tab.eval(`(() => {
       const line = document.querySelector(${q(selector)});
@@ -112,12 +115,53 @@ describe("the spec page's texts, a sentence a line", { skip: SKIP, timeout: 1200
     })()`);
     assert.deepEqual(await look(".fm-purpose .fm-line"), ["block", '""', MUTED]);
     assert.deepEqual(await look('.fm-row[data-row="2"] .fm-fields .fm-line'), ["inline", "none", "rgba(0, 0, 0, 0)"]);
-    // Each line set in past its dot, the lines 4px apart.
-    const at = await tab.eval(`(() => {
+    // Each line where a plain text starts (part 2's one line, in another block), its dot left of
+    // it; the lines 2px apart, on lines of 22px.
+    const at = () => tab.eval(`(() => {
       const [a, b] = document.querySelectorAll(".fm-purpose .fm-line");
-      return [getComputedStyle(a).paddingLeft, Math.round(b.getBoundingClientRect().top - a.getBoundingClientRect().bottom), getComputedStyle(a).lineHeight];
+      const one = document.querySelector('.fm-row[data-row="2"] .fm-fields dd .fm-line');
+      const dot = getComputedStyle(a, "::before");
+      return [getComputedStyle(a).paddingLeft, Math.round(b.getBoundingClientRect().top - a.getBoundingClientRect().bottom), getComputedStyle(a).lineHeight,
+        parseFloat(dot.left) + parseFloat(dot.width) <= 0, Math.round(a.getBoundingClientRect().left - one.getBoundingClientRect().left)];
     })()`);
-    assert.deepEqual(at, ["12px", 4, "20px"]);
+    assert.deepEqual(await at(), ["0px", 2, "22px", true, 0]);
+    await tab.send("Emulation.setEmulatedMedia", { media: "print" });
+    try {
+      assert.deepEqual((await at()).slice(0, 4), ["12px", 4, "20px", false], "printed");
+    } finally {
+      await tab.send("Emulation.setEmulatedMedia", { media: "" });
+    }
+  });
+
+  test("on screen a line's full stop doesn't show; printed and while the text is changed it does; it comes back with no change to the text", async () => {
+    await open("#S-01");
+    await tab.eval("localStorage.clear(), true");
+    await open("#S-01");
+    const RULE = `${RULES_DD} > div:first-child .fm-edit`;
+    // What shows of each line of a rule that ends with stops (the text of what isn't hidden), and
+    // which stops are spans of their own; a number's stop and an abbreviation's stay.
+    const shown = () => tab.eval(`(() => {
+      const shows = (el) => [...el.childNodes].map((n) => (n.nodeType === 3 ? n.textContent : getComputedStyle(n).display === "none" ? "" : shows(n))).join("");
+      return [...document.querySelectorAll(${q(`${RULES_DD} > div`)})].slice(0, 2).map((div) => [...div.querySelectorAll(".fm-line")].map(shows));
+    })()`);
+    assert.deepEqual(await shown(), [["Keeps the name ", "Clears the field"], ["이름을 저장한다 ", "목록이 다시 그려진다!"]]);
+    assert.equal(await tab.eval(`document.querySelectorAll(${q(`${RULES_DD} > div:nth-child(-n+2) .fm-stop`)}).length`), 3);
+    await tab.send("Emulation.setEmulatedMedia", { media: "print" });
+    try {
+      assert.deepEqual(await shown(), [["Keeps the name. ", "Clears the field."], ["이름을 저장한다. ", "목록이 다시 그려진다!"]], "printed");
+    } finally {
+      await tab.send("Emulation.setEmulatedMedia", { media: "" });
+    }
+    // Changed: whole, its stops shown; left with a word added, its note is the text with that word.
+    await tab.eval(`document.querySelector(${q(RULE)}).focus(), true`);
+    assert.deepEqual(await tab.eval(`[document.querySelector(${q(RULE)}).querySelectorAll(".fm-stop").length, document.querySelector(${q(RULE)}).textContent]`), [0, RULES[0][0]]);
+    await tab.eval(`(() => { const el = document.querySelector(${q(RULE)}); const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(r); return true; })()`);
+    await tab.send("Input.insertText", { text: " Always." });
+    await key("Enter", "Enter", 13, "\r");
+    const kept = await tab.eval(`Object.keys(localStorage).filter((k) => k.startsWith("fermata-notes:")).flatMap((k) => JSON.parse(localStorage.getItem(k)).notes)`);
+    assert.deepEqual(kept, [{ screen: "S-01", part: "3", field: "rules", line: 1, from: RULES[0][0], to: `${RULES[0][0]} Always.` }]);
+    assert.deepEqual((await shown())[0], ["Keeps the name ", "Clears the field ", "Always"]);
+    await tab.eval("localStorage.clear(), true");
   });
 
   test("every character is kept: the lines read back as the file writes each text", async () => {
@@ -200,29 +244,40 @@ describe("the spec page's texts, a sentence a line", { skip: SKIP, timeout: 1200
     });
   });
 
-  test("a want and an unsure: a light box with a rule down its left, the tag on the first line and a sentence a line under it", async () => {
+  test("a want and an unsure: a light box with a rule down its left in the margin, its tag in the names' column and a sentence a line beside it, where the fields' texts start; printed, the tag on the first line and the text under it", async () => {
     await open("#S-01");
     const box = (selector) => tab.eval(`(() => {
       const el = document.querySelector(${q(selector)});
       const s = getComputedStyle(el);
       const tag = el.firstElementChild;
       const text = el.querySelector(".fm-note-text");
+      const value = document.querySelector(${q(RULES_DD)}).getBoundingClientRect();
+      const t = tag.getBoundingClientRect();
+      const r = text.getBoundingClientRect();
       return {
         rule: [s.borderLeftWidth, s.borderLeftStyle, s.borderLeftColor], ground: s.backgroundColor,
         tag: [tag.className, tag.textContent],
-        under: tag.getBoundingClientRect().bottom <= text.getBoundingClientRect().top,
+        beside: t.right < r.left && Math.abs(t.top + t.height / 2 - (r.top + 11)) <= 2,
+        onValues: Math.round(r.left - value.left),
+        under: t.bottom <= r.top,
         title: text.getAttribute("title"),
       };
     })()`);
     assert.deepEqual(await box('.fm-row[data-row="3"] .fm-note.is-want'), {
-      rule: ["2px", "solid", WANT], ground: WANT_SOFT, tag: ["fm-tag is-want", "변경 예정"], under: true, title: "app/start.js:5",
+      rule: ["2px", "solid", WANT], ground: WANT_SOFT, tag: ["fm-tag is-want", "변경 예정"], beside: true, onValues: 0, under: false, title: "app/start.js:5",
     });
     assert.deepEqual(await box('.fm-row[data-row="2"] .fm-note.is-unsure'), {
-      rule: ["2px", "dashed", MUTED], ground: FILL, tag: ["fm-tag is-unsure", "확인 필요"], under: true, title: null,
+      rule: ["2px", "dashed", MUTED], ground: FILL, tag: ["fm-tag is-unsure", "확인 필요"], beside: true, onValues: 0, under: false, title: null,
     });
+    await tab.send("Emulation.setEmulatedMedia", { media: "print" });
+    try {
+      assert.equal((await box('.fm-row[data-row="3"] .fm-note.is-want')).under, true, "printed");
+    } finally {
+      await tab.send("Emulation.setEmulatedMedia", { media: "" });
+    }
   });
 
-  test("an outcome: its tag and when on a first line, in ink, with no box to tick, and what happens after when when it is a sentence; under them, set in, what happens when it is more, the message, a note, and how to test it last; a move alone stays on the first line; a part's outcomes by case", async () => {
+  test("an outcome: its tag and when on a first line, in ink, with no box to tick, and what happens after when when it is a sentence; under them, from where when starts, what happens when it is more, the message, a note, and how to test it last; a move alone stays on the first line; a part's outcomes by case; only when bold", async () => {
     await open("#S-01");
     const outcomes = await tab.eval(`[...document.querySelectorAll('.fm-row[data-row="2"] .fm-oc')].map((li) => {
       const top = li.querySelector(":scope > .fm-oc-top");
@@ -235,15 +290,15 @@ describe("the spec page's texts, a sentence a line", { skip: SKIP, timeout: 1200
         say: [...say.children].map((el) => el.className.split(" ")[0]),
         when: [when.textContent, getComputedStyle(when).fontWeight, getComputedStyle(when).color],
         under: under && [...under.children].map((el) => el.className.split(" ")[0]),
-        setIn: under && getComputedStyle(under).paddingLeft,
+        setIn: under && Math.round(under.getBoundingClientRect().left - when.getBoundingClientRect().left),
         below: !under || top.getBoundingClientRect().bottom <= under.getBoundingClientRect().top,
         rule: [s.borderTopWidth, s.borderTopStyle, s.borderTopColor, s.paddingTop],
       };
     })`);
     assert.deepEqual(outcomes, [
       { top: ["fm-tag", "fm-oc-say"], say: ["fm-when", "fm-go"], when: ["pressed", "600", INK], under: null, setIn: null, below: true, rule: ["0px", "none", TEXT, "0px"] },
-      { top: ["fm-tag", "fm-oc-say"], say: ["fm-when", "fm-text"], when: ["the save fails", "600", INK], under: ["fm-said"], setIn: "12px", below: true, rule: ["1px", "solid", SOFT, "8px"] },
-      { top: ["fm-tag", "fm-oc-say"], say: ["fm-when"], when: ["while it saves", "600", INK], under: ["fm-text", "fm-said", "fm-note", "fm-how"], setIn: "12px", below: true, rule: ["1px", "solid", SOFT, "8px"] },
+      { top: ["fm-tag", "fm-oc-say"], say: ["fm-when", "fm-text"], when: ["the save fails", "600", INK], under: ["fm-said"], setIn: 0, below: true, rule: ["1px", "solid", SOFT, "8px"] },
+      { top: ["fm-tag", "fm-oc-say"], say: ["fm-when"], when: ["while it saves", "600", INK], under: ["fm-text", "fm-said", "fm-note", "fm-how"], setIn: 0, below: true, rule: ["1px", "solid", SOFT, "8px"] },
     ]);
     // A sentence: on when's line, a space after it, in the text's own weight.
     const one = await tab.eval(`(() => {
@@ -260,6 +315,15 @@ describe("the spec page's texts, a sentence a line", { skip: SKIP, timeout: 1200
       return [li.querySelector(".fm-text").classList.contains("fm-lines"), li.querySelector(".fm-said").textContent, getComputedStyle(how).fontSize, how.textContent];
     })()`);
     assert.deepEqual(lines, [true, "Saving토스트", "12px", "테스트Pick nothing"]);
+    // Bold, only `when`: the message a light chip in the text's weight, a move's arrow faint.
+    const weights = await tab.eval(`(() => {
+      const weight = (el) => Number(getComputedStyle(el).fontWeight);
+      const bold = [...document.querySelectorAll('.fm-row[data-row="2"] .fm-oc *')].filter((el) => el.firstChild && el.firstChild.nodeType === 3 && el.firstChild.textContent.trim() && weight(el) >= 600 && !el.closest(".fm-tag, .fm-go-id"));
+      const msg = getComputedStyle(document.querySelector('.fm-row[data-row="2"] .fm-msg'));
+      const go = document.querySelector('.fm-row[data-row="2"] .fm-go-id');
+      return [bold.map((el) => el.className.split(" ")[0]), Number(msg.fontWeight) < 600, msg.backgroundColor, getComputedStyle(go, "::first-letter").color];
+    })()`);
+    assert.deepEqual(weights, [["fm-when", "fm-when", "fm-when"], true, FILL, MUTED]);
   });
 
   test("an outcome's sentence too long for its line goes on from where when starts; changed on the page to more sentences it moves under, and back; when and the text each take their own note", async () => {
@@ -277,9 +341,10 @@ describe("the spec page's texts, a sentence a line", { skip: SKIP, timeout: 1200
         const when = li.querySelector(".fm-when").getBoundingClientRect();
         const rects = [...li.querySelector(".fm-text").getClientRects()];
         const last = rects[rects.length - 1];
-        return [rects.length > 1, Math.round(when.left - tag.right), Math.round(rects[0].top - when.top), Math.round(last.left - when.left), Math.round(last.left - tag.left) > 0, li.querySelector(":scope > .fm-oc-under")];
+        const column = parseFloat(getComputedStyle(document.querySelector(".fm-spec")).getPropertyValue("--fm-dt")) + 16;
+        return [rects.length > 1, Math.round(when.left - tag.left - column), Math.round(rects[0].top - when.top), Math.round(last.left - when.left), Math.round(last.left - tag.left) > 0, li.querySelector(":scope > .fm-oc-under")];
       })()`);
-      assert.deepEqual(wrap, [true, 8, 0, 0, true, null], "its lines start where when starts, past the tag");
+      assert.deepEqual(wrap, [true, 0, 0, 0, true, null], "its lines start where when starts, in the column after the tags");
       // The text changed to two sentences: under when, a list; when, changed apart, keeps its place.
       const TEXT_EDIT = `${LI} .fm-text.fm-edit`;
       await tab.eval(`document.querySelector(${q(TEXT_EDIT)}).focus(), document.execCommand("selectAll"), true`);
@@ -306,14 +371,34 @@ describe("the spec page's texts, a sentence a line", { skip: SKIP, timeout: 1200
     }
   });
 
-  test("the fields' names in a column 40px wide at least, so their texts start alike, each on its text's first line", async () => {
+  test("the fields' names and the outcomes' tags in one column as wide as the widest of them on the screen, so every field's text on the screen starts on one line, each name on its text's first line; printed, each block's names in a column 40px wide at least", async () => {
     await open("#S-01");
-    const fields = await tab.eval(`[...document.querySelectorAll('.fm-row[data-row="3"] .fm-fields dt')].map((dt) => {
-      const dd = dt.nextElementSibling;
-      const line = dd.querySelector(".fm-line");
-      return [dt.textContent, Math.round(dd.getBoundingClientRect().left - dt.getBoundingClientRect().left), Math.abs(dt.getBoundingClientRect().top - line.getBoundingClientRect().top) < 2, getComputedStyle(dt).lineHeight];
-    })`);
-    assert.deepEqual(fields, [["규칙", 52, true, "20px"], ["데이터", 52, true, "20px"]]);
+    const fields = () => tab.eval(`(() => {
+      const range = document.createRange();
+      const wide = (el) => { range.selectNodeContents(el); const s = getComputedStyle(el); return range.getBoundingClientRect().width + (el.localName === "dt" ? 0 : parseFloat(s.paddingLeft) + parseFloat(s.paddingRight) + parseFloat(s.borderLeftWidth) + parseFloat(s.borderRightWidth)); };
+      const names = [...document.querySelectorAll(".fm-spec .fm-fields > dt, .fm-spec .fm-oc-top > .fm-tag, .fm-spec .fm-desc .fm-note > .fm-tag")];
+      const dts = [...document.querySelectorAll(".fm-spec .fm-fields > dt")];
+      return {
+        widest: Math.ceil(Math.max(...names.map(wide))),
+        column: parseFloat(getComputedStyle(document.querySelector(".fm-spec")).getPropertyValue("--fm-dt")),
+        part3: [...document.querySelectorAll('.fm-row[data-row="3"] .fm-fields dt')].map((dt) => {
+          const dd = dt.nextElementSibling;
+          const line = dd.querySelector(".fm-line");
+          return [dt.textContent, Math.round(dd.getBoundingClientRect().left - dt.getBoundingClientRect().left), Math.abs(dt.getBoundingClientRect().top - line.getBoundingClientRect().top) < 2, getComputedStyle(dt).lineHeight];
+        }),
+        lefts: [...new Set(dts.map((dt) => Math.round(dt.nextElementSibling.getBoundingClientRect().left)))].length,
+      };
+    })()`);
+    const shown = await fields();
+    assert.equal(shown.column, shown.widest);
+    assert.deepEqual(shown.part3, [["규칙", shown.column + 16, true, "22px"], ["데이터", shown.column + 16, true, "22px"]]);
+    assert.equal(shown.lefts, 1, "every field's text on the screen, its own block's and every part's, on one line");
+    await tab.send("Emulation.setEmulatedMedia", { media: "print" });
+    try {
+      assert.deepEqual((await fields()).part3, [["규칙", 52, true, "20px"], ["데이터", 52, true, "20px"]], "printed");
+    } finally {
+      await tab.send("Emulation.setEmulatedMedia", { media: "" });
+    }
   });
 
   test("a text shown a sentence a line shows whole while it is changed, the caret where it was pressed; then a sentence a line again, and the note keeps the file's text", async () => {

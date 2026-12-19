@@ -17,7 +17,7 @@ import { SKIP } from "./support.mjs";
 
 const q = JSON.stringify;
 const INK = "rgb(27, 27, 27)"; // --fm-ink in fermata.css
-const MUTED = "rgb(115, 115, 115)"; // --fm-muted
+const MUTED = "rgb(107, 107, 107)"; // --fm-muted on screen
 const PAPER = "rgb(255, 255, 255)"; // --fm-paper
 
 describe("what the spec page says of a screen besides its parts", { skip: SKIP, timeout: 120000 }, () => {
@@ -80,7 +80,7 @@ describe("what the spec page says of a screen besides its parts", { skip: SKIP, 
     p?.remove();
   });
 
-  test("the screen's own block, as a part's: its id, name and version, then 기능 설명, 사전조건 a line each and 들어오는 곳 (the other screens' parts that move here, back moves left out, a line per screen, each part once, each id a link), set in to where its name starts", async () => {
+  test("the screen's own block, as a part's: its id, name and version, then 기능 설명, 사전조건 a line each and 들어오는 곳 (the other screens' parts that move here, back moves left out, a line per screen, each part once, each id a link), set in to where a part's fields start, and printed, to where its name starts", async () => {
     await open("#S-01");
     const facts = await tab.eval(`(() => {
       const own = document.querySelector(".fm-spec > .fm-own");
@@ -94,7 +94,7 @@ describe("what the spec page says of a screen besides its parts", { skip: SKIP, 
         purpose: [dd("기능 설명").className, dd("기능 설명").textContent],
         pre: [...dd("사전조건").children].map((line) => line.textContent),
         ways: [...dl.querySelectorAll(".fm-way")].map((way) => [way.querySelector("a").textContent, way.querySelector("a").getAttribute("href"), way.textContent]),
-        setIn: Math.round(desc.getBoundingClientRect().left - own.querySelector("h1").getBoundingClientRect().left),
+        setIn: Math.round(desc.getBoundingClientRect().left - [...document.querySelectorAll(".fm-table .fm-row > .fm-desc")].find((d) => d.getClientRects().length).getBoundingClientRect().left),
       };
     })()`);
     assert.deepEqual(facts, {
@@ -107,6 +107,12 @@ describe("what the spec page says of a screen besides its parts", { skip: SKIP, 
       ways: [["S-02", "#S-02", "S-02 Saved2 Save again"], ["S-04", "#S-04", "S-04 Desk1 Title2 Plans"]],
       setIn: 0,
     });
+    await tab.send("Emulation.setEmulatedMedia", { media: "print" });
+    try {
+      assert.equal(await tab.eval(`Math.round(document.querySelector(".fm-own > .fm-desc").getBoundingClientRect().left - document.querySelector(".fm-own h1").getBoundingClientRect().left)`), 0, "printed");
+    } finally {
+      await tab.send("Emulation.setEmulatedMedia", { media: "" });
+    }
 
     await press('.fm-way a[href="#S-04"]');
     await tab.until(`location.hash === "#S-04" && document.querySelector(".fm-id").textContent === "S-04"`);
@@ -155,19 +161,27 @@ describe("what the spec page says of a screen besides its parts", { skip: SKIP, 
     ]);
   });
 
-  test("where the code says it shows only in tooltips: the files on the line that says how it was checked, a part's on its name, an outcome's on its line", async () => {
+  test("where the code says it shows only in tooltips: the files on the words that say how it was checked, in the head on screen and under the fields printed, a part's on its name, an outcome's on its line", async () => {
     await open("#S-01");
     const places = await tab.eval(`({
       text: document.querySelector(".fm-spec").textContent.includes("app/"),
       old: document.querySelectorAll(".fm-src, .fm-from").length,
       origin: [document.querySelector(".fm-origin").textContent, document.querySelector(".fm-origin").title],
+      head: [document.querySelector(".fm-head-seen").textContent, document.querySelector(".fm-head-seen").title, getComputedStyle(document.querySelector(".fm-head-seen")).display, getComputedStyle(document.querySelector(".fm-origin")).display],
       part: document.querySelector('.fm-row[data-row="2"] .fm-item').title,
       outcome: document.querySelector('.fm-row[data-row="2"] .fm-oc').title,
       none: document.querySelector('.fm-row[data-row="4"] .fm-oc').hasAttribute("title"),
     })`);
     assert.deepEqual(places, {
-      text: false, old: 0, origin: ["코드로만 확인", "app/start.js"], part: "app/start.js:4", outcome: "app/start.js:9", none: false,
+      text: false, old: 0, origin: ["코드로만 확인", "app/start.js"], head: ["코드로만 확인", "app/start.js", "inline", "none"],
+      part: "app/start.js:4", outcome: "app/start.js:9", none: false,
     });
+    await tab.send("Emulation.setEmulatedMedia", { media: "print" });
+    try {
+      assert.deepEqual(await tab.eval(`[getComputedStyle(document.querySelector(".fm-head-seen")).display, getComputedStyle(document.querySelector(".fm-origin")).display]`), ["none", "flex"], "printed");
+    } finally {
+      await tab.send("Emulation.setEmulatedMedia", { media: "" });
+    }
   });
 
   test("code places in brackets in a want or unsure text: out of the line's text and into its tooltip; other brackets, and the texts a note changes, as written", async () => {
@@ -209,11 +223,22 @@ describe("what the spec page says of a screen besides its parts", { skip: SKIP, 
       ["fm-tag", null],
     ]);
     assert.equal(await tab.eval(`document.querySelectorAll(".fm-tick, .fm-spec input[type=checkbox], .fm-checks, .fm-spec > section").length`), 0);
-    // What is under the top is set in a little from its tag.
-    assert.equal(await tab.eval(`(() => {
+    // What is under the top starts where `when` does, in the column after the tags; printed, set in
+    // a little from its tag.
+    const setIn = () => tab.eval(`(() => {
       const li = document.querySelectorAll(".fm-table .fm-oc")[1];
-      return li.querySelector(".fm-oc-under > *").getBoundingClientRect().left - li.querySelector(".fm-tag").getBoundingClientRect().left;
-    })()`), 12);
+      const under = li.querySelector(".fm-oc-under > *").getBoundingClientRect().left;
+      return [under - li.querySelector(".fm-when").getBoundingClientRect().left, under - li.querySelector(".fm-tag").getBoundingClientRect().left];
+    })()`);
+    const [fromWhen, fromTag] = await setIn();
+    assert.equal(fromWhen, 0);
+    assert.ok(fromTag > 40, `${fromTag} from the tag`);
+    await tab.send("Emulation.setEmulatedMedia", { media: "print" });
+    try {
+      assert.equal((await setIn())[1], 12, "printed");
+    } finally {
+      await tab.send("Emulation.setEmulatedMedia", { media: "" });
+    }
     // No tick is kept in the browser.
     assert.deepEqual(await tab.eval(`Object.keys(localStorage).filter((k) => k.startsWith("fermata-checks:"))`), []);
   });

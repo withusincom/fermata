@@ -383,7 +383,7 @@ describe("notes on the spec page", { skip: SKIP, timeout: 180000 }, () => {
   const PART_ASK = '.fm-row[data-row="2"] .fm-choices';
   const WANT_SOFT = "rgb(252, 243, 239)"; // --fm-want-soft
   const LINE = "rgb(212, 212, 212)"; // --fm-line
-  const MUTED = "rgb(115, 115, 115)"; // --fm-muted
+  const MUTED = "rgb(107, 107, 107)"; // --fm-muted on screen
   const INK = "rgb(27, 27, 27)"; // --fm-ink
   const choose = (selector, i) => tab.eval(`[...document.querySelectorAll(${q(`${selector} .fm-choice`)})][${i}].click(), true`);
   const answerOf = (selector) => tab.eval(`(() => {

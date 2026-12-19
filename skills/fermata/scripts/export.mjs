@@ -40,8 +40,9 @@ import { loadSpecFile } from "./sandbox.mjs";
 const USAGE = 'usage: node <skill>/scripts/export.mjs [dir] [--pdf] [--svg] [--feature "name" | --screens S-01,S-02]';
 // What runs inside the spec page: the SVG and the HTML of what it shows.
 const PAGE_CODE = join(dirname(fileURLToPath(import.meta.url)), "export-page.js");
-// The spec page's window: wide enough for a desktop's device beside nothing, as on a computer.
-const WINDOW = { width: 1400, height: 900 };
+// The spec page's window: wide enough for a desktop's device at its own size beside the spec, as on
+// a large screen. A narrower one shows the wireframe smaller, which the pictures mustn't be.
+const WINDOW = { width: 1920, height: 900 };
 // Virtual time a page gets to draw a screen, as Look gives it, so the pictures are Look's.
 const BUDGET_MS = 2500;
 // The most real time a page may take to use it, to open, and any other call to the browser.

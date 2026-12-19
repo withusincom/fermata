@@ -30,9 +30,9 @@
   --fm-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --fm-max: 1360px; /* the page's widest, and the navigation's above it */
 }
-/* A desktop's page holds its device and the spec at its widest side by side: 1024 + 48 + 820 + 64. */
+/* A desktop's page holds its device and the spec at its widest side by side: 1024 + 40 + 760 + 64. */
 @media screen {
-  :root:has(.fm-page.is-desktop) { --fm-max: 1956px; }
+  :root:has(.fm-page.is-desktop) { --fm-max: 1888px; }
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -51,6 +51,9 @@ body {
   padding: 0 max(32px, calc((100% - var(--fm-max)) / 2 + 32px));
   background: var(--fm-bg);
 }
+/* The entry pages' line, above the header of the selected one's panel, set in as the panel is
+   (on screen, it stays at the window's top: below). */
+.fm-entries { margin: 0 max(32px, calc((100% - var(--fm-max)) / 2 + 32px)); }
 .fm-tabs { position: sticky; top: 0; z-index: 10; gap: 4px; border-bottom: 1px solid var(--fm-line); }
 .fm-tabs,
 .fm-entries,
@@ -77,6 +80,8 @@ body {
 :is(.fm-tab, .fm-entry):hover { color: var(--fm-ink); }
 :is(.fm-tab, .fm-entry).is-current { border-bottom-color: var(--fm-ink); color: var(--fm-ink); font-weight: 700; }
 .fm-tab-id { margin-right: 2px; font-family: var(--fm-mono); font-size: 12px; }
+/* On the line, the spec's title first and the current screen last: on screen only (below). */
+.fm-doc, .fm-doc-rule, .fm-here { display: none; }
 
 /* Entry pages as tabs on a line; the selected one's panel hangs from that line. */
 .fm-entries { padding-top: 4px; box-shadow: inset 0 -1px 0 var(--fm-line); }
@@ -179,7 +184,7 @@ body {
 }
 .fm-mini.is-desktop { width: 1024px; transform: scale(0.09375); }
 
-:where(.fm-tab, .fm-entry, .fm-feature, .fm-card, .fm-state, .fm-view, .fm-open, .fm-fold):focus-visible { outline: 2px solid var(--fm-muted); outline-offset: -2px; }
+:where(.fm-tab, .fm-entry, .fm-feature, .fm-card, .fm-state, .fm-view, .fm-open, .fm-doc, .fm-zoom):focus-visible { outline: 2px solid var(--fm-muted); outline-offset: -2px; }
 
 /* ---------- page ---------- */
 
@@ -198,109 +203,47 @@ body {
 .fm-page.is-desktop .fm-spec { max-width: 1024px; }
 /* A unit with no screen: its spec alone, centred, as wide as a spec gets. */
 .fm-page.is-none .fm-spec { flex: 0 1 820px; }
-/* The spec and the button that folds it: in the page's row as if the side weren't there, unless
-   it is a panel over the device (below). */
-.fm-side { display: contents; }
-.fm-fold { display: none; }
-
 /* How the spec stands to the device, which fermata.js picks by the page's room (on screen only;
    printed, it is the row above):
-   is-beside: side by side, the spec at least 360px wide and as tall as the page's row, whatever
-              it holds (size containment leaves the row's height to the toolbar and the device, or
-              to the window), and scrolling in that height;
-   is-over:   a panel at the window's right, over the device's right side, under the navigation
-              at the page's top; the spec scrolls in it, and its button folds it away;
-   is-under:  the spec under the device, on a page 640px wide or narrower.
-   Beside or with the panel, the page reaches down to the window's bottom, under the navigation,
-   and the toolbar with the device stands in the middle of its height, as does the spec's text
-   when it is shorter than its box; taller, each starts at the top and the page or the spec
-   scrolls. Under the device, in look mode and printed, the page is as tall as what it holds. */
+   is-beside: the device on the left, the spec on the right, at most 760px wide: a phone 48px from
+              it at its own size, the spec 360px wide at least; a desktop 40px from it, its
+              wireframe shown smaller (--fm-zoom, fermata.js) to leave the spec at least
+              clamp(440px, 34vw, 520px). The window
+              scrolls the spec, and the toolbar with the device stays in view under the line at the
+              window's top (sticky, at --fm-stage-top: fermata.js moves it on a stage taller than
+              the window leaves it, smoothly unless the user asks for less motion).
+   is-under:  the spec under the device, as wide as on a page beside it: on a page 640px wide or
+              narrower, or for a desktop whose wireframe can't fit beside the spec at 60% of its
+              size or more, or is asked for at its own.
+   Both start at the page's top, and the page is as tall as what it holds. */
 @media screen {
   html:not(.fm-look) body { display: flex; flex-direction: column; min-height: 100vh; }
   html:not(.fm-look) body > .fm-page { width: 100%; }
-  .fm-page:is(.is-beside, .is-over) { flex-grow: 1; align-items: center; }
-  .fm-page:is(.is-beside, .is-over) .fm-spec { display: flex; flex-direction: column; }
-  .fm-page:is(.is-beside, .is-over) .fm-spec > * { flex-shrink: 0; }
-  .fm-page:is(.is-beside, .is-over) .fm-spec > :first-child { margin-top: auto; }
-  .fm-page:is(.is-beside, .is-over) .fm-spec > :last-child { margin-bottom: auto; }
-  .fm-page:is(.is-beside, .is-over) .fm-stage { flex: none; }
   .fm-page.is-beside { flex-wrap: nowrap; }
-  .fm-page.is-beside .fm-spec {
-    align-self: stretch;
-    contain: size;
-    overflow-y: auto;
-    scrollbar-width: thin;
+  .fm-page.is-beside .fm-stage { flex: none; position: sticky; top: var(--fm-stage-top, 24px); transition: top 0.2s ease; }
+  .fm-page.is-beside .fm-spec { flex: 0 1 760px; max-width: 760px; margin-bottom: var(--fm-stage-room, 0px); }
+  .fm-page.is-desktop.is-beside { column-gap: 40px; }
+  .fm-page.is-desktop.is-beside .fm-spec { flex: 1 1 0; }
+  .fm-page.is-under { flex-direction: column; flex-wrap: nowrap; align-items: center; }
+  .fm-page.is-under .fm-spec { flex: none; width: 100%; max-width: 760px; }
+  /* A desktop's wireframe smaller by --fm-zoom, laid out at its own width, its frame round it at
+     its own size; the app in Live the same; the badges' layer the same, so a badge stands where it
+     would on the wireframe at its own size (fermata.js, inLayer), as big as there, but at least
+     16px across with an 11px number (--fm-up, --fm-up-text). */
+  .fm-page.is-zoomed .fm-device.is-desktop { width: calc(1021px * var(--fm-zoom) + 3px); }
+  .fm-page.is-zoomed .fm-device.is-desktop > :is(.fm-screen, .fm-badges, .fm-live) { zoom: var(--fm-zoom); }
+  .fm-page.is-zoomed .fm-device.is-desktop > :is(.fm-screen, .fm-live) { width: 1021px; }
+  .fm-page.is-zoomed .fm-badge {
+    --fm-b: calc(var(--fm-badge) * var(--fm-up, 1));
+    width: var(--fm-b);
+    height: var(--fm-b);
+    margin: calc(var(--fm-b) / -2) 0 0 calc(var(--fm-b) / -2);
+    font-size: calc(12px * var(--fm-up-text, 1));
   }
-  .fm-page.is-over { --fm-side: clamp(360px, 36vw, 440px); justify-content: flex-start; }
-  .fm-page.is-over .fm-side {
-    display: block;
-    position: fixed;
-    top: 0; /* fermata.js keeps it under the navigation */
-    right: 0;
-    bottom: 0;
-    z-index: 15; /* under the toast and the bar */
-    width: var(--fm-side);
-    border-left: 1px solid var(--fm-line);
-    background: var(--fm-bg);
-  }
-  .fm-page.is-over .fm-spec {
-    height: 100%;
-    max-width: none;
-    padding: 40px 28px 96px; /* room to scroll the last row above the bar; a part's first line stays at 0 (below) */
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
-  }
-  /* The toolbar wraps in what the panel leaves of the device. */
-  .fm-page.is-over:not(.is-folded) .fm-tools { min-width: min(100%, calc(100vw - var(--fm-side) - 56px)); }
-  /* The button that folds it: a square with the folded tab's round corners, so the two read as one
-     button, its border and chevron in ink, as the panel covers part of the device and this is how
-     to see it all. */
-  .fm-page.is-over .fm-fold {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    position: absolute;
-    top: calc(var(--fm-tools-top, 40px) - 1px); /* level with the toolbar (fermata.js) */
-    left: -14px;
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    border: 1px solid var(--fm-ink);
-    border-radius: 8px;
-    background: var(--fm-paper);
-    color: var(--fm-ink);
-    cursor: pointer;
-  }
-  .fm-page.is-over .fm-fold:hover { background: var(--fm-line); }
-  /* Open, its focus ring outside its own: inside, the gray ring would cover the ink one. */
-  .fm-page.is-over:not(.is-folded) .fm-fold:focus-visible { outline-offset: 2px; }
-  /* A chevron toward where the panel goes. */
-  .fm-fold::before {
-    content: "";
-    width: 7px;
-    height: 7px;
-    margin-left: -3px;
-    border: solid currentColor;
-    border-width: 1.5px 1.5px 0 0;
-    transform: rotate(45deg);
-  }
-  /* Folded: the panel past the window's right edge, and its button a tab on that edge, level with
-     the device's top, long as a bookmark and in ink, so a folded spec is easy to find. */
-  .fm-page.is-over.is-folded .fm-side { transform: translateX(100%); }
-  .fm-page.is-over.is-folded .fm-spec { visibility: hidden; }
-  .fm-page.is-over.is-folded .fm-fold {
-    top: var(--fm-fold-top, 40px); /* the device's top below the page's (fermata.js); 40px with no toolbar */
-    left: -29px; /* its right edge on the window's: the panel's line is 1px */
-    width: 28px;
-    height: 96px; /* long, as a bookmark is */
-    border: 0;
-    border-radius: 8px 0 0 8px;
-    background: var(--fm-ink);
-    color: var(--fm-paper);
-  }
-  .fm-page.is-over.is-folded .fm-fold:hover { background: var(--fm-text); color: var(--fm-paper); }
-  .fm-page.is-over.is-folded .fm-fold::before { margin: 0 -3px 0 0; transform: rotate(-135deg); }
+  .fm-page.is-zoomed .fm-badge.is-open::before { transform: scale(var(--fm-up, 1)); transform-origin: 100% 0; }
+}
+@media screen and (prefers-reduced-motion: reduce) {
+  .fm-page.is-beside .fm-stage { transition: none; }
 }
 
 /* ---------- the toolbar: Spec | Live (serve.mjs --app), then the states, above the device, and last
@@ -383,6 +326,7 @@ body {
 .fm-add[aria-pressed="true"] { border-color: var(--fm-ink); background: var(--fm-ink); color: var(--fm-paper); }
 .fm-add:focus-visible { outline: 2px solid var(--fm-muted); outline-offset: 2px; }
 .fm-stage.is-live .fm-add { display: none; }
+.fm-zoom { display: none; } /* on screen only (below) */
 /* While it is on, the screen is a place to point at, not to use. */
 .fm-stage.is-adding .fm-screen,
 .fm-stage.is-adding .fm-screen * { cursor: crosshair !important; }
@@ -637,6 +581,10 @@ body {
 .fm-id.is-rough { border-style: dashed; }
 .fm-head h1 { margin: 0; color: var(--fm-ink); font-size: 22px; line-height: 1.3; }
 .fm-ver { margin-left: auto; color: var(--fm-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+/* Whether the app has it today, before the version: on screen only (below). Printed, the version
+   stands alone, as if the group weren't there, and those words stay under the fields. */
+.fm-head-meta { display: contents; }
+.fm-head-seen, .fm-head-dot { display: none; }
 .fm-own > .fm-desc { grid-column: 2; margin: 8px 0 0; }
 .fm-spec > .fm-table { margin-top: 12px; }
 
@@ -649,6 +597,7 @@ body {
    many screens, which ones in its tooltip. Their ids are for paper only (see print, below). */
 .fm-menus { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 16px; }
 .fm-menu-ids { display: none; }
+.fm-more { display: none; } /* the line that shows the ways in past the first five: on screen only (below) */
 
 /* A screen the app has today: how it was checked (its files in the tooltip); or, beside such
    screens, a new one. */
@@ -687,11 +636,10 @@ body {
 }
 .fm-desc { margin: 12px 0 0 calc(var(--fm-badge) + var(--fm-row-gap)); } /* set in past its number */
 .fm-desc:empty { display: none; }
-/* While its block shows, a part's first line stays at the top of where the spec scrolls: the spec
-   beside the device or in the panel, or else the window, under the screens' tabs (--fm-stick,
-   fermata.js); the next part's takes its place as its block comes up. On the table's ground, as
-   wide as the block, so what scrolls under it doesn't show; what takes the focus under it scrolls
-   clear of it. Printed, every line where it falls. */
+/* While its block shows, a part's first line stays at the window's top, under the line that stays
+   there (--fm-stick, fermata.js); the next part's takes its place as its block comes up. On the
+   table's ground, or the picked block's, as wide as the block, so what scrolls under it doesn't
+   show; what takes the focus under it scrolls clear of it. Printed, every line where it falls. */
 @media screen {
   .fm-row-head {
     position: sticky;
@@ -700,7 +648,6 @@ body {
     margin: 0 calc(-1 * var(--fm-row-x));
     padding: 12px var(--fm-row-x) 6px;
   }
-  .fm-page.is-over .fm-row-head { top: -40px; } /* the panel's top, over its padding (above) */
   /* Stuck at the top over its block (fermata.js, markStuck): a rule under it, where what scrolls
      under it is cut. */
   .fm-row-head.is-stuck { box-shadow: 0 1px 0 var(--fm-line); }
@@ -922,7 +869,7 @@ span.fm-lines,
   position: fixed;
   bottom: 16px;
   left: 16px;
-  z-index: 25; /* over the spec's panel and the toast, under the bar */
+  z-index: 25; /* over the toast, under the bar */
   display: flex;
   flex-direction: column;
   width: 480px;
@@ -1044,12 +991,9 @@ span.fm-lines,
   cursor: pointer;
 }
 .fm-ask-send:focus-visible { outline: 2px solid var(--fm-muted); outline-offset: 2px; }
-/* While it is open, the spec and the page scroll their last lines up clear of it; the spec beside
-   the device or in the panel only when it scrolls (is-clear, fermata.js). */
+/* While it is open, the page scrolls its last lines up clear of it. */
 @media screen {
-  .fm-asking .fm-page.is-beside .fm-spec.is-clear { padding-bottom: var(--fm-island, 0px); }
-  .fm-asking .fm-page.is-over .fm-spec.is-clear { padding-bottom: max(96px, var(--fm-island, 0px)); }
-  .fm-asking .fm-page:is(.is-under, .is-none) { padding-bottom: max(48px, var(--fm-island, 0px)); }
+  .fm-asking .fm-page { padding-bottom: max(64px, var(--fm-island, 0px)); }
 }
 
 /* ---------- wireframe parts ---------- */
@@ -1190,6 +1134,270 @@ textarea.wf-input {
   outline-offset: 2px;
 }
 
+/* ---------- on screen: the spec read as one document ---------- */
+
+@media screen {
+  /* Secondary text at 4.5:1 or more on paper, the page's ground, a want's box and a question's. */
+  :root { --fm-muted: #6b6b6b; }
+
+  /* The line at the window's top: the screens' tabs, or the entry pages, whose line stays there as
+     the tabs do; the selected one's panel scrolls away under it. On it, the spec's title first,
+     which opens the overview, a short rule after it; last, at its right end, the current screen's
+     id and name once its head has scrolled up under the line (fermata.js, markHere). As tall as
+     the line's tabs. */
+  .fm-entries { position: sticky; top: 0; z-index: 10; margin: 0; padding: 4px max(32px, calc((100% - var(--fm-max)) / 2 + 32px)) 0; background: var(--fm-bg); }
+  .fm-doc {
+    display: block;
+    flex: none;
+    padding: 12px 0 10px;
+    border-bottom: 2px solid transparent;
+    color: var(--fm-ink);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .fm-tabs .fm-doc { font-size: 13px; }
+  .fm-doc:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .fm-doc.is-current { border-bottom-color: var(--fm-ink); text-decoration: none; }
+  .fm-doc-rule { display: block; flex: none; align-self: center; width: 1px; height: 16px; margin: 0 6px 0 12px; background: var(--fm-line); }
+  .fm-here {
+    display: flex;
+    flex: none;
+    position: sticky;
+    right: 0;
+    align-items: baseline;
+    gap: 8px;
+    max-width: 40%;
+    margin-left: auto;
+    padding: 12px 0 10px 24px;
+    background: var(--fm-bg);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.15s, visibility 0.15s;
+  }
+  .fm-here.is-on { opacity: 1; visibility: visible; }
+  /* Its ground over the entry pages' line drawn again, so the line runs on under it. */
+  .fm-entries > .fm-here { box-shadow: inset 0 -1px 0 var(--fm-line); }
+  .fm-here-id { flex: none; color: var(--fm-ink); font: 600 12px var(--fm-mono); }
+  .fm-here-name { overflow: hidden; color: var(--fm-ink); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  /* The overview has the line only. */
+  .fm-at-overview .fm-flows { display: none; }
+
+  /* A desktop's wireframe shown smaller: how much of its size it shows, before the button that
+     adds a number; pressed, the wireframe at its own size above the spec, and back. */
+  .fm-zoom {
+    display: inline-flex;
+    position: absolute;
+    top: 0;
+    right: 34px;
+    align-items: center;
+    height: 26px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 13px;
+    background: none;
+    color: var(--fm-muted);
+    font: 500 12px var(--fm-font);
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+  }
+  .fm-zoom[hidden], .fm-stage.is-live .fm-zoom { display: none; }
+  .fm-zoom:hover { background: var(--fm-fill); color: var(--fm-ink); }
+  .fm-tools:has(> .fm-zoom:not([hidden])) { padding-right: 84px; }
+
+  /* The spec: its column at most 760px wide, its text 14px on lines of 22px, a list's lines 2px
+     apart; a line's full stop at its end gone (fermata.js, linesOf), so the lines read alike. The
+     screen's own block, as the table, and the overview break Korean between words, and a word too
+     long for its line (a path, an address) anywhere. */
+  .fm-spec { line-height: 22px; }
+  .fm-own, .fm-overview { word-break: keep-all; overflow-wrap: anywhere; }
+  .fm-page.is-none .fm-spec { flex-basis: 760px; max-width: 760px; }
+  .fm-lines .fm-line + .fm-line,
+  .fm-lines > * + * { margin-top: 2px; }
+  .fm-stop { display: none; }
+
+  /* The screen's own head: whether the app has it today (a new one with the page's dot), then the
+     version and date, one small group at the line's right end, all of it as quiet as the version;
+     its files in the tooltip, as on the line under the fields printed, which goes. */
+  .fm-head-meta { display: block; margin-left: auto; color: var(--fm-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .fm-head-meta > .fm-ver { margin-left: 0; }
+  .fm-head-seen, .fm-head-dot { display: inline; }
+  .fm-head-seen.is-want::before {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 5px;
+    border-radius: 50%;
+    background: var(--fm-want);
+    vertical-align: 1px;
+  }
+  .fm-desc > .fm-origin { display: none; }
+  /* Under the head, its fields start where a part's do, past a number's width, so the screen's
+     names and texts and every part's stand on the same two lines down the page. */
+  .fm-own > .fm-desc { grid-column: 1 / -1; margin-left: calc(var(--fm-badge) + 10px); }
+
+  /* Fields, and outcomes and boxes below: the names, and the tags, in one column as wide as the
+     screen's widest (--fm-dt, fermata.js), 16px from the texts, which start on one line down the
+     screen; rows 6px apart. A list's dots hang in those 16px, so a line's text starts where a
+     plain text does. */
+  .fm-fields { grid-template-columns: var(--fm-dt, minmax(40px, max-content)) minmax(0, 1fr); gap: 6px 16px; }
+  .fm-fields dt { line-height: 22px; }
+  .fm-lines .fm-line { padding-left: 0; }
+  .fm-lines .fm-line::before { top: 9px; left: -8px; }
+
+  /* Where it is entered from: a line a screen, wrapping as it needs; past the first five, a line
+     that says how many more and shows them there; the menus many screens share last, as before. */
+  .fm-way + .fm-way { margin-top: 2px; }
+  .fm-ways:not(.is-open) > .fm-way.is-more { display: none; }
+  .fm-more {
+    display: block;
+    margin-top: 2px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--fm-muted);
+    font: 13px/22px var(--fm-font);
+    text-align: left;
+    text-decoration: underline;
+    text-decoration-color: var(--fm-line);
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .fm-more:hover { color: var(--fm-ink); text-decoration-color: currentColor; }
+  .fm-more:focus-visible { outline: 2px solid var(--fm-muted); outline-offset: 2px; }
+  .fm-ways.is-open > .fm-more { display: none; }
+  .fm-menus { margin-top: 2px; }
+
+  /* A part's block: its name 15px; 16px under its last line and 14px over its first, more than the
+     lines inside it are apart. One with nothing under its first line, low. */
+  .fm-row { padding-bottom: 16px; }
+  .fm-row-head { padding: 14px var(--fm-row-x) 6px; }
+  .fm-item { padding-top: 0; line-height: 22px; }
+  .fm-item strong { font-size: 15px; font-weight: 600; }
+  .fm-desc { margin-top: 4px; }
+  .fm-row:has(> .fm-desc:empty) { padding-bottom: 8px; }
+  .fm-row:has(> .fm-desc:empty) > .fm-row-head { padding-top: 8px; padding-bottom: 0; }
+
+  /* Outcomes in two columns, those of the fields: the tags in the first, and in the second, on one
+     line down the screen, `when` and what follows it, the lines under it, the message, the move
+     and the test. Only `when` is bold; the message as the screen shows it, a light chip, its quotes
+     kept; a move's arrow faint. */
+  .fm-ocs { grid-template-columns: var(--fm-dt, max-content) minmax(0, 1fr); column-gap: 16px; }
+  .fm-oc { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: baseline; }
+  .fm-oc-top { display: contents; }
+  .fm-oc-top > .fm-tag { grid-column: 1; justify-self: start; margin-right: 0; }
+  .fm-oc-say { grid-column: 2; }
+  .fm-oc-under { grid-column: 2; padding-left: 0; }
+  .fm-msg {
+    margin-left: 0;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--fm-fill);
+    color: var(--fm-ink);
+    font-weight: 400;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  .fm-row.is-picked .fm-msg { background: var(--fm-paper); }
+  .fm-msg.fm-edit[contenteditable]:hover { background: var(--fm-soft); }
+  .fm-msg.fm-edit[contenteditable]:focus { background: var(--fm-paper); }
+  .fm-go { color: var(--fm-ink); font-size: 13px; font-weight: 500; }
+  .fm-go-id { display: inline-block; font-size: 12px; font-weight: 600; }
+  .fm-go-id::first-letter { color: var(--fm-muted); font-family: var(--fm-font); font-weight: 400; }
+
+  /* A planned change and a question in a part, or in an outcome: the box's rule in the margin left
+     of the texts, its tag in the names' column and its texts in the values', on the same two lines
+     as the fields. */
+  .fm-desc .fm-note:is(.is-want, .is-unsure) {
+    display: grid;
+    grid-template-columns: var(--fm-dt, max-content) minmax(0, 1fr);
+    gap: 2px 16px;
+    align-items: baseline;
+    margin-left: -10px;
+    padding: 8px 12px 8px 8px;
+  }
+  /* In an outcome, out from its column of texts to the tags' (flex's stretch doesn't count a
+     negative margin in). */
+  .fm-oc-under > .fm-note:is(.is-want, .is-unsure) { width: calc(100% + 26px + var(--fm-dt, 0px)); max-width: none; margin-left: calc(-26px - var(--fm-dt, 0px)); }
+  .fm-desc .fm-note:is(.is-want, .is-unsure) > .fm-tag { grid-column: 1; justify-self: start; }
+  .fm-desc .fm-note:is(.is-want, .is-unsure) > :not(.fm-tag) { grid-column: 2; }
+  .fm-note.fm-lines > * + * { margin-top: 0; }
+
+  /* A spec narrower than 420px, on a page that narrow (beside the device it is 440px at least): an
+     outcome's texts under its tag, from where it starts. A media query, not a container query: in
+     Chrome a size container kept the "?" of an answered question in its computed style. */
+  @media (max-width: 452px) {
+    .fm-ocs { grid-template-columns: minmax(0, 1fr); }
+    .fm-oc-top > .fm-tag, .fm-oc-say, .fm-oc-under { grid-column: 1; }
+    .fm-oc-say:not(:first-child), .fm-oc-under { margin-top: 2px; }
+    .fm-oc-under > .fm-note:is(.is-want, .is-unsure) { width: calc(100% + 10px); margin-left: -10px; }
+  }
+}
+
+/* ---------- the overview (#/): the spec as a whole ---------- */
+
+.fm-overview { width: 100%; max-width: 1024px; margin: 0 auto; padding: 48px 32px 96px; color: var(--fm-text); }
+.fm-ov-head h1 { margin: 0; color: var(--fm-ink); font-size: 28px; font-weight: 700; line-height: 36px; }
+.fm-ov-meta { margin: 8px 0 0; color: var(--fm-muted); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.fm-ov-section { margin-top: 40px; }
+.fm-ov-section > h2 { margin: 0 0 8px; color: var(--fm-ink); font-size: 15px; font-weight: 700; line-height: 22px; }
+/* What is planned, and what is to confirm: by screen, a rule over each; a line each, its part in
+   a column of its own, its text beside it, a sentence a line. */
+.fm-ov-group { padding: 12px 0 10px; border-top: 1px solid var(--fm-line); }
+.fm-ov-group:last-child { border-bottom: 1px solid var(--fm-line); }
+.fm-ov-screen { display: flex; align-items: baseline; gap: 8px; margin: 0 0 4px; font-size: inherit; line-height: 22px; }
+.fm-ov-id { color: var(--fm-ink); font: 600 12px var(--fm-mono); text-decoration: none; }
+.fm-ov-id:hover { text-decoration: underline; }
+.fm-ov-name { color: var(--fm-ink); font-size: 14px; font-weight: 600; }
+.fm-ov-list { margin: 0; padding: 0; list-style: none; }
+.fm-ov-item {
+  display: grid;
+  grid-template-columns: minmax(8em, 240px) minmax(12em, 1fr);
+  gap: 16px;
+  margin: 0 -8px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: var(--fm-text);
+  font-size: 14px;
+  line-height: 22px;
+  text-decoration: none;
+}
+.fm-ov-item:hover { background: var(--fm-fill); }
+.fm-ov-where { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: baseline; gap: 0 6px; min-width: 0; }
+.fm-ov-where > .fm-num { flex: none; width: 18px; height: 18px; font-size: 10px; vertical-align: 0; }
+.fm-ov-where > .fm-num.is-open { margin-right: 8px; }
+.fm-ov-where > .fm-num.is-open::before { top: -5px; right: -7px; }
+.fm-ov-part { color: var(--fm-ink); font-weight: 500; }
+.fm-ov-when { flex-basis: 100%; color: var(--fm-muted); font-size: 12px; line-height: 18px; }
+.fm-ov-where > .fm-num ~ .fm-ov-when { padding-left: 24px; }
+.fm-ov-where > .fm-num.is-open ~ .fm-ov-when { padding-left: 32px; }
+.fm-ov-texts, .fm-ov-text { display: block; }
+/* Every screen: a row each, rules across only. */
+.fm-ov-table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 20px; }
+.fm-ov-table th {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--fm-line);
+  color: var(--fm-muted);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+.fm-ov-table td { padding: 8px; border-bottom: 1px solid var(--fm-line); vertical-align: baseline; }
+.fm-ov-table :is(th, td):first-child { padding-left: 0; }
+.fm-ov-table :is(th, td):last-child { padding-right: 0; }
+.fm-ov-table tbody tr { cursor: pointer; }
+.fm-ov-table tbody tr:hover td { background: var(--fm-fill); }
+/* An id on one line; a name as wide as it is up to 14em, wrapping between words past it, so that
+   what the screen does keeps 12em at least beside it however long the name. */
+.fm-ov-table td:first-child { white-space: nowrap; }
+.fm-ov-table td.fm-ov-name > div { width: max-content; max-width: 14em; }
+.fm-ov-table td.fm-ov-what > div { min-width: 12em; }
+.fm-ov-table tr.is-rough .fm-ov-name { color: var(--fm-muted); font-weight: 500; }
+.fm-ov-what { width: 100%; color: var(--fm-muted); }
+.fm-ov-table .fm-ov-n { padding-left: 16px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fm-ov-ver { color: var(--fm-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+
 /* Narrow: the cards before, the current screen and the cards after, one under another. */
 @media (max-width: 720px) {
   .fm-path { flex-direction: column; align-items: stretch; }
@@ -1217,7 +1425,7 @@ textarea.wf-input {
 
 /* ---------- look mode (index.html?look): only the device, for look.mjs ---------- */
 
-.fm-look :is(.fm-flows, .fm-tabs, .fm-tools, .fm-spec) { display: none; }
+.fm-look :is(.fm-entries, .fm-flows, .fm-tabs, .fm-tools, .fm-spec) { display: none; }
 .fm-look .fm-page { max-width: none; padding: 24px; }
 /* A toast shows at once, since a headless screenshot can catch a fade halfway. */
 .fm-look .fm-toast { transition: none; }

@@ -84,6 +84,10 @@ function fermataExport(options) {
       if (text.hasAttribute("title")) text.textContent = text.getAttribute("title");
     }
     for (const gone of copy.querySelectorAll(".fm-undo, .fm-reply, .fm-toast, .fm-live, .fm-views, .fm-states, .fm-bar, .fm-news, .fm-hover, .fm-picks, script")) gone.remove();
+    // A line's full stop, which the page hides on screen in a span of its own: text again, as the
+    // line was written, so paper sets it as before.
+    for (const stop of copy.querySelectorAll(".fm-stop")) stop.replaceWith(stop.textContent);
+    copy.normalize();
     // A question with no choices had only the line to write an answer in.
     for (const group of copy.querySelectorAll(".fm-choices:empty")) group.remove();
     for (const node of [copy, ...copy.querySelectorAll("*")]) {
