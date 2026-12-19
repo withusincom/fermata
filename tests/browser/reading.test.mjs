@@ -438,4 +438,27 @@ describe("Korean words in a narrow spec", { skip: SKIP, timeout: 120000 }, () =>
       await check(t, `${width}, the overview`, ".fm-overview", ".fm-overview .fm-ov-table tbody tr:nth-child(2) .fm-ov-name");
     });
   }
+
+  test("on the overview, long names wrap and leave what each screen does 12em or more, and neither the table nor the lists run past the page's column, down to a 900px window", async () => {
+    for (const [width, height] of [[1440, 900], [1280, 800], [1024, 768], [900, 800]]) {
+      await tab.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      await tab.goto(`${page}#/`);
+      await tab.until(`document.querySelector(".fm-overview .fm-ov-table")`);
+      const got = await tab.eval(`(() => {
+        const ov = document.querySelector(".fm-overview");
+        const style = getComputedStyle(ov);
+        const right = ov.getBoundingClientRect().right - parseFloat(style.paddingRight);
+        const inner = (el) => { const s = getComputedStyle(el); return el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight); };
+        const em = (el) => parseFloat(getComputedStyle(el).fontSize);
+        const what = [...document.querySelectorAll(".fm-ov-table tbody td.fm-ov-what")].map((td) => inner(td) / em(td));
+        const texts = [...document.querySelectorAll(".fm-ov-item > :last-child")].map((el) => el.getBoundingClientRect().width / em(el));
+        // A line's ground reaches 8px past the column on hover, by design: what is on it doesn't.
+        const past = [...ov.querySelectorAll(".fm-ov-table, .fm-ov-item *")].filter((el) => el.getBoundingClientRect().right > right + 0.5).length;
+        return { what: Math.min(...what), texts: Math.min(...texts), past };
+      })()`);
+      assert.ok(got.what >= 12 - 0.01, `${width}: what each screen does gets ${got.what.toFixed(1)}em`);
+      assert.ok(got.texts >= 12 - 0.01, `${width}: a planned change's or a question's text gets ${got.texts.toFixed(1)}em`);
+      assert.equal(got.past, 0, `${width}: runs past the page's column`);
+    }
+  });
 });

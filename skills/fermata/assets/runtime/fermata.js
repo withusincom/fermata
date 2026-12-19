@@ -1412,8 +1412,8 @@
     const count = (n) => h("td", { class: "fm-ov-n", text: n ? String(n) : "" });
     const rows = all.map(({ sid, def, wants, asks }) => h("tr", { "data-screen": sid, class: isSkeleton(def) ? "is-rough" : null },
       h("td", null, idLink(sid, def)),
-      h("td", { class: "fm-ov-name", text: def.name || "" }),
-      h("td", { class: "fm-ov-what" }, first(def.purpose)),
+      h("td", { class: "fm-ov-name" }, h("div", { text: def.name || "" })),
+      h("td", { class: "fm-ov-what" }, h("div", null, first(def.purpose))),
       count(Object.keys(def.items || {}).length),
       count(wants.length),
       count(asks.length),

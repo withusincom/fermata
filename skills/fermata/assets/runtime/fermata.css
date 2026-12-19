@@ -1352,7 +1352,7 @@ textarea.wf-input {
 .fm-ov-list { margin: 0; padding: 0; list-style: none; }
 .fm-ov-item {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-columns: minmax(8em, 240px) minmax(12em, 1fr);
   gap: 16px;
   margin: 0 -8px;
   padding: 4px 8px;
@@ -1388,7 +1388,11 @@ textarea.wf-input {
 .fm-ov-table :is(th, td):last-child { padding-right: 0; }
 .fm-ov-table tbody tr { cursor: pointer; }
 .fm-ov-table tbody tr:hover td { background: var(--fm-fill); }
-.fm-ov-table td:first-child, .fm-ov-table td.fm-ov-name { white-space: nowrap; }
+/* An id on one line; a name as wide as it is up to 14em, wrapping between words past it, so that
+   what the screen does keeps 12em at least beside it however long the name. */
+.fm-ov-table td:first-child { white-space: nowrap; }
+.fm-ov-table td.fm-ov-name > div { width: max-content; max-width: 14em; }
+.fm-ov-table td.fm-ov-what > div { min-width: 12em; }
 .fm-ov-table tr.is-rough .fm-ov-name { color: var(--fm-muted); font-weight: 500; }
 .fm-ov-what { width: 100%; color: var(--fm-muted); }
 .fm-ov-table .fm-ov-n { padding-left: 16px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
