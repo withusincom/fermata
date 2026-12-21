@@ -23,7 +23,7 @@
         "capabilities": [],
         "websiteURL": "https://withusincom.github.io/fermata/",
         "supportURL": "https://github.com/withusincom/fermata/issues",
-        "privacyPolicyURL": "https://github.com/withusincom/fermata#privacy",
+        "privacyPolicyURL": "https://github.com/withusincom/fermata/blob/main/PRIVACY.md",
         "defaultPrompt": [
           "Make a screen spec for my book club app",
           "Lock the login after 5 wrong passwords",

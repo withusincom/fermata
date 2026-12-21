@@ -123,6 +123,36 @@ test("the root plugin.json says what .claude-plugin/plugin.json says, with only 
   }
 });
 
+test(".claude-plugin/plugin.json names a square PNG icon of 512 to 2048 px under 2 MB", () => {
+  const claude = manifest("plugin.json");
+  assert.equal(claude.icon, "./.claude-plugin/icon.png");
+  const iconFile = join(REPO, claude.icon);
+  assert.ok(existsSync(iconFile), `${claude.icon} doesn't exist`);
+  const bytes = readFileSync(iconFile);
+  assert.ok(bytes.length > 0 && bytes.length < 2 * 1024 * 1024, `icon is ${bytes.length} bytes`);
+  assert.deepEqual([...bytes.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], "icon is not a PNG");
+  assert.equal(bytes.subarray(12, 16).toString("ascii"), "IHDR");
+  const width = bytes.readUInt32BE(16);
+  const height = bytes.readUInt32BE(20);
+  assert.equal(width, height, `icon is ${width}x${height}, not square`);
+  assert.ok(width >= 512 && width <= 2048, `icon is ${width}px, not 512 to 2048`);
+});
+
+test("both manifests point support and privacy links to the repository, and PRIVACY.md covers retention and --run", () => {
+  const claude = manifest("plugin.json");
+  const ui = listing();
+  for (const url of [claude.supportUrl, claude.privacyPolicyUrl, ui.supportURL, ui.privacyPolicyURL]) {
+    assert.ok(typeof url === "string" && url.startsWith(`${claude.repository}/`), `link outside repository: ${url}`);
+  }
+  assert.equal(claude.supportUrl, ui.supportURL);
+  assert.equal(claude.privacyPolicyUrl, ui.privacyPolicyURL);
+  assert.ok(claude.privacyPolicyUrl.endsWith("/PRIVACY.md"), claude.privacyPolicyUrl);
+  const privacy = read(REPO, "PRIVACY.md");
+  for (const topic of ["localStorage", "temporary", "--run", "fermata/.serve/app.log"]) {
+    assert.ok(privacy.includes(topic), `PRIVACY.md doesn't mention ${topic}`);
+  }
+});
+
 test("the listing in the root plugin.json keeps to the directory's limits", () => {
   const ui = listing();
   for (const [key, max] of [["displayName", 30], ["shortDescription", 30], ["longDescription", 4000]]) {

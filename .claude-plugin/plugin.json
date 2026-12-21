@@ -9,5 +9,8 @@
   "homepage": "https://withusincom.github.io/fermata/",
   "repository": "https://github.com/withusincom/fermata",
   "license": "Apache-2.0",
-  "keywords": ["wireframe", "prototype", "screen-spec", "ui-spec", "design", "agent-skills"]
+  "keywords": ["wireframe", "prototype", "screen-spec", "ui-spec", "design", "agent-skills"],
+  "icon": "./.claude-plugin/icon.png",
+  "supportUrl": "https://github.com/withusincom/fermata/issues",
+  "privacyPolicyUrl": "https://github.com/withusincom/fermata/blob/main/PRIVACY.md"
 }

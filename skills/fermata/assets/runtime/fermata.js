@@ -188,6 +188,36 @@
         other: "", back: "Cancel", info: "Info",
       },
     },
+    zh: {
+      no: "编号", item: "项目", desc: "说明", what: "功能说明",
+      rules: "规则", default: "默认状态", data: "数据", process: "系统处理",
+      pre: "前置条件", entered: "入口来源",
+      how: "测试", example: "示例", toast: "提示", missing: "尚未创建的页面", before: "上一页面", after: "下一页面",
+      screens: (n) => `${n} 个页面`,
+      more: (n) => `其余 ${n} 个页面`,
+      codeOnly: "仅代码核对", checked: "已核对实际画面", fresh: "新页面", added: "新增", want: "计划变更", unsure: "待确认",
+      spec: "设计稿", live: "实时", newTab: "在新标签页打开",
+      full: "按实际尺寸显示", fit: "适应说明栏并排显示",
+      count: { screens: (n) => `页面 ${n}`, want: (n) => `计划变更 ${n}`, unsure: (n) => `待确认 ${n}` },
+      screenList: "页面", screen: "页面", parts: "项目", version: "版本",
+      send: "发送", copy: "复制", copied: "已复制", sendFailed: "发送失败", sent: "已发送", undo: "撤销",
+      reply: "直接输入", close: "关闭", addNumber: "添加编号",
+      ask: "输入问题或修改要求", askNew: "请说明它的功能", askHere: "请说明要在此处添加的内容",
+      unread: "AI 尚未读取。请在聊天中告诉它：查看 fermata 备注。", noAnswer: "已处理，无回复",
+      step: {
+        row: "行", list: "列表", item: "项目", bar: "栏", text: "文本", title: "标题", button: "按钮", link: "链接",
+        input: "输入", select: "选择", toggle: "开关", area: "区域", message: "提示语", table: "表格", cell: "单元格",
+        image: "图片", label: "标签", line: "线", form: "表单", menu: "菜单",
+      },
+      kind: {
+        input: "输入", button: "按钮", link: "链接", toggle: "开关", select: "选择",
+        list: "列表", item: "列表项", message: "提示语", display: "显示", area: "区域",
+      },
+      type: {
+        success: "成功", failure: "失败", error: "网络错误", exception: "异常", loading: "加载中", empty: "空状态",
+        other: "", back: "取消", info: "提示",
+      },
+    },
   };
 
   const screens = new Map();
@@ -749,7 +779,7 @@
   // Words a full stop follows without ending a sentence ("Dr. Kim", "approx. 5"), lower case.
   const ABBREVIATIONS = new Set(["approx", "ca", "cf", "dr", "ex", "fig", "jr", "mr", "mrs", "ms", "no", "nos", "p", "pp", "prof", "sr", "st", "vol", "vs"]);
   // A sentence that says what the app does today, in a want or unsure.
-  const TODAY = /^(?:지금은|Today\b|Currently\b)/;
+  const TODAY = /^(?:지금은|Today\b|Currently\b|目前|现在)/;
 
   // A straight quote opens after white space, a bracket or the text's start, before a character;
   // it closes after a character, before what isn't a Latin letter or digit ('검색'이다 closes,
@@ -790,17 +820,19 @@
   }
 
   // A text's sentences, as [start, end] indexes without the white space around them: one ends
-  // after . ! or ? (or a run of them) followed by white space and more text, never in brackets
-  // or quotes (pairs), inside a number (1.5) or an address (example.com), before a lower-case
-  // Latin letter, or at an ellipsis ("..."). A text with no end in it is one sentence.
+  // after . ! or ? followed by white space and more text, or after 。 ！ or ？ followed by more
+  // text (with or without white space), never in brackets or quotes (pairs), inside a number
+  // (1.5) or an address (example.com), before a lower-case Latin letter, or at an ellipsis ("...").
+  // A text with no end in it is one sentence.
   function sentencesIn(text, pairs) {
     const inside = (i) => pairs.some(([a, b]) => a < i && i < b);
     const ranges = [];
     let start = text.search(/\S/);
     if (start < 0) return ranges;
-    for (const m of text.matchAll(/[.!?]+(?=\s+(\S))/g)) {
+    for (const m of text.matchAll(/(?:[.!?]+(?=\s+(\S))|[。！？]+(?=\s*(\S)))/g)) {
       const end = m.index + m[0].length;
-      if (m.index < start || inside(m.index) || /\.\./.test(m[0]) || /[a-z]/.test(m[1])) continue;
+      const next = m[1] || m[2];
+      if (m.index < start || inside(m.index) || /\.\./.test(m[0]) || /[a-z]/.test(next)) continue;
       if (m[0][0] === "." && !stopEnds(text, m.index)) continue;
       ranges.push([start, end]);
       start = text.slice(end).search(/\S/) + end;
@@ -837,16 +869,18 @@
     });
   }
 
-  // The rest of a line, text[from, to), with the full stop that ends it in a span of its own
-  // (.fm-stop), which fermata.css hides on screen, so the lines read as a list's; the text reads
-  // back whole. Not a stop after another or a space ("..."), nor one that ends an abbreviation
-  // ("e.g.", "etc."), a number on its own ("Step 1.") or a letter ("A."), which the text needs.
+  // The rest of a line, text[from, to), with the full stop (. or 。) that ends it in a span of its
+  // own (.fm-stop), which fermata.css hides on screen, so the lines read as a list's; the text
+  // reads back whole. Not a stop after another or a space ("..."), nor one that ends an
+  // abbreviation ("e.g.", "etc."), a number on its own ("Step 1.") or a letter ("A."), which the
+  // text needs.
   function stopApart(text, from, to) {
     const rest = text.slice(from, to);
-    const stop = /\.(\s*)$/.exec(rest);
+    const stop = /([.。])(\s*)$/.exec(rest);
     const at = stop ? from + stop.index : 0;
-    if (!stop || !at || /[.\s]/.test(text[at - 1]) || !stopEnds(text, at) || /(?:^|\s)etc$/i.test(text.slice(0, at))) return [rest];
-    return [rest.slice(0, stop.index), h("span", { class: "fm-stop", text: "." }), stop[1]];
+    if (!stop || !at || /[.。\s]/.test(text[at - 1])) return [rest];
+    if (stop[1] === "." && (!stopEnds(text, at) || /(?:^|\s)etc$/i.test(text.slice(0, at)))) return [rest];
+    return [rest.slice(0, stop.index), h("span", { class: "fm-stop", text: stop[1] }), stop[2]];
   }
 
   // A box of lines: a list with two or more of them. Returns the box.
@@ -3062,8 +3096,11 @@
   // shares one origin, and its title, since a server's port may serve another spec later.
   const pageKey = (kind) => `fermata-${kind}:${location.pathname.replace(/index\.html?$/i, "")}:${document.title}`;
 
-  // The spec's folder, from a page opened as a file: the folder index.html is in.
+  // The spec's folder, from a page opened as a file: the folder index.html is in, or the one an
+  // exported single-file page names (<meta name="fermata-folder">).
   function folderOfPage() {
+    const named = metaContent("fermata-folder");
+    if (named) return named.endsWith("/") ? named : `${named}/`;
     const parts = decode(location.pathname).split("/").filter(Boolean);
     if (parts.length && /\.html?$/i.test(parts[parts.length - 1])) parts.pop();
     return parts.length ? `${parts[parts.length - 1]}/` : "";
@@ -4065,7 +4102,8 @@
 
   function start() {
     ready = true;
-    T = /^ko\b/i.test(document.documentElement.lang) ? LABELS.ko : LABELS.en;
+    const lang = document.documentElement.lang;
+    T = /^ko\b/i.test(lang) ? LABELS.ko : /^zh\b/i.test(lang) ? LABELS.zh : LABELS.en;
     // Only serve.mjs adds these meta tags; look mode doesn't use them.
     const appMeta = metaContent("fermata-app");
     if (!LOOK && /^https?:\/\/[^/\s]/i.test(appMeta)) app = appMeta.replace(/\/+$/, "");

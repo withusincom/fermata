@@ -26,7 +26,7 @@
   --fm-want-soft: #fcf3ef; /* --fm-want at 6% on paper: a want's box */
   --fm-badge: 22px; /* keep in sync with BADGE in fermata.js */
   --fm-font: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR",
-    "Malgun Gothic", "Segoe UI", system-ui, sans-serif;
+    "Malgun Gothic", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
   --fm-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --fm-max: 1360px; /* the page's widest, and the navigation's above it */
 }

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// fermata export: the spec as one PDF, and each screen in each of its states as an SVG of shapes
-// and text, to drag into Figma or Penpot.
-//   node <skill>/scripts/export.mjs [dir] [--pdf] [--svg] [--feature "name" | --screens S-01,S-02]
-// dir defaults to ./fermata. With neither --pdf nor --svg it makes both; with neither --feature nor
-// --screens, of every screen. Both go to <dir>/export/:
+// fermata export: the spec as one PDF, each screen in each of its states as an SVG of shapes
+// and text to drag into Figma or Penpot, or one self-contained HTML file to send to someone.
+//   node <skill>/scripts/export.mjs [dir] [--pdf] [--svg] [--html] [--feature "name" | --screens S-01,S-02]
+// dir defaults to ./fermata. With none of --pdf, --svg and --html it makes the PDF and the SVGs;
+// with neither --feature nor --screens, of every screen. Everything goes to <dir>/export/:
 // - the PDF, "<the spec's title>.pdf" (index.html's <title>, made fit for a file name; spec.pdf
 //   without one), or "<title> - <the feature or the screens>.pdf" for a run given some, so it never
 //   takes the whole spec's place. A4 across, in color, its text text: a cover with the title, the
@@ -16,6 +16,9 @@
 //   the device alone, as shapes and text a design tool can change, never foreignObject or an image;
 //   each numbered part a group part-N, the page's marks round parts in a group "marks", and its
 //   numbers in a group "numbers" on top. A unit with no screen has none.
+// - "<the spec's title>.html" (or "<title> - <the feature or the screens>.html"), with --html:
+//   the clickable spec page, its runtime, flows and screens in one file, so anyone can open it by
+//   double-click without the folder or a browser at export time.
 // Each picture is what the spec page draws, opened as a file (index.html#S-01/state): its numbers,
 // what isn't in the app yet in the page's color, what isn't written whole yet gray and dashed, and
 // a "?" on what has a question with no answer. What the user wrote on the page (changed texts,
@@ -33,11 +36,11 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { delimiter, dirname, join, relative, resolve } from "node:path";
+import { basename, delimiter, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadSpecFile } from "./sandbox.mjs";
 
-const USAGE = 'usage: node <skill>/scripts/export.mjs [dir] [--pdf] [--svg] [--feature "name" | --screens S-01,S-02]';
+const USAGE = 'usage: node <skill>/scripts/export.mjs [dir] [--pdf] [--svg] [--html] [--feature "name" | --screens S-01,S-02]';
 // What runs inside the spec page: the SVG and the HTML of what it shows.
 const PAGE_CODE = join(dirname(fileURLToPath(import.meta.url)), "export-page.js");
 // The spec page's window: wide enough for a desktop's device at its own size beside the spec, as on
@@ -66,6 +69,7 @@ const CONTENT = {
 // The few words the cover adds: "not built yet" is the page's own (fermata.js), as is the language.
 const WORDS = {
   ko: { missing: "아직 없는 화면", screens: (n) => `화면 ${n}개` },
+  zh: { missing: "尚未创建的页面", screens: (n) => `${n} 个页面` },
   en: { missing: "not built yet", screens: (n) => `${n} screen${n === 1 ? "" : "s"}` },
 };
 const ENTITIES = { quot: '"', amp: "&", lt: "<", gt: ">", "#39": "'", nbsp: "\u00a0" };
@@ -91,6 +95,7 @@ async function main() {
   let screenList = null;
   let pdf = false;
   let svg = false;
+  let htmlOut = false;
   const args = process.argv.slice(2);
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -98,6 +103,7 @@ async function main() {
     const value = () => (inline !== undefined ? inline : args[++i]);
     if (arg === "--pdf") pdf = true;
     else if (arg === "--svg") svg = true;
+    else if (arg === "--html") htmlOut = true;
     else if (flag === "--feature") feature = value();
     else if (flag === "--screens") screenList = value();
     else if (arg.startsWith("--") || dirArg !== null) stop(2, `fermata export: unknown argument ${arg}`, USAGE);
@@ -105,7 +111,7 @@ async function main() {
   }
   if (feature === undefined || screenList === undefined || feature === "" || screenList === "") stop(2, "fermata export: an option is missing its value", USAGE);
   if (feature !== null && screenList !== null) stop(2, "fermata export: use --feature or --screens, not both", USAGE);
-  if (!pdf && !svg) pdf = svg = true;
+  if (!pdf && !svg && !htmlOut) pdf = svg = true;
 
   const dir = resolve(dirArg || "fermata");
   const shown = (path) => relative(process.cwd(), path) || ".";
@@ -166,7 +172,7 @@ async function main() {
 
   const title = titleIn(index);
   const lang = (index.match(/<html\b[^>]*\blang\s*=\s*["']?([^"'\s>]+)/i) || [])[1] || "";
-  const words = /^ko\b/i.test(lang) ? WORDS.ko : WORDS.en;
+  const words = /^ko\b/i.test(lang) ? WORDS.ko : /^zh\b/i.test(lang) ? WORDS.zh : WORDS.en;
 
   // Each unit, and what to make of it: a view is the page at one state of one screen.
   const exportDir = join(dir, "export");
@@ -209,19 +215,29 @@ async function main() {
       if (pdf) views.push({ unit, key: null, first: true, file: null });
       continue;
     }
-    views.push({ unit, key: keys[0] ?? null, first: true, file: svg ? join(svgDir, `${id}.svg`) : null });
-    const names = stateNames(keys.slice(1));
-    for (const key of keys.slice(1)) views.push({ unit, key, first: false, file: svg ? join(svgDir, `${id}--${names.get(key)}.svg`) : null });
+    if (pdf || svg) {
+      views.push({ unit, key: keys[0] ?? null, first: true, file: svg ? join(svgDir, `${id}.svg`) : null });
+      const names = stateNames(keys.slice(1));
+      for (const key of keys.slice(1)) views.push({ unit, key, first: false, file: svg ? join(svgDir, `${id}--${names.get(key)}.svg`) : null });
+    }
   }
   for (const view of views) view.unit.views.push(view);
 
   const base = fileName(title) || "spec";
-  const pdfFile = pdf ? join(exportDir, `${whole ? base : fileName(`${base} - ${scopeName}`) || base}.pdf`) : null;
-  const head = `fermata export: ${shown(dir)}/ — ${scope}, ${[pdf && "PDF", svg && "SVG"].filter(Boolean).join(" and ")}`;
+  const stem = whole ? base : fileName(`${base} - ${scopeName}`) || base;
+  const pdfFile = pdf ? join(exportDir, `${stem}.pdf`) : null;
+  const htmlFile = htmlOut ? join(exportDir, `${stem}.html`) : null;
+  const kinds = [pdf && "PDF", svg && "SVG", htmlOut && "HTML"].filter(Boolean);
+  const head = `fermata export: ${shown(dir)}/ — ${scope}, ${kinds.length > 2 ? `${kinds.slice(0, -1).join(", ")} and ${kinds.at(-1)}` : kinds.join(" and ")}`;
+  const unlink = (file) => { try { unlinkSync(file); } catch { /* not there */ } };
 
-  // Nothing to make (only units with no screen, and only SVGs asked for, or screen files that
+  // Nothing to make (only units with no screen and only SVGs asked for, or screen files that
   // don't load): no browser, and nothing written.
-  if (!views.length) {
+  if (!views.length && (!htmlFile || !units.length)) {
+    if (htmlFile) {
+      unlink(htmlFile);
+      failures.push("FAIL  HTML  no screen could be read");
+    }
     console.log(head);
     for (const line of [...notes, ...failures]) console.log(line);
     console.log("0 files");
@@ -269,8 +285,8 @@ async function main() {
     }
     return found;
   }
-  const browser = findBrowser();
-  const pageCode = readFileSync(PAGE_CODE, "utf8");
+  const browser = views.length ? findBrowser() : null;
+  const pageCode = views.length ? readFileSync(PAGE_CODE, "utf8") : "";
 
   // The browser with --remote-debugging-pipe, as look.mjs drives it: each message JSON ended by
   // "\0", written to its fd 3 and read from its fd 4. Every call has a time limit. Never with
@@ -448,75 +464,143 @@ async function main() {
   // ---------- run ----------
 
   const pageUrl = pathToFileURL(join(dir, "index.html")).href;
-  const temp = mkdtempSync(join(tmpdir(), "fermata-export-"));
   const made = [];
   let pages = 0;
-  try {
-    if (svg) mkdirSync(svgDir, { recursive: true });
-    else mkdirSync(exportDir, { recursive: true });
-    const unlink = (file) => { try { unlinkSync(file); } catch { /* not there */ } };
-    // This run's own files go first, so one that fails leaves no older file in its place: the SVGs
-    // of the screens given, or of every screen, and, for the whole spec, those named as a screen
-    // the spec no longer has would be (S- and a number). Any other file there is left as it is.
-    if (svg) {
-      const own = (name) => targets.some((id) => name === `${id}.svg` || name.startsWith(`${id}--`))
-        || (whole && /^S-\d+(\.svg$|--)/.test(name));
-      for (const name of readdirSync(svgDir).filter((n) => n.toLowerCase().endsWith(".svg"))) {
-        if (own(name)) unlink(join(svgDir, name));
-      }
+  if (svg) mkdirSync(svgDir, { recursive: true });
+  else mkdirSync(exportDir, { recursive: true });
+  // This run's own files go first, so one that fails leaves no older file in its place: the SVGs
+  // of the screens given, or of every screen, and, for the whole spec, those named as a screen
+  // the spec no longer has would be (S- and a number). Any other file there is left as it is.
+  if (svg) {
+    const own = (name) => targets.some((id) => name === `${id}.svg` || name.startsWith(`${id}--`))
+      || (whole && /^S-\d+(\.svg$|--)/.test(name));
+    for (const name of readdirSync(svgDir).filter((n) => n.toLowerCase().endsWith(".svg"))) {
+      if (own(name)) unlink(join(svgDir, name));
     }
-    if (pdfFile) unlink(pdfFile);
+  }
+  if (pdfFile) unlink(pdfFile);
+  if (htmlFile) unlink(htmlFile);
 
-    const drive = driveBrowser(join(temp, "profile"));
+  if (views.length) {
+    const temp = mkdtempSync(join(tmpdir(), "fermata-export-"));
     try {
-      let tab = null;
-      let styles = null;
-      for (const view of views) {
-        try {
-          const why = drive.gone();
-          if (why) throw new Error(why);
-          if (!tab) tab = await openTab(drive);
-          const got = await take(tab, view, pdf && !styles);
-          if (got.styles) styles = got.styles;
-          view.got = got;
-          if (view.file) {
-            writeFileSync(view.file, got.svg);
-            made.push(view.file);
-          }
-        } catch (err) {
-          if (err.late && tab) { await tab.close(); tab = null; }
-          view.problem = drive.gone() || err.message;
-          const label = view.unit.keys.length > 1 && view.key !== null ? `  ${view.unit.states[view.key]} (${view.key})` : "";
-          failures.push(`FAIL  ${view.unit.id}${label}  ${view.problem}`);
-        }
-      }
-      if (tab) await tab.close();
-
-      if (pdfFile) {
-        const printed = units.filter((unit) => unit.views.length && unit.views[0].got);
-        if (!printed.length) {
-          failures.push("FAIL  PDF  no screen could be read");
-        } else {
+      const drive = driveBrowser(join(temp, "profile"));
+      try {
+        let tab = null;
+        let styles = null;
+        for (const view of views) {
           try {
             const why = drive.gone();
             if (why) throw new Error(why);
-            const printFile = join(temp, "print.html");
-            writeFileSync(printFile, printPage(printed, styles || []));
-            const bytes = await print(drive, pathToFileURL(printFile).href);
-            pages = (bytes.toString("latin1").match(/\/Type\s*\/Page(?![A-Za-z])/g) || []).length;
-            writeFileSync(pdfFile, bytes);
-            made.unshift(pdfFile);
+            if (!tab) tab = await openTab(drive);
+            const got = await take(tab, view, pdf && !styles);
+            if (got.styles) styles = got.styles;
+            view.got = got;
+            if (view.file) {
+              writeFileSync(view.file, got.svg);
+              made.push(view.file);
+            }
           } catch (err) {
-            failures.push(`FAIL  PDF  ${drive.gone() || err.message}`);
+            if (err.late && tab) { await tab.close(); tab = null; }
+            view.problem = drive.gone() || err.message;
+            const label = view.unit.keys.length > 1 && view.key !== null ? `  ${view.unit.states[view.key]} (${view.key})` : "";
+            failures.push(`FAIL  ${view.unit.id}${label}  ${view.problem}`);
           }
         }
+        if (tab) await tab.close();
+
+        if (pdfFile) {
+          const printed = units.filter((unit) => unit.views.length && unit.views[0].got);
+          if (!printed.length) {
+            failures.push("FAIL  PDF  no screen could be read");
+          } else {
+            try {
+              const why = drive.gone();
+              if (why) throw new Error(why);
+              const printFile = join(temp, "print.html");
+              writeFileSync(printFile, printPage(printed, styles || []));
+              const bytes = await print(drive, pathToFileURL(printFile).href);
+              pages = (bytes.toString("latin1").match(/\/Type\s*\/Page(?![A-Za-z])/g) || []).length;
+              writeFileSync(pdfFile, bytes);
+              made.unshift(pdfFile);
+            } catch (err) {
+              failures.push(`FAIL  PDF  ${drive.gone() || err.message}`);
+            }
+          }
+        }
+      } finally {
+        await drive.close();
       }
     } finally {
-      await drive.close();
+      // The browser's profile and the PDF's page: a browser that just ended can hold them a moment.
+      try { rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* a temp folder */ }
     }
-  } finally {
-    // The browser's profile and the PDF's page: a browser that just ended can hold them a moment.
-    try { rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* a temp folder */ }
+  }
+
+  if (htmlFile) writeHtml(units);
+
+  // ---------- the single-file HTML page ----------
+
+  // The spec page in one file: its stylesheet, runtime, flows and screens inline, with no browser
+  // needed to build it and no folder needed to open it. A scoped run keeps only the flows that hold
+  // the exported screens.
+  function writeHtml(included) {
+    if (!included.length) {
+      failures.push("FAIL  HTML  no screen could be read");
+      return;
+    }
+    const css = read(join(dir, "runtime", "fermata.css"));
+    const js = read(join(dir, "runtime", "fermata.js"));
+    if (css == null || js == null) {
+      failures.push(`FAIL  HTML  can't read ${css == null ? "runtime/fermata.css" : "runtime/fermata.js"}`);
+      return;
+    }
+    const safeStyle = (text) => text.replace(/<\/(style)/gi, "<\\/$1");
+    const safeScript = (text) => text.replace(/<\/(script)/gi, "<\\/$1");
+    const cleanIndex = index.replace(/<!--[\s\S]*?-->/g, "");
+    const hasFlows = /<script\b[^>]*\bsrc\s*=\s*["'](?:\.\/)?flows\.js["']/i.test(cleanIndex) && existsSync(flowsFile);
+    let flowsCode = null;
+    if (hasFlows) {
+      if (whole) {
+        flowsCode = read(flowsFile);
+      } else if (flows) {
+        const inHtml = new Set(included.map((u) => u.id));
+        const scopedFlows = flows.map((entry) => ({
+          ...entry,
+          features: entry.features
+            .filter((f) => feature === null || f.name === feature)
+            .map((f) => ({ ...f, screens: f.screens.filter((id) => inHtml.has(String(id)) || (feature !== null && !written.has(String(id)))) }))
+            .filter((f) => f.screens.length > 0),
+        })).filter((entry) => entry.features.length > 0);
+        if (scopedFlows.length) flowsCode = `fermata.flows(${JSON.stringify(scopedFlows, null, 2)});`;
+      }
+    }
+    const scripts = [
+      `<script>\n${safeScript(js.trimEnd())}\n</script>`,
+      flowsCode != null && `<script>\n${safeScript(flowsCode.trimEnd())}\n</script>`,
+      ...included.map((u) => `<script>\n${safeScript((read(join(screenDir, `${u.id}.js`)) || "").trimEnd())}\n</script>`),
+    ].filter(Boolean);
+    const out = [
+      "<!doctype html>",
+      `<html lang="${html(lang)}">`,
+      "<head>",
+      '  <meta charset="utf-8">',
+      '  <meta name="viewport" content="width=device-width, initial-scale=1">',
+      `  <meta name="fermata-folder" content="${html(`${basename(dir)}/`)}">`,
+      `  <title>${html(title || base)}</title>`,
+      '  <link rel="icon" href="data:,">',
+      "  <style>",
+      safeStyle(css.trimEnd()),
+      "  </style>",
+      "</head>",
+      "<body>",
+      ...scripts,
+      "</body>",
+      "</html>",
+      "",
+    ].join("\n");
+    writeFileSync(htmlFile, out);
+    made.push(htmlFile);
   }
 
   // ---------- the PDF ----------
@@ -622,7 +706,7 @@ async function main() {
       await tab.open(url, CONTENT.width, CONTENT.height, 0);
       await tab.evaluate("document.fonts ? document.fonts.ready.then(() => true) : true");
       await tab.evaluate(FIT);
-      const footer = `<div style="width:100%;box-sizing:border-box;padding:0 ${PAPER.side}in;display:flex;justify-content:space-between;gap:24px;font-size:9px;font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic','Segoe UI',system-ui,sans-serif;color:#737373"><span style="overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${html(title || base)}</span><span style="white-space:nowrap"><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`;
+      const footer = `<div style="width:100%;box-sizing:border-box;padding:0 ${PAPER.side}in;display:flex;justify-content:space-between;gap:24px;font-size:9px;font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic','PingFang SC','Noto Sans CJK SC','Microsoft YaHei','Segoe UI',system-ui,sans-serif;color:#737373"><span style="overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${html(title || base)}</span><span style="white-space:nowrap"><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`;
       const { stream } = await tab.send("Page.printToPDF", {
         paperWidth: PAPER.width, paperHeight: PAPER.height,
         marginTop: PAPER.top, marginBottom: PAPER.bottom, marginLeft: PAPER.side, marginRight: PAPER.side,
@@ -647,12 +731,14 @@ async function main() {
   console.log(head);
   for (const file of made) console.log(file === pdfFile ? `${shown(file)}  ${pages} page${pages === 1 ? "" : "s"}` : shown(file));
   for (const line of [...notes, ...failures]) console.log(line);
-  const svgs = made.length - (made.includes(pdfFile) ? 1 : 0);
+  const svgs = made.filter((file) => file.endsWith(".svg")).length;
   const what = [
     made.includes(pdfFile) && `a PDF of ${pages} page${pages === 1 ? "" : "s"}`,
     svgs && `${svgs} SVG${svgs === 1 ? "" : "s"}`,
+    made.includes(htmlFile) && "an HTML file",
   ].filter(Boolean);
-  console.log(`${made.length} file${made.length === 1 ? "" : "s"}${what.length ? `: ${what.join(" and ")}` : ""}`);
+  const summary = what.length > 2 ? `${what.slice(0, -1).join(", ")} and ${what.at(-1)}` : what.join(" and ");
+  console.log(`${made.length} file${made.length === 1 ? "" : "s"}${summary ? `: ${summary}` : ""}`);
   return failures.length ? 1 : 0;
 }
 

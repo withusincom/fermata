@@ -38,7 +38,7 @@ Then:
   - refine the spec → Refining
   - detail a feature → Stage 3; one whose screens have `source` → Existing app's Flow (for its skeletons), then Detail, with one stop
   - look at or test screens → Look
-  - a PDF of the spec, or files for Figma or Penpot → Export
+  - a PDF of the spec, files for Figma or Penpot, or one HTML file to share → Export
   - add a feature → first ask the Big-flow questions it raises (see Questions), then add it to `flows.js` under its entry page with status "listed" and a `goal`, write its flow screens as in Stage 2, and once they exist set it to "flow".
   - a spec of the whole app, when `fermata/` holds only the screens earlier drafts touched (`context.md` says so) → Existing app, from Map: keep the screens already written, with their ids, and add the rest as skeletons or in full, as Map asks
 - Screens with `source` are the app as it is today: writing down what they do follows Existing app. A part that isn't in the app yet is drawn on them only in a draft: as it will be, with a `want` (see Draft first step 3).
@@ -129,7 +129,7 @@ Only after the user has seen the draft and says to build it ("좋아, 만들어�
 
 After the features and entry pages are confirmed:
 
-1. From the project root, run `node <path to this skill>/scripts/init.mjs fermata --lang en --title "Book club screen spec"`, with the user's language code (`ko`, `en`, …; `ko` gives Korean table labels, anything else English) and the app name plus "screen spec" in the user's language. It creates `fermata/` with `index.html`, `runtime/` and `screens/`. If the user names another place, pass that folder instead of `fermata`. If Node isn't available, copy `assets/runtime/` to `fermata/runtime/` and `assets/template/index.html` to `fermata/index.html` with a copy command, and fill `{{lang}}` and `{{title}}`. Never retype or regenerate the runtime.
+1. From the project root, run `node <path to this skill>/scripts/init.mjs fermata --lang en --title "Book club screen spec"`, with the user's language code (`ko`, `zh`, `en`, …; `ko` gives Korean table labels, `zh` Chinese, anything else English) and the app name plus "screen spec" in the user's language. It creates `fermata/` with `index.html`, `runtime/` and `screens/`. If the user names another place, pass that folder instead of `fermata`. If Node isn't available, copy `assets/runtime/` to `fermata/runtime/` and `assets/template/index.html` to `fermata/index.html` with a copy command, and fill `{{lang}}` and `{{title}}`. Never retype or regenerate the runtime.
 2. Write `fermata/context.md` (below): the app facts, the decisions made so far, and the Stage 1 questions still unanswered (see Questions). With it, write the shared rules unit (공통 규칙), first in `flows.js` (see A unit with no screen in `references/format.md`).
 3. Put each confirmed feature under its confirmed entry page, with the ordered screens a user walks through, starting at that entry page. Every screen is in at least one feature; a screen may be in several.
 4. Read `references/format.md`. Write `fermata/flows.js` with every feature at status "flow" and a `goal`: what its user gets from it, in one line. Then write each screen as a flow screen in `fermata/screens/S-NN.js`, and add its `<script src="screens/S-NN.js"></script>` line to `index.html` after the `flows.js` line, in order:
@@ -353,7 +353,7 @@ Report findings grouped by screen and state, each with a short suggested fix, or
 
 ## Export
 
-When the user asks for the spec as a PDF, or as files for Figma or Penpot, run `node <path to this skill>/scripts/init.mjs fermata` (it changes only `fermata/runtime/`), then `node <path to this skill>/scripts/export.mjs fermata` from the project root (`--pdf` or `--svg` for one of the two; `--feature "name"` or `--screens S-01,S-02` for some screens). It writes the PDF to `fermata/export/` and an SVG of each screen and state to `fermata/export/svg/`. Give the user the paths it prints, and say an SVG goes into Figma or Penpot by dragging it onto its window. If it exits with 3, say no browser was found.
+When the user asks for the spec as a PDF, as files for Figma or Penpot, or as one HTML file to send or share, run `node <path to this skill>/scripts/init.mjs fermata` (it changes only `fermata/runtime/`), then `node <path to this skill>/scripts/export.mjs fermata` from the project root (`--pdf`, `--svg` or `--html` for any of the three — without them it makes the PDF and the SVGs; `--feature "name"` or `--screens S-01,S-02` for some screens). It writes `<title>.pdf` and `<title>.html` to `fermata/export/` and an SVG of each screen and state to `fermata/export/svg/`. `--html` needs no browser and puts the clickable spec page into one self-contained file anyone can open by double-click. Give the user the paths it prints, and for SVGs say each goes into Figma or Penpot by dragging it onto its window. If it exits with 3, say no browser was found.
 
 ## fermata/context.md
 
@@ -386,7 +386,7 @@ Keeping it:
 Details are in `references/format.md`.
 
 - Write the spec's content in the user's language. In Korean, follow the style under Rules in `references/format.md`.
-- Write one fact per sentence, short. What the user does and a condition go in an outcome's `when`, what then happens in its `text`, and what the app does in `process`; never together in a rule. An aside goes in short brackets. The page shows each sentence on its own line, faint for brackets and for a `want` or `unsure` sentence on today's behavior, which starts with "Today" (Korean: "지금은").
+- Write one fact per sentence, short. What the user does and a condition go in an outcome's `when`, what then happens in its `text`, and what the app does in `process`; never together in a rule. An aside goes in short brackets. The page shows each sentence on its own line, faint for brackets and for a `want` or `unsure` sentence on today's behavior, which starts with "Today" (Korean: "지금은", Chinese: "目前" or "现在").
 - A number with its unit and bound (at least, at most, more than, less than; a count's "up to" is at most; in Korean 이상, 이하, 초과, 미만, and a count's '까지' is 이하), a time with the event it counts from ("until 23:59 the day before the meeting", not "a day before"; in Korean "모임 전날 23:59까지", not "하루 전"); no "within" after a number, no "midnight", no "by" before a date; in Korean no '이내' after a number, no '자정' (see Rules in `references/format.md`).
 - Number only what a reader needs explained: inputs, buttons, links, lists, messages, main blocks; 1, 2, 3… with none skipped.
 - What several parts do alike goes once in the shared rules unit, a rule a number; a part says only how it differs.
