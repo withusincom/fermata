@@ -1,39 +1,40 @@
-<p align="center">
+<h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
-    <img src="docs/images/logo.svg" width="96" height="96" alt="">
+    <img src="docs/images/logo.svg" width="36" height="36" align="absmiddle" alt="">
   </picture>
-</p>
-
-<h1 align="center">fermata</h1>
+  fermata
+</h1>
 
 <p align="center"><b>AI가 코드를 쓰기 전에, 모든 화면을 먼저 눌러 봅니다.</b></p>
 
-<p align="center">AI 코딩 도구에 앱이나 변경을 요청하면 fermata가 화면부터 그립니다. 모든 경우를 담은, 눌러 볼 수 있는 화면설계서로 보여 주고 멈춥니다. 만들라고 하면 그때 만듭니다.</p>
-
-<p align="center">Claude Sonnet 5.5로 잰 기록 10건에서 시안 한 번에 AI가 일한 시간은 81초, 비용은 0.45달러였습니다(중앙값). <a href="#잰-값">잰 방법</a></p>
-
 <p align="center">
-  <a href="https://withusincom.github.io/fermata/examples/book-club/">예제</a> · <a href="https://withusincom.github.io/fermata/">홈페이지</a> · <a href="README.md">English</a>
+  <img src="docs/images/loop.gif" width="740" alt="&quot;로그인 5번 틀리면 잠가줘&quot;라고 요청하는 모습: AI가 질문 하나를 묻고, 앱 코드를 쓰기 전에 로그인 화면을 시안으로 그립니다. 시안을 잠김 상태로 바꾸면 바뀌는 부분이 색 테두리로 보이고, 마지막에 &quot;좋아, 만들어줘&quot;라고 답합니다">
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Agent_Skill-1b1b1b" alt="Agent Skill">
-  <img src="https://img.shields.io/badge/tested_with-Claude_Code-1b1b1b" alt="시험한 도구: Claude Code">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-1b1b1b" alt="라이선스: Apache-2.0"></a>
+  <a href="https://withusincom.github.io/fermata/examples/seat-booking/fermata/#S-01/locked">이 시안 눌러 보기</a> · <a href="https://withusincom.github.io/fermata/">홈페이지</a> · <a href="README.md">English</a>
 </p>
-
-<p align="center">
-  <a href="#만든-이유">만든 이유</a> · <a href="#시안-먼저">시안 먼저</a> · <a href="#이렇게-만들어집니다">만드는 과정</a> · <a href="#설치">설치</a> · <a href="#쓸-수-있는-도구">쓸 수 있는 도구</a> · <a href="#이렇게-말하면-됩니다">말하는 법</a> · <a href="#기존-앱에-쓰기">기존 앱</a> · <a href="#만들어지는-것">만들어지는 것</a> · <a href="#잰-값">잰 값</a> · <a href="#검사">검사</a> · <a href="#문제가-생기면">문제가 생기면</a> · <a href="#개인정보">개인정보</a> · <a href="#설치-없이-보기">설치 없이 보기</a> · <a href="#기여">기여</a> · <a href="#라이선스">라이선스</a>
-</p>
-
-!["로그인 5번 틀리면 잠가줘"라고 요청하는 모습: AI가 질문 하나를 묻고, 앱 코드를 쓰기 전에 로그인 화면을 시안으로 그립니다. 시안을 잠김 상태로 바꾸면 바뀌는 부분이 색 테두리로 보이고, 마지막에 "좋아, 만들어줘"라고 답합니다](docs/images/loop.gif)
 
 ```sh
 npx skills add withusincom/fermata
 ```
 
-설치한 뒤에는 평소처럼 요청하면 됩니다. 예를 들어 `로그인 5번 틀리면 잠가줘`라고 하면 시안부터 그립니다. 필요한 것과 Claude Code 플러그인, 다른 설치 방법은 [아래](#설치)에 있습니다.
+설치한 뒤에는 평소처럼 요청하면 됩니다. 예를 들어 `로그인 5번 틀리면 잠가줘`라고 하면 fermata가 화면부터 그립니다. 모든 경우를 담은, 눌러 볼 수 있는 화면설계서로 보여 주고 멈춥니다. 만들라고 하면 그때 만듭니다. 필요한 것과 Claude Code 플러그인, 다른 설치 방법은 [아래](#설치)에 있습니다.
+
+Claude Sonnet 5.5로 잰 기록 10건에서 시안 한 번에 AI가 일한 시간은 81초, 비용은 0.45달러였습니다(중앙값). [잰 방법](#잰-값)
+
+fermata는 사용 기록을 보내지 않고 훅도 없습니다. `SKILL.md`와 스크립트 다섯 개뿐입니다. [개인정보](#개인정보)
+
+## plan mode와 무엇이 다른가요
+
+| | 코드 전에 받는 것 | 확인하는 방법 |
+| --- | --- | --- |
+| plan mode | 글로 된 계획 | 읽습니다 |
+| [Spec Kit](https://github.com/github/spec-kit) | Markdown으로 된 명세, 계획, 작업 목록 | 읽습니다 |
+| fermata | 실패, 빈 상태, 불러오는 중까지 모든 경우를 담은 화면 | 직접 눌러 봅니다 |
+
+fermata는 사람이 보거나 하는 것이 달라지는 변경에 씁니다. 리팩터링과 테스트는 시안을 건너뜁니다.
 
 ## 만든 이유
 
@@ -199,6 +200,8 @@ Claude Sonnet 5.5로 잰 기록입니다. 앞의 네 줄은 2026년 12월 7~9일
 | `examples/seat-booking`의 설계서: 지도, 뼈대, 변경 하나의 시안, 기능 하나의 상세 | 요청 4번 | 모두 5분 17초 | 모두 1.87달러 |
 | 말 한마디로 시작한 새 앱: 세 단계를 거쳐 첫 기능을 만들기까지 | 요청 4번 | 모두 3분 59초 | 모두 1.81달러 |
 | 더 큰 앱에서 변경 하나의 시안: 앱을 설치하거나 실행하지 않고 코드만 읽음 | 3번 (변경 2가지) | 53초, 58초, 64초 | 0.44달러, 0.43달러, 0.52달러 |
+
+읽는 양: 스킬이 불리면 `SKILL.md`가 대화에 들어갑니다(약 21,000토큰). 화면을 그리는 요청은 `references/format.md`도 읽습니다(약 21,000토큰 더). v0.1.2에서 센 값입니다.
 
 `examples/seat-booking`의 설계서는 이 요청들이 쓴 것입니다. 그 뒤 테스트 계정의 주소를 바꿨고, 자세히 채운 기능의 화면(S-03~S-06)은 지금 양식에 맞춰 손으로 고쳤습니다. 부분마다 기능 설명, 사전조건, 생길 수 없는 경우를 더했고, 경우 몇 개를 더하거나 다시 나눴습니다. 공통 규칙(S-07)과, 로그인하지 않고 내 예약을 열 때의 일은 코드를 보고 썼습니다. 그 안의 런타임 파일은 릴리스에 맞춰 갱신합니다. `examples/seat-booking-en`은 그 번역본입니다. 요청은 한국어로 했습니다.
 
