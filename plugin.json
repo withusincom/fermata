@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "fermata",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Click through every screen before your agent writes the code. fermata draws the screens first, as a screen spec (화면설계서) you can click, with every case, and stops. It builds when you tell it to.",
   "author": {
     "name": "withusin",
