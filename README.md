@@ -34,6 +34,8 @@ fermata has no telemetry and no hooks: a plain `SKILL.md` plus five scripts. [Pr
 | [Spec Kit](https://github.com/github/spec-kit) | a spec, a plan and tasks, in Markdown | reading them |
 | fermata | the screens, with every case: failure, empty, loading | clicking through them |
 
+In 30 recorded runs, Claude Sonnet 5.5 was asked for two changes to `examples/seat-booking-en`, 5 times each in three ways: plainly, with a sentence added that asks for a text plan and questions first, and with fermata. Asked plainly, it paused 0/10 times and picked all 4/4 open product decisions on its own. On the change across several screens, 4/5 of those apps cancel a booking in one click with no confirmation, and 5/5 leave an already-open booking dialog able to book a seat someone else has just taken. Asked for a plan first (10/10 paused) and with fermata (9/10 paused; 5/5 on v0.2.0), it showed a median of 8–9 of 10 pre-declared cases before writing code, and guarded that dialog (5/5 and 4/5). All three passed the 6 pre-declared defect checks, which don't cover that dialog (0/5 defective runs each time). On v0.2.0, fermata differed from the text plan in what you review and what stays: it asked its questions in choice dialogs you click (5/5 against 0/5: the plan runs listed theirs in chat), gave you, before the code, a clickable wireframe with states to switch (5/5, and all 5 built the cancel confirmation into the app instead of using `window.confirm`), and left a checked `fermata/` spec linked to lines of code afterward (5/5 against 0/5). It also took longer and cost more, from the request to the finished code: a median of 214 s and $1.06 against 46 s and $0.23 on the change across several screens. [Full numbers and limits](#measured)
+
 fermata is for changes to what people see or do. For refactoring and tests it skips the draft.
 
 ## Why
@@ -139,7 +141,7 @@ fermata is a plain `SKILL.md` plus five scripts, with no hooks, so agents that r
 
 ## Use
 
-Ask your agent in your own words, in English or Korean:
+Ask your agent in your own words. The spec page's labels and sentence layout support English, Korean and Simplified Chinese (`<html lang="zh">`):
 
 | English | 한국어 |
 | --- | --- |
@@ -159,7 +161,7 @@ For an app you've already built, say "Make a screen spec of this app". fermata m
 - Along with the code, it reads your project's AI work records, such as plans, design docs and test screenshots. Where a record and the code differ, or something is unclear, it asks, at each stage: about the app as a whole before it writes, about one screen on the page.
 - Each screen names its source files, and each item and outcome the place in the code it comes from; the page shows them when you point at them. Each screen says whether it was compared with the running app (Checked in the app) or read from the code (From code only).
 - From the rough flow on, it serves the spec at a local address and runs your app beside it (`serve.mjs`). A question about a screen is written on the part it is about, with choices: you pick one on the page, or write your own answer, and send it. Spec | Live above the device shows the running app at that screen's address.
-- A change you want is written beside today's behavior as Planned. What the code can't tell is a To confirm question on the part it is about: that part's number carries a small "?", or a "!" when it must be answered before building (money, deletion, rights, what others see, the law), until you answer it in its description.
+- A change you want is written beside today's behavior as Planned, and what the code can't tell becomes a To confirm question on the part it is about.
 - Accuracy: `check.mjs` matches every message against the code word for word, and reports an error when a note (`.md`) is cited as evidence. `look.mjs --app` shoots the running app's screen beside the spec's.
 - It doesn't change your app's code while writing the spec; it changes code only after you've seen a draft and told it to build. It signs in to screens behind a login only with a test account, the project's or one you give it; without one, those screens are from code only.
 
@@ -178,18 +180,14 @@ fermata/
 
 The page shows, from the top:
 
-- the entry pages, as tabs; the first, Shared, holds the shared rules: what many parts do alike, a rule a number
-- the features of the selected entry page, and under them the selected feature's goal in one line
-- the current screen, between cards of the screens before and after it in the selected feature; each card shows a small preview and the part you press to move between the two
-- below that, the wireframe with numbered badges and the description table; when a screen has states, buttons above the device switch between them
-- above the table, the screen's own block, laid out as a number's: what it does, its precondition, where it is entered from, and what happens as it opens (when the precondition isn't true: opened without logging in, say), with a Test line; its id is dashed until that is written
-- in the table, each number reads as a row of a functional spec, as one block: its number, name and kind on the first line, which stays in view while you scroll through the block; under it, what it does, precondition, default state, rules, data and system processing, then its outcomes case by case (success, failure, cancel, network error, exception), each with a Test line on how to try it, then To confirm, and an example last
-- a number drawn as a dashed open circle, on the screen and in the table, has a description that isn't complete yet: a field, a case or what its kind needs is missing
-- a number with a question still open carries a small "?", or a "!" when the question must be answered before building (a question about the whole screen marks its id); you answer it in that number's description
-- in the table, a text changes in place when you click it, and a To confirm question takes your answer. Send them from the page and your agent writes them into the spec; on a page opened as a file, copy them and paste them to your agent
-- pressing a number, or the screen's id, opens a small chat box at the bottom of the window: ask your agent about that part, or say what to change, and its answer shows in the box. Turn on + above the device and press something on the wireframe with no number: it gets the next number, you say what it does, and your agent writes its description. On a page opened as a file, the box copies what you write for you to paste
+- **Top bar and overview (`#/`)**: the bar at the top of the window starts with the spec's title, which opens an overview of the whole spec: how many screens, planned changes and questions it has, the Planned changes and To confirm questions by screen, each opening its screen at its part, and a table of every screen.
+- **Entry pages, features and flow**: the entry pages are tabs. The first, Shared, holds the rules many parts share, a rule a number. Under the tabs are the features of the selected entry page, the selected feature's goal in one line, and the current screen between preview cards of the screens before and after it, each card showing what you press to move between the two.
+- **Wireframe beside the spec**: the window scrolls the spec as one page, with no scroll box inside it, and the wireframe with its numbered badges stays in view beside it. Buttons above the device switch states. A wide desktop wireframe is scaled down to fit beside the table, and a button with the percentage shows it at full size.
+- **Screen and part rows**: above the table is the screen's own block: what it does, its precondition, where it is entered from, and what happens when it opens and the precondition isn't met (opened without logging in, say), with a Test line. In the table, each number is one block of a functional spec. The line with its number, name and kind stays in view while you scroll through the block; under it are what it does, precondition, default state, rules, data and system processing, then the outcomes case by case (success, failure, cancel, network error, exception), each with a Test line, then To confirm, and an example last.
+- **Incomplete parts and open questions**: a number in a dashed open circle, or a screen id in a dashed box, isn't complete yet: a field or a case it needs is missing. An open question adds a small `?` until you answer it, or a `!` when it must be answered before building (money, deletion, rights, what others see, the law).
+- **Editing and talking on the page**: click a text in the table to change it in place, or answer a To confirm question there. Press a number, or the screen's id, to open a small chat box at the bottom of the window, and ask about it or say what to change. To give a number to a part that has none, turn on `+` above the device and press the part. Served by `serve.mjs`, the page sends your edits and messages straight to your agent; opened as a file, it copies them for you to paste.
 
-It opens by double-click: no server, no internet. `#S-04` at the end of the address opens that screen, so a reload or a shared link keeps it.
+It opens by double-click: no server, no internet. `#S-04` at the end of the address opens that screen, so a reload or a shared link keeps it. `export.mjs --html` packs the spec into a single self-contained `.html` file that you can send to someone who doesn't have the repository or fermata installed.
 
 ## Measured
 
@@ -203,16 +201,41 @@ Recorded with Claude Sonnet 5.5. The first four rows are from December 7–9, 20
 | A new app from one sentence: three stages, then the first feature built | 4 requests | 3 min 59 s in all | $1.81 in all |
 | A draft of a change in a larger app, from its code alone: the app wasn't installed or run | 3, of 2 changes | 53 s, 58 s, 64 s | $0.44, $0.43, $0.52 |
 
-What it reads: when the skill loads, `SKILL.md` enters the conversation, about 21,000 tokens. A request that draws a screen also reads `references/format.md`, about 21,000 more. Counted on v0.1.2.
+What it reads: when the skill loads, `SKILL.md` enters the conversation, about 22,000 tokens. A request that draws a screen also reads `references/format.md`, about 21,000 more. Counted on v0.2.0.
 
 The spec in `examples/seat-booking` is the one these requests wrote. Since then the test account's address was changed, and the screens of the detailed feature (S-03 to S-06) were brought to the current format by hand: each part's description, preconditions and the cases it can't have, with a few cases added or sorted again; and the shared rules (S-07) and what My bookings does when opened without logging in were written from the code. The runtime files in it are kept at the current release. `examples/seat-booking-en` is its translation. The requests were made in Korean.
 
+### Compared with asking plainly and asking for a plan first
+
+On a copy of `examples/seat-booking-en` with its `fermata/` folder and the fermata line in its `CLAUDE.md` removed, Claude Sonnet 5.5 ran two requests 15 times each: 5 runs of the request alone (**Plain**), 5 with `Before you write code, list the cases and ask me what's unclear.` added to it (**Plan first**), and 5 of the request alone with fermata installed (**fermata**). When the first turn ended without changing app files, a second turn sent `Looks right. Build it.`; question dialogs took the first (recommended) choice. Ten cases per request were set before the runs: 6 checked for defects in a headless browser, and 4 product decisions. Which cases were shown before the first app edit was scored twice, independently: 150/150 cells agreed on the first request and 142/150 on the second. Where the two scorers' medians differ, both are shown as `1st / 2nd`.
+
+| | Plain | Plan first | fermata |
+| --- | --- | --- | --- |
+| **`Lock the login after 5 wrong passwords`** (December 12, before v0.1.1) | | | |
+| Paused before app code | 0 / 5 | 5 / 5 | 4 / 5 (1 skipped the draft, before [#29](https://github.com/withusincom/fermata/issues/29) and [#46](https://github.com/withusincom/fermata/pull/46)) |
+| Cases shown before code, of 10: median (range) | 0 (0–0) | 9 (9–10) | 9 (0–9) |
+| Decisions made without showing or asking, of 4: median (range) | 4 (4–4) | 1 (0–1) | 0 (0–4) |
+| Apps with a defect in the 6 checks | 0 / 5 | 0 / 5 | 0 / 5 |
+| Time and cost of the whole run, median | 25 s, $0.10 | 45 s, $0.16 | 113 s, $0.55 |
+| **`Count a booked seat as in use until its booking ends or is canceled from My bookings`** (December 22, v0.2.0) | | | |
+| Paused before app code | 0 / 5 | 5 / 5 | 5 / 5 |
+| Cases shown before code, of 10: median `1st / 2nd` (ranges) | 0 / 0 | 9 / 8 (8–10 / 8–9) | 9 / 8 (8–10 / 7–9) |
+| Decisions made without showing or asking, of 4: median `1st / 2nd` | 4 / 4 | 0 / 1 | 0 / 1 |
+| Apps with a defect in the 6 checks | 0 / 5 | 0 / 5 | 0 / 5 |
+| Open booking dialog checks the seat again on Confirm (outside the 6) | 0 / 5 | 5 / 5 | 4 / 5 |
+| Confirmation before a booking is canceled | none in 4, `window.confirm` in 1 | `window.confirm` in 5 | in the app's own screen in 5 |
+| Questions asked in a choice dialog (`AskUserQuestion`) | 0 / 5 | 0 / 5 | 5 / 5 |
+| `fermata/` spec linked to the code after the build | 0 / 5 | 0 / 5 | 5 / 5 |
+| Time and cost of the whole run, median | 21 s, $0.13 | 46 s, $0.23 | 214 s, $1.06 |
+
+On the first request, all 15 runs settled the four decisions the same way. On the second they split: a canceled booking still counts toward the limit of 3 a day in 9 apps and not in 6, and it stays in the list labeled `Canceled` in 13 and is deleted in 2. The plain runs chose without asking; on v0.2.0, all 5 fermata runs asked in the choice dialog before writing code.
+
 Limits:
 
-- One small app, one larger app for drafts only, and one model. Most requests ran once.
+- One small app, which both 15-run comparisons used too, one larger app for drafts only, and one model. Outside the comparisons, most requests ran once.
 - The test harness answered fermata's questions at once with the recommended choices (0 to 4 questions per draft) and answered permission prompts itself, so the times leave out your reading and answering.
-- On first use in Claude Code's default permission mode, with nothing allowed ahead of time, a draft in the small app asked for permission 9 times in one run and 7 in another: to run the skill's scripts (4 and 2 times), to write or change a file (5 and 4 times), and once to run an inline Python script that changed a file. With edits allowed for the session and "Yes, and don't ask again" chosen for each script, both runs would have asked 4 times.
-- The skill changed between these runs, before this release.
+- On first use in Claude Code's default permission mode, with nothing allowed ahead of time, a draft in the small app asked for permission 9 times in one run and 7 in another: to run the skill's scripts (4 and 2 times), to write or change a file (5 and 4 times), and once to run an inline Python script that changed a file. With edits allowed for the session and "Yes, and don't ask again" chosen for each script, both runs would have asked 4 times. On v0.2.0, a first-use draft asked 15 times with nothing pre-allowed: 4 script runs and 11 Write/Edit calls, with 0 inline Python file edits. With edits allowed for the session on the first write, it would have asked 5 times.
+- The skill changed between these runs: the first table and the first comparison ran before v0.2.0, and the second comparison and the v0.2.0 permission check ran on v0.2.0.
 - In the larger app the three drafts fell within the small app's range of time and cost: a draft reads only what its request touches. They were written from the code alone, with the app not installed or run, so nothing was compared with the running app. Each drew one screen and passed the check; a closer look found two cited line numbers up to 5 lines off in one draft, and a state that looked the same as the normal one in another.
 - In a project with no screens (a small command-line tool, 4 runs), asked to add a flag, the agent made the change and wrote no spec.
 - The run records are not in this repository.
@@ -230,9 +253,9 @@ node .claude/skills/fermata/scripts/look.mjs fermata --app http://localhost:5173
 Use the folder fermata was installed in: `.claude/skills/fermata` in a project, or `~/.agents/skills/fermata` after `-g`. As a Claude Code plugin it is `~/.claude/plugins/cache/fermata/fermata/<version>/skills/fermata`, and as a Codex plugin `~/.codex/plugins/cache/fermata/fermata/<version>/skills/fermata`: folders named after the version, so it is simpler to ask the agent to run the command.
 
 - `check.mjs` checks `index.html`, the runtime version, every screen (fields, numbers, outcomes, states) and `flows.js`, and exits with 1 when it finds errors. For an existing app, it also checks that every cited file and line exists and that each message is in the code word for word near the line cited.
-- `look.mjs` takes one image per screen and state into `fermata/.look/` (`--feature "name"` or `--screens S-01,S-02`; all screens by default). The agent looks at every image and reports what it sees, screen by screen; you pick what to fix. `.look/` can be deleted at any time. With `--app http://localhost:5173`, it shoots only each screen's default state from the spec, and also each existing screen in your running app, the whole page at the device's width, into `fermata/.look/app/`, to compare with the spec; `--sign-in "/login" --press "…"` signs in there first, with the test account it is given.
+- `look.mjs` takes one image per screen and state into `fermata/.look/` (`--feature "name"` or `--screens S-01,S-02`; all screens by default). The agent looks at every image and reports what it sees, screen by screen; you pick what to fix. `.look/` can be deleted at any time. With `--walk`, it clicks through links and actions across screens and states to check transitions. With `--app http://localhost:5173`, it shoots only each screen's default state from the spec, and also each existing screen in your running app, the whole page at the device's width, into `fermata/.look/app/`, to compare with the spec; `--sign-in "/login" --press "…"` signs in there first, with the test account it is given.
 
-`node .claude/skills/fermata/scripts/export.mjs fermata` writes the spec as one PDF, `fermata/export/<title>.pdf`: a cover, then each screen's picture beside its table (above it for a desktop screen). It also writes each screen and state as an SVG in `fermata/export/svg/`, made of shapes and text, so you can drag it into a Figma or Penpot window and edit it there. Add `--pdf` or `--svg` to make only one of them, or `--feature "name"` or `--screens S-01,S-02` to export some screens; the PDF is then named `<title> - <the feature or the screens>.pdf`.
+`node .claude/skills/fermata/scripts/export.mjs fermata` writes the spec as one PDF, `fermata/export/<title>.pdf`: a cover, then each screen's picture beside its table (above it for a desktop screen). It also writes each screen and state as an SVG in `fermata/export/svg/`, made of shapes and text, so you can drag it into a Figma or Penpot window and edit it there. With `--html`, it writes the spec page itself as a single self-contained file, `fermata/export/<title>.html`, without starting a browser: teammates can open it and click through the spec with nothing installed. `--html`, `--pdf` and `--svg` can be combined; with none of them, it makes both the PDF and the SVGs. Add `--feature "name"` or `--screens S-01,S-02` to export some screens; the file is then named `<title> - <the feature or the screens>.html` or `.pdf`.
 
 The runtime carries its version on its first line. When the agent works on an existing spec, it replaces `fermata/runtime/` with the skill's copy when the two differ.
 
@@ -250,8 +273,9 @@ The runtime carries its version on its first line. When the agent works on an ex
 - fermata has no telemetry. (The Skills CLI that installs it collects anonymous usage data; set `DISABLE_TELEMETRY=1` or `DO_NOT_TRACK=1` to turn that off.)
 - `check.mjs` and `init.mjs` don't use the network.
 - The scripts run the screen files in `fermata/` to read them, and the spec page runs them in your browser too: treat a `fermata/` folder someone else made as you would their code.
-- `look.mjs` and `export.mjs` start a browser on this computer. With `--app`, `look.mjs` also requests that address. With `--sign-in`, it types what you pass into that app's page; what you pass to `--press` shows in this computer's process list and in the agent's record, so use a test account only.
-- `serve.mjs` listens on 127.0.0.1 only. It requests its own address, the `--app` address, and the servers for the folder that it noted in `fermata/.serve/`; with no such note (a server an earlier version started), it asks each of 127.0.0.1's ports 4747–4776 for `/__fermata/info`.
+- `look.mjs` and `export.mjs` (`--pdf`, `--svg`) start a browser on this computer, with a temporary profile folder that is deleted when the command finishes; `export.mjs --html` starts no browser. With `--app`, `look.mjs` also requests that address. With `--sign-in`, it types what you pass into that app's page; what you pass to `--press` shows in this computer's process list and in the agent's record, so use a test account only.
+- `serve.mjs` listens on 127.0.0.1 only. It requests its own address, the `--app` address, and the servers for the folder that it noted in `fermata/.serve/`; with no such note (a server an earlier version started), it asks each of 127.0.0.1's ports 4747–4776 for `/__fermata/info`. With `--run`, when `--app` doesn't respond yet, it runs that local command, writes its output to `fermata/.serve/app.log`, and stops it when the spec server stops.
+- Full details on local files and retention are in [PRIVACY.md](PRIVACY.md).
 
 ## Try it without installing
 
