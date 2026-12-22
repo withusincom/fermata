@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { after, before, describe, test } from "node:test";
@@ -579,5 +579,78 @@ describe("export.mjs on a desktop spec", { skip: SKIP, timeout: 2 * RUN_MS }, ()
     const shown = await read.pageBoxes(page, "S-04", PARTS, PARTS);
     near(printed.parts, shown.parts, "part");
     near(printed.numbers, shown.numbers, "number");
+  });
+});
+
+describe("export.mjs --html opened alone in another folder", { skip: SKIP, timeout: 2 * RUN_MS }, () => {
+  let p;
+  let alone;
+  let run;
+  let browser;
+  let tab;
+  let url;
+  before(async () => {
+    p = project("spec");
+    run = await exporter(["fermata", "--html"], p.root);
+    alone = tempDir("fermata-alone-");
+    mkdirSync(join(alone, "Downloads"), { recursive: true });
+    const shared = join(alone, "Downloads", "Plans screen spec.html");
+    copyFileSync(p.path("fermata/export/Plans screen spec.html"), shared);
+    url = pathToFileURL(shared).href;
+    browser = await launch();
+    tab = await browser.open("about:blank", { width: 1280, height: 900 });
+  });
+  after(async () => {
+    await browser?.close();
+    removeDir(alone);
+    p?.remove();
+  });
+
+  test("builds with zero browsers, opens from any folder without runtime/ or screens/, runs setup, and keeps (fermata/) on copied notes", async () => {
+    assert.equal(run.code, 0, run.out + run.err);
+    assert.equal(run.browsers, 0);
+    assert.deepEqual(run.left, []);
+
+    await tab.goto(`${url}#/`);
+    await tab.until(`document.querySelector(".fm-overview")`);
+    const overview = await tab.eval(`[...document.querySelectorAll(".fm-overview .fm-ov-table tbody tr a")].map((a) => a.getAttribute("href"))`);
+    assert.ok(overview.includes("#S-01") && overview.includes("#S-05"), JSON.stringify(overview));
+
+    await tab.goto(`${url}#S-01`);
+    await tab.until(`document.querySelector(".fm-badge") && [...document.querySelectorAll(".fm-badge")].every((b) => b.hidden || b.style.left)`);
+    const s01 = await tab.eval(`({
+      id: document.querySelector(".fm-spec .fm-id")?.textContent,
+      purpose: document.querySelector(".fm-purpose")?.textContent,
+      badges: [...document.querySelectorAll(".fm-device .fm-badge")].map((b) => b.textContent),
+      next: document.querySelector('.fm-screen [data-n="2"]')?.textContent,
+    })`);
+    assert.deepEqual(s01, {
+      id: "S-01",
+      purpose: "Pick a plan and give it a name to save it under.",
+      badges: ["1", "2", "3", "4", "5"],
+      next: "Next",
+    });
+
+    // Pressing Next runs S-01's setup and navigates to S-02 inside the single file.
+    await tab.eval(`document.querySelector('.fm-screen [data-n="2"]').click(), true`);
+    await tab.until(`document.querySelector(".fm-spec .fm-id")?.textContent === "S-02"`);
+
+    await tab.goto(`${url}#S-02/failed`);
+    await tab.until(`document.querySelector(".fm-screen")?.textContent.includes("Couldn't save")`);
+
+    // A note copied from Downloads/Plans screen spec.html still names (fermata/), not (Downloads/).
+    await tab.goto(`${url}#S-01`);
+    await tab.until(`document.querySelector(".fm-purpose .fm-edit")`);
+    const copied = await tab.eval(`(() => {
+      let text = "";
+      navigator.clipboard.writeText = (v) => { text = v; return Promise.resolve(); };
+      localStorage.setItem("fermata-notes:" + location.pathname.replace(/index\\.html?$/i, "") + ":" + document.title, JSON.stringify({
+        notes: [{ screen: "S-01", field: "purpose", from: "Pick a plan and give it a name to save it under.", to: "Pick a plan." }],
+      }));
+      window.dispatchEvent(new StorageEvent("storage", { key: null }));
+      document.querySelector(".fm-copy").click();
+      return text;
+    })()`);
+    assert.match(copied, /^fermata notes: 1 from the page \(fermata\/\)\n1 {2}S-01, purpose:/);
   });
 });

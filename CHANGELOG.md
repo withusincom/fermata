@@ -10,6 +10,8 @@
 - Spec page: the spec's title is first on the line at the top of the window, and opens an overview: how many screens, planned changes and questions there are, the planned changes and the questions by screen, each opening its screen at its part, and a table of every screen. Once a screen's head has scrolled away, its id and name stay at the line's right end.
 - Spec page: easier to read: text on 22px lines; every field's text on a screen starts on one line; outcomes in two columns, only the condition bold and the message as a light chip; no full stop at the end of a line, which comes back while you change the text and on paper; a part with nothing but its name on a low row; and gray text dark enough to read on every ground.
 - Spec page: a screen entered from more than five screens lists five and a line that shows the others where they are; whether a screen was checked in the app stands beside its version.
+- Spec page: `<html lang="zh">` (and `zh-CN`, …) shows Chinese table and overview labels; Chinese sentences ending in `。`, `！` or `？` split onto their own lines without spaces after them (with a line's trailing `。` hidden on screen and kept in the text and PDF), and `目前` or `现在` marks today's behavior in a `want` or `unsure`.
+- Export: `export.mjs fermata --html` packs the clickable spec page, its runtime, flows and screens into one self-contained HTML file in `fermata/export/` to send or share, with no browser needed to build it.
 
 ## 0.1.2 (2026-12-14)
 

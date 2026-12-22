@@ -462,4 +462,121 @@ describe("the spec page's texts, a sentence a line", { skip: SKIP, timeout: 1200
     await tab.until(`document.documentElement.getAttribute("data-fm-height")`);
     assert.equal(await tab.eval(`getComputedStyle(document.querySelector(".fm-spec")).display`), "none");
   });
+
+  test("Chinese spec (<html lang=\"zh-CN\">): Chinese labels, full-width sentence ends without spaces, hidden trailing 。, brackets/quotes kept whole, and 目前/现在 faint in want and unsure", async () => {
+    const zhRules = [
+      "保存名称。重新绘制列表！",
+      "确认删除？取消后保留原内容。",
+      "显示备注（已保存。未发送。）",
+      "提示“已保存。完成。”",
+      "提示「已保存。完成。」",
+      "立即保存。目前有保存按钮",
+    ];
+    p.write("fermata/zh.html", [
+      "<!doctype html>",
+      '<html lang="zh-CN">',
+      '<head><meta charset="utf-8"><title>读书会页面设计稿</title><link rel="stylesheet" href="runtime/fermata.css"></head>',
+      "<body>",
+      '<script src="runtime/fermata.js"></script>',
+      "<script>",
+      'fermata.screen("S-01", {',
+      '  name: "首页",',
+      '  purpose: "选择一本书。输入保存名称。",',
+      '  device: "phone",',
+      '  version: 1,',
+      '  updated: "2026-12-22",',
+      '  source: ["app/start.js"],',
+      '  route: "#/start",',
+      '  pre: ["已登录。有可选图书。"],',
+      '  html: \'<button type="button" class="wf-button is-primary" data-n="1">保存</button>\',',
+      "  items: {",
+      "    1: {",
+      '      name: "保存", kind: "button", from: "app/start.js:4",',
+      `      rules: ${q(zhRules)},`,
+      '      process: "提交表单",',
+      '      want: "改为自动保存（无保存按钮）。目前需要点击保存",',
+      "      outcomes: [",
+      '        { id: "ok", type: "success", when: "点击时", text: "保存内容。刷新列表。", message: "已保存", how: "点击保存", from: "app/start.js:8" },',
+      '        { id: "wait", type: "loading", when: "保存中", text: "按钮等待", unsure: "等待多久？现在一直等待。", from: "app/start.js:9" },',
+      "      ],",
+      "    },",
+      "  },",
+      "});",
+      "</script>",
+      "</body>",
+      "</html>",
+    ].join("\n"));
+    const zhUrl = pathToFileURL(p.path("fermata/zh.html")).href;
+    await tab.goto(`${zhUrl}#/`);
+    await tab.until(`document.querySelector(".fm-overview")`);
+    const counts = await tab.eval(`document.querySelector(".fm-overview").textContent`);
+    assert.ok(counts.includes("页面 1") && counts.includes("计划变更 1") && counts.includes("待确认 1"), counts);
+
+    await open("#S-01", zhUrl);
+    await tab.eval("localStorage.clear(), true");
+    await open("#S-01", zhUrl);
+
+    const got = await tab.eval(`(() => {
+      const color = (el) => getComputedStyle(el).color;
+      const shows = (el) => [...el.childNodes].map((n) => (n.nodeType === 3 ? n.textContent : getComputedStyle(n).display === "none" ? "" : shows(n))).join("");
+      const rulesDd = document.querySelector('.fm-row[data-row="1"] .fm-fields dd:nth-of-type(1)');
+      return {
+        factsDt: [...document.querySelectorAll(".fm-facts dt")].map((dt) => dt.textContent),
+        fieldsDt: [...document.querySelectorAll('.fm-row[data-row="1"] .fm-fields dt')].map((dt) => dt.textContent),
+        tags: [...document.querySelectorAll('.fm-row[data-row="1"] .fm-tag')].map((el) => el.textContent),
+        toastAndHow: [
+          document.querySelector('.fm-row[data-row="1"] .fm-said')?.textContent,
+          document.querySelector('.fm-row[data-row="1"] .fm-how')?.textContent,
+        ],
+        purposeLines: [...document.querySelectorAll(".fm-purpose .fm-line")].map((l) => l.textContent),
+        purposeShown: [...document.querySelectorAll(".fm-purpose .fm-line")].map(shows),
+        purposeRaw: document.querySelector(".fm-purpose").textContent,
+        ruleLines: [...rulesDd.children].map((div) => [...div.querySelectorAll(".fm-line")].map((l) => l.textContent)),
+        ruleRaw: [...rulesDd.children].map((div) => div.textContent),
+        ruleTodayColors: [...rulesDd.children[5].querySelectorAll(".fm-line")].map((l) => [l.className, color(l)]),
+        aside: [...rulesDd.querySelectorAll(".fm-aside")].map((el) => [el.textContent, color(el)]),
+        want: [...document.querySelectorAll('.fm-row[data-row="1"] .fm-note.is-want .fm-line')].map((l) => [shows(l), l.textContent, l.className, color(l)]),
+        unsure: [...document.querySelectorAll('.fm-row[data-row="1"] .fm-note.is-unsure .fm-line')].map((l) => [shows(l), l.textContent, l.className, color(l)]),
+      };
+    })()`);
+
+    assert.deepEqual(got.factsDt, ["功能说明", "前置条件"]);
+    assert.deepEqual(got.fieldsDt, ["规则", "系统处理"]);
+    assert.deepEqual(got.tags, ["计划变更", "成功", "加载中", "待确认"]);
+    assert.deepEqual(got.toastAndHow, ["已保存提示", "测试点击保存"]);
+    assert.deepEqual(got.purposeLines, ["选择一本书。", "输入保存名称。"]);
+    assert.deepEqual(got.purposeShown, ["选择一本书", "输入保存名称"]);
+    assert.equal(got.purposeRaw, "选择一本书。输入保存名称。");
+    assert.deepEqual(got.ruleLines, [
+      ["保存名称。", "重新绘制列表！"],
+      ["确认删除？", "取消后保留原内容。"],
+      ["显示备注（已保存。未发送。）"],
+      ["提示“已保存。完成。”"],
+      ["提示「已保存。完成。」"],
+      ["立即保存。", "目前有保存按钮"],
+    ]);
+    assert.deepEqual(got.ruleRaw, zhRules);
+    assert.deepEqual(got.ruleTodayColors, [["fm-line", TEXT], ["fm-line", TEXT]]);
+    assert.deepEqual(got.aside, [["（已保存。未发送。）", MUTED]]);
+    assert.deepEqual(got.want, [
+      ["改为自动保存（无保存按钮）", "改为自动保存（无保存按钮）。", "fm-line", TEXT],
+      ["目前需要点击保存", "目前需要点击保存", "fm-line is-now", MUTED],
+    ]);
+    assert.deepEqual(got.unsure, [
+      ["等待多久？", "等待多久？", "fm-line", TEXT],
+      ["现在一直等待", "现在一直等待。", "fm-line is-now", MUTED],
+    ]);
+
+    // Printed and exported for PDF, trailing 。 is restored.
+    await tab.send("Emulation.setEmulatedMedia", { media: "print" });
+    try {
+      const printed = await tab.eval(`[...document.querySelectorAll(".fm-purpose .fm-line")].map((el) => [...el.childNodes].map((n) => (n.nodeType === 3 ? n.textContent : getComputedStyle(n).display === "none" ? "" : n.textContent)).join(""))`);
+      assert.deepEqual(printed, ["选择一本书。", "输入保存名称。"]);
+    } finally {
+      await tab.send("Emulation.setEmulatedMedia", { media: "" });
+    }
+    const code = readFileSync(join(SKILL, "scripts/export-page.js"), "utf8");
+    const pdfCopy = await tab.eval(`(() => {\n${code}\nreturn fermataExport({ html: true });\n})()`);
+    assert.match(pdfCopy.head, /<span class="fm-line">选择一本书。<\/span><span class="fm-line">输入保存名称。<\/span>/);
+  });
 });

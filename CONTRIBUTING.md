@@ -16,11 +16,11 @@ The second runs the browser tests too, with Chrome, Chromium, Edge or Brave. For
 ## Code
 
 - The scripts use only Node's built-in modules, with no dependencies, and run on Node 18 or later.
-- With Claude Code installed, `claude plugin validate . --strict` checks the two manifests in `.claude-plugin/`.
+- With Claude Code installed, `claude plugin validate . --strict --profile directory` checks the two manifests in `.claude-plugin/` and the local plugin directory requirements.
 - The root `plugin.json` is the manifest Codex reads, and it holds the listing for OpenAI's plugin directory. The ZIP to upload there, named after the release:
 
   ```sh
-  zip -r -X fermata-X.Y.Z.zip plugin.json skills docs/images/logo.svg docs/images/logo-dark.svg README.md LICENSE -x "*.DS_Store"
+  zip -r -X fermata-X.Y.Z.zip plugin.json skills docs/images/logo.svg docs/images/logo-dark.svg README.md PRIVACY.md LICENSE -x "*.DS_Store"
   ```
 
 - `SKILL.md` has at most 500 lines, and its description at most 1024 characters.
