@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0 (2026-12-22)
+
+- A new rule, message or state now gets a draft even when the request or the project's notes give its numbers ("Lock the login after 5 wrong passwords" with the policy in `CLAUDE.md`) or the project has no `fermata/` folder yet, and the agent no longer offers skipping the draft as a choice.
+- Look no longer warns that a state looks the same as another when it only changes where a press goes: it presses in both states and says where the press goes instead (`same image as Logged in · Free (ok): 6 goes to S-01, not S-05`). A state that changes nothing is still marked.
+- A walk can start in a state, for a `how` that picks a state and then presses: `look.mjs fermata --walk S-04/loggedout --press 6`.
+- Spec page: the spec scrolls with the window, and the wireframe stays in view beside it; no part of the page scrolls in a box of its own. In a laptop's window a desktop screen's wireframe is shown smaller beside the spec instead of under a panel that covered its right side; the button before + says how much ("82%"), and pressing it shows the wireframe at its own size above the spec.
+- Spec page: a wireframe taller than the window shows its top first; as you read down the spec, or pick a part, it moves just enough to show that part's number.
+- Spec page: the spec's title is first on the line at the top of the window, and opens an overview: how many screens, planned changes and questions there are, the planned changes and the questions by screen, each opening its screen at its part, and a table of every screen. Once a screen's head has scrolled away, its id and name stay at the line's right end.
+- Spec page: easier to read: text on 22px lines; every field's text on a screen starts on one line; outcomes in two columns, only the condition bold and the message as a light chip; no full stop at the end of a line, which comes back while you change the text and on paper; a part with nothing but its name on a low row; and gray text dark enough to read on every ground.
+- Spec page: a screen entered from more than five screens lists five and a line that shows the others where they are; whether a screen was checked in the app stands beside its version.
+- Spec page: `<html lang="zh">` (and `zh-CN`, …) shows Chinese table and overview labels; Chinese sentences ending in `。`, `！` or `？` split onto their own lines without spaces after them (with a line's trailing `。` hidden on screen and kept in the text and PDF), and `目前` or `现在` marks today's behavior in a `want` or `unsure`.
+- Export: `export.mjs fermata --html` packs the clickable spec page, its runtime, flows and screens into one self-contained HTML file in `fermata/export/` to send or share, with no browser needed to build it.
+
 ## 0.1.2 (2026-12-14)
 
 - A message that counts something no longer shows "Try again in 1 minutes.": the draft words it to read right for every number, and Build fixes one that doesn't before building it.

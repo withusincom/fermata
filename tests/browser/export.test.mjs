@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { after, before, describe, test } from "node:test";
@@ -82,7 +82,8 @@ async function reader() {
   const browser = await launch();
   // The browser is closed if the tab doesn't open: the caller gets nothing to close it with, and a
   // browser left running keeps this file's process from ending.
-  const tab = await browser.open("about:blank", { width: 1400, height: 900 }).catch(async (err) => {
+  // As wide as export.mjs's window, where a desktop's wireframe shows at its own size.
+  const tab = await browser.open("about:blank", { width: 1920, height: 900 }).catch(async (err) => {
     await browser.close();
     throw err;
   });
@@ -97,11 +98,12 @@ async function reader() {
         title: document.querySelector("svg > title")?.textContent,
       })`);
     },
-    // The first shape of each part, and the circle of each number, against the frame's own shape.
-    async svgBoxes(file, parts, numbers) {
+    // The first shape of each part, and the circle of each number, against the frame's own shape
+    // (a desktop's, its outer one, its top bar included: frame).
+    async svgBoxes(file, parts, numbers, frame = ":first-child") {
       await tab.goto(pathToFileURL(file).href);
       return tab.eval(`(() => {
-        const frame = document.querySelector("#device > :first-child").getBBox();
+        const frame = document.querySelector("#device > ${frame}").getBBox();
         const box = (b) => [b.x - frame.x, b.y - frame.y, b.width, b.height];
         return {
           parts: ${JSON.stringify(parts)}.map((n) => box(document.querySelector("#part-" + n + " > :is(rect, circle, path)").getBBox())),
@@ -122,6 +124,46 @@ async function reader() {
           numbers: ${JSON.stringify(numbers)}.map((n) => box(badge(n))),
         };
       })()`);
+    },
+    // The device's frame in an SVG: its width and height.
+    async svgFrame(file) {
+      await tab.goto(pathToFileURL(file).href);
+      return tab.eval(`(() => { const b = document.querySelector("#device > :last-child").getBBox(); return [b.width, b.height]; })()`);
+    },
+    // The device export-page.js copies for the PDF, from the spec page in a window of the given
+    // size; then the window is export.mjs's again.
+    async deviceAt(page, id, width, height) {
+      await tab.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      try {
+        await tab.goto(`${page}#${id}`);
+        await tab.until(`document.querySelector(".fm-badge") && [...document.querySelectorAll(".fm-badge")].every((b) => b.hidden || b.style.left)`);
+        await tab.eval("new Promise((done) => setTimeout(() => done(true), 300))");
+        const zoom = await tab.eval(`document.querySelector(".fm-page").style.getPropertyValue("--fm-zoom")`);
+        const code = readFileSync(join(SKILL, "scripts/export-page.js"), "utf8");
+        const got = await tab.eval(`(() => {\n${code}\nreturn fermataExport({ html: true });\n})()`);
+        return { zoom, device: got.device };
+      } finally {
+        await tab.send("Emulation.setDeviceMetricsOverride", { width: 1920, height: 900, deviceScaleFactor: 1, mobile: false });
+      }
+    },
+    // Where things are in a page that holds a copy of a device, as the PDF's page does, printed:
+    // each part's first element and each number, from the device's top-left corner.
+    async copyBoxes(page, parts, numbers) {
+      await tab.send("Emulation.setEmulatedMedia", { media: "print" });
+      try {
+        await tab.goto(page);
+        await tab.until(`document.querySelector(".fm-device") && document.styleSheets.length`);
+        return await tab.eval(`(() => {
+          const device = document.querySelector(".fm-device").getBoundingClientRect();
+          const box = (el) => { const r = el.getBoundingClientRect(); return [r.left - device.left, r.top - device.top, r.width, r.height]; };
+          return {
+            parts: ${JSON.stringify(parts)}.map((n) => box([...document.querySelectorAll('.fm-screen [data-n="' + n + '"]')].find((el) => el.getClientRects().length))),
+            numbers: ${JSON.stringify(numbers)}.map((n) => box([...document.querySelectorAll(".fm-badge")].find((b) => b.textContent === String(n)))),
+          };
+        })()`);
+      } finally {
+        await tab.send("Emulation.setEmulatedMedia", { media: "" });
+      }
     },
     // export-page.js run in the spec page, as export.mjs runs it, with notes the user left there.
     async copies(page, id, notes) {
@@ -490,5 +532,125 @@ describe("export.mjs on a wireframe's controls", { skip: SKIP, timeout: 2 * RUN_
     assert.match(got.device, /<input type="checkbox" data-n="7" checked="">/);
     assert.match(got.device, /<input type="checkbox" class="wf-toggle" data-n="6">/);
     assert.ok(!/fm-toast/.test(got.device));
+  });
+});
+
+// A desktop's wireframe shown smaller in a laptop's window leaves the export as it was: the page
+// export.mjs reads shows it at its own size, so the SVG is the device at its own size, its numbers
+// on its parts where the page at its own size puts them, and the device the PDF prints, copied from
+// that page, has its numbers on its parts too.
+describe("export.mjs on a desktop spec", { skip: SKIP, timeout: 2 * RUN_MS }, () => {
+  let p;
+  let run;
+  let read;
+  let page;
+  // Parts drawn as boxes (buttons, a dropdown), and their numbers, none with a question's mark.
+  const PARTS = [5, 6, 7, 21, 25];
+  // export.mjs's window, as it says.
+  const [, width, height] = readFileSync(join(SKILL, "scripts/export.mjs"), "utf8").match(/const WINDOW = \{ width: (\d+), height: (\d+) \}/).map(Number);
+
+  before(async () => {
+    p = project("desk");
+    page = pathToFileURL(p.path("fermata/index.html")).href;
+    run = await exporter(["fermata", "--svg", "--screens", "S-04"], p.root);
+    read = await reader();
+  });
+  after(async () => {
+    await read?.close();
+    p?.remove();
+  });
+
+  test("the SVG is the device at its own size, its numbers on its parts as the page at its own size has them", async () => {
+    assert.equal(run.code, 0, run.out + run.err);
+    const file = p.path("fermata/export/svg/S-04.svg");
+    const [wide] = await read.svgFrame(file);
+    assert.ok(Math.abs(wide - 1024) <= 2, `the frame ${wide} wide`);
+    const svg = await read.svgBoxes(file, PARTS, PARTS, ":last-child");
+    const shown = await read.pageBoxes(page, "S-04", PARTS, PARTS);
+    near(svg.parts, shown.parts, "part");
+    near(svg.numbers, shown.numbers, "number");
+  });
+
+  test("the device the PDF prints, copied from the page as export.mjs reads it, has its numbers on its parts as at its own size", async () => {
+    const { zoom, device } = await read.deviceAt(page, "S-04", width, height);
+    assert.equal(zoom, "1", `export.mjs's window, ${width} wide, shows the wireframe at ${zoom}`);
+    p.write("fermata/pdf-device.html", `<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="runtime/fermata.css"></head><body><div class="fx-zoom">${device}</div></body></html>`);
+    const printed = await read.copyBoxes(pathToFileURL(p.path("fermata/pdf-device.html")).href, PARTS, PARTS);
+    const shown = await read.pageBoxes(page, "S-04", PARTS, PARTS);
+    near(printed.parts, shown.parts, "part");
+    near(printed.numbers, shown.numbers, "number");
+  });
+});
+
+describe("export.mjs --html opened alone in another folder", { skip: SKIP, timeout: 2 * RUN_MS }, () => {
+  let p;
+  let alone;
+  let run;
+  let browser;
+  let tab;
+  let url;
+  before(async () => {
+    p = project("spec");
+    run = await exporter(["fermata", "--html"], p.root);
+    alone = tempDir("fermata-alone-");
+    mkdirSync(join(alone, "Downloads"), { recursive: true });
+    const shared = join(alone, "Downloads", "Plans screen spec.html");
+    copyFileSync(p.path("fermata/export/Plans screen spec.html"), shared);
+    url = pathToFileURL(shared).href;
+    browser = await launch();
+    tab = await browser.open("about:blank", { width: 1280, height: 900 });
+  });
+  after(async () => {
+    await browser?.close();
+    removeDir(alone);
+    p?.remove();
+  });
+
+  test("builds with zero browsers, opens from any folder without runtime/ or screens/, runs setup, and keeps (fermata/) on copied notes", async () => {
+    assert.equal(run.code, 0, run.out + run.err);
+    assert.equal(run.browsers, 0);
+    assert.deepEqual(run.left, []);
+
+    await tab.goto(`${url}#/`);
+    await tab.until(`document.querySelector(".fm-overview")`);
+    const overview = await tab.eval(`[...document.querySelectorAll(".fm-overview .fm-ov-table tbody tr a")].map((a) => a.getAttribute("href"))`);
+    assert.ok(overview.includes("#S-01") && overview.includes("#S-05"), JSON.stringify(overview));
+
+    await tab.goto(`${url}#S-01`);
+    await tab.until(`document.querySelector(".fm-badge") && [...document.querySelectorAll(".fm-badge")].every((b) => b.hidden || b.style.left)`);
+    const s01 = await tab.eval(`({
+      id: document.querySelector(".fm-spec .fm-id")?.textContent,
+      purpose: document.querySelector(".fm-purpose")?.textContent,
+      badges: [...document.querySelectorAll(".fm-device .fm-badge")].map((b) => b.textContent),
+      next: document.querySelector('.fm-screen [data-n="2"]')?.textContent,
+    })`);
+    assert.deepEqual(s01, {
+      id: "S-01",
+      purpose: "Pick a plan and give it a name to save it under.",
+      badges: ["1", "2", "3", "4", "5"],
+      next: "Next",
+    });
+
+    // Pressing Next runs S-01's setup and navigates to S-02 inside the single file.
+    await tab.eval(`document.querySelector('.fm-screen [data-n="2"]').click(), true`);
+    await tab.until(`document.querySelector(".fm-spec .fm-id")?.textContent === "S-02"`);
+
+    await tab.goto(`${url}#S-02/failed`);
+    await tab.until(`document.querySelector(".fm-screen")?.textContent.includes("Couldn't save")`);
+
+    // A note copied from Downloads/Plans screen spec.html still names (fermata/), not (Downloads/).
+    await tab.goto(`${url}#S-01`);
+    await tab.until(`document.querySelector(".fm-purpose .fm-edit")`);
+    const copied = await tab.eval(`(() => {
+      let text = "";
+      navigator.clipboard.writeText = (v) => { text = v; return Promise.resolve(); };
+      localStorage.setItem("fermata-notes:" + location.pathname.replace(/index\\.html?$/i, "") + ":" + document.title, JSON.stringify({
+        notes: [{ screen: "S-01", field: "purpose", from: "Pick a plan and give it a name to save it under.", to: "Pick a plan." }],
+      }));
+      window.dispatchEvent(new StorageEvent("storage", { key: null }));
+      document.querySelector(".fm-copy").click();
+      return text;
+    })()`);
+    assert.match(copied, /^fermata notes: 1 from the page \(fermata\/\)\n1 {2}S-01, purpose:/);
   });
 });

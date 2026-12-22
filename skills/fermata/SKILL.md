@@ -38,7 +38,7 @@ Then:
   - refine the spec → Refining
   - detail a feature → Stage 3; one whose screens have `source` → Existing app's Flow (for its skeletons), then Detail, with one stop
   - look at or test screens → Look
-  - a PDF of the spec, or files for Figma or Penpot → Export
+  - a PDF of the spec, files for Figma or Penpot, or one HTML file to share → Export
   - add a feature → first ask the Big-flow questions it raises (see Questions), then add it to `flows.js` under its entry page with status "listed" and a `goal`, write its flow screens as in Stage 2, and once they exist set it to "flow".
   - a spec of the whole app, when `fermata/` holds only the screens earlier drafts touched (`context.md` says so) → Existing app, from Map: keep the screens already written, with their ids, and add the rest as skeletons or in full, as Map asks
 - Screens with `source` are the app as it is today: writing down what they do follows Existing app. A part that isn't in the app yet is drawn on them only in a draft: as it will be, with a `want` (see Draft first step 3).
@@ -57,6 +57,8 @@ Skip the draft only when one of these holds; say so in one line and do the work:
 - nothing a person sees or does changes: refactoring, tests, dependency updates, comments
 - the request spells out the exact result and brings no new case: this label from A to B, this limit from 3 to 5
 - the user says to skip it ("바로 해줘", "시안 없이", "just do it")
+
+Anything else gets a draft. A new rule, message or state is a new case even when the request or the project's notes (`CLAUDE.md`, docs) give its numbers: what it counts, what the person sees and what ends it are still open. Having no `fermata/` folder yet is not a reason to skip: the draft starts one. Don't ask whether to draft, and never offer skipping it as a choice; the user can still say to skip it.
 
 When you skip it and `fermata/` already has the screens the work changes, bring them up to date once the work is done, as Refining says (on screens with `source`, today's behavior with its `from`), and run the check (see Check). With no `fermata/`, there is nothing to update.
 
@@ -127,7 +129,7 @@ Only after the user has seen the draft and says to build it ("좋아, 만들어�
 
 After the features and entry pages are confirmed:
 
-1. From the project root, run `node <path to this skill>/scripts/init.mjs fermata --lang en --title "Book club screen spec"`, with the user's language code (`ko`, `en`, …; `ko` gives Korean table labels, anything else English) and the app name plus "screen spec" in the user's language. It creates `fermata/` with `index.html`, `runtime/` and `screens/`. If the user names another place, pass that folder instead of `fermata`. If Node isn't available, copy `assets/runtime/` to `fermata/runtime/` and `assets/template/index.html` to `fermata/index.html` with a copy command, and fill `{{lang}}` and `{{title}}`. Never retype or regenerate the runtime.
+1. From the project root, run `node <path to this skill>/scripts/init.mjs fermata --lang en --title "Book club screen spec"`, with the user's language code (`ko`, `zh`, `en`, …; `ko` gives Korean table labels, `zh` Chinese, anything else English) and the app name plus "screen spec" in the user's language. It creates `fermata/` with `index.html`, `runtime/` and `screens/`. If the user names another place, pass that folder instead of `fermata`. If Node isn't available, copy `assets/runtime/` to `fermata/runtime/` and `assets/template/index.html` to `fermata/index.html` with a copy command, and fill `{{lang}}` and `{{title}}`. Never retype or regenerate the runtime.
 2. Write `fermata/context.md` (below): the app facts, the decisions made so far, and the Stage 1 questions still unanswered (see Questions). With it, write the shared rules unit (공통 규칙), first in `flows.js` (see A unit with no screen in `references/format.md`).
 3. Put each confirmed feature under its confirmed entry page, with the ordered screens a user walks through, starting at that entry page. Every screen is in at least one feature; a screen may be in several.
 4. Read `references/format.md`. Write `fermata/flows.js` with every feature at status "flow" and a `goal`: what its user gets from it, in one line. Then write each screen as a flow screen in `fermata/screens/S-NN.js`, and add its `<script src="screens/S-NN.js"></script>` line to `index.html` after the `flows.js` line, in order:
@@ -157,7 +159,7 @@ When the user asks for a feature in detail, or agrees to the one you suggested:
    - `example` only on a part whose outcomes are hard to follow
    - messages, each written once, with `show` slots where they appear on the screen
    - a `how` for every case the user can trigger on the page
-   - cases the user can't cause on the page (server data, failures, limits, loading) as `states` (see `references/format.md`), never a picker inside the wireframe, each showing as soon as the screen opens: `setup` puts its result (message, disabled button, empty list…) on the screen right away, not after a click
+   - cases the user can't cause on the page (server data, failures, limits, loading) as `states` (see `references/format.md`), never a picker inside the wireframe, each showing as soon as the screen opens: `setup` puts its result (message, disabled button, empty list…) on the screen right away, not after a click, unless it only changes where a press goes
    - `setup` fake data that makes each case reachable
    - what the feature does with no screen (a scheduled job, a notification sent, what the server does by itself): a unit with no screen right after the screen that starts it (see A unit with no screen in `references/format.md`)
    - on a screen the app already has (one with `source`), what you add or change is a draft: as it will be, with a `want` (see Draft first step 3)
@@ -320,7 +322,7 @@ From the project root, run `node <path to this skill>/scripts/check.mjs fermata`
 
 - Fix every error and run it again until it reports 0 errors. Read the warnings and fix what applies.
 - On screens with `source`, it also checks the evidence: each file and line exists, each message is in the code word for word near its `from`, and no note is cited; a part marked `want` needs no `from`. A warning on a move means the cited code goes to another screen, or writes the target's address at another line: fix the `go` or the `from`, adding that line to the `from` when the warning gives one. Moves it can't match (its `moves:` line) need nothing.
-- Then go through what the script can't see (the "Check yourself" list in `references/format.md`): tone and terms, no spec-only controls in the wireframe, every state visibly changing the screen.
+- Then go through what the script can't see (the "Check yourself" list in `references/format.md`): tone and terms, no spec-only controls in the wireframe, every state visibly changing the screen or where a press goes.
 - If Node isn't available, go through the whole checklist in `references/format.md` by hand.
 
 ## Look
@@ -332,12 +334,12 @@ Look for:
 - a badge covering text or a control
 - text or buttons cut off, or outside the device
 - a screen that looks empty
-- two states that look the same (the script marks these)
+- two states that look the same (the script marks these `WARN`; a state that only changes where a press goes isn't one: its line says where, or, when the press needs something typed first, a walk from that state shows it)
 - failure, empty or loading without a visible message
 - a screen with no visible way on or back, where no `wf-rough` may hold one
 - labels or messages that don't follow `context.md`'s tone and terms
 
-To check a `how` line, an outcome or a move by pressing it, walk from a screen: from the project root, `node <path to this skill>/scripts/look.mjs fermata --walk S-03 --press "4,1=text"` starts at S-03, presses in order and shoots where that leads, with no badges, into `fermata/.look/walk/`; without `--press`, it shoots the first screen only. A press is a numbered part (`4`; `4.2` for the second of them; `1=text` types into 1) or a place on the image (`@512,830`, `@512,830=text`, 0 to 1000 across and down); write a comma in the text as `\,`. Each press prints where it led (`4  S-03 → S-04`); a place also prints the part it hit (`@512,830  hit 4  S-03 → S-04`, with `(near)` when beside it), or that there is nothing to press there. A walk needs the skill's own runtime, so run `node <path to this skill>/scripts/init.mjs fermata` first, and it can't start at a unit with no screen.
+To check a `how` line, an outcome or a move by pressing it, walk from a screen: from the project root, `node <path to this skill>/scripts/look.mjs fermata --walk S-03 --press "4,1=text"` starts at S-03, presses in order and shoots where that leads, with no badges, into `fermata/.look/walk/`; without `--press`, it shoots the first screen only. `--walk S-04/loggedout` starts in that state, for a `how` that picks a state and then presses. A press is a numbered part (`4`; `4.2` for the second of them; `1=text` types into 1) or a place on the image (`@512,830`, `@512,830=text`, 0 to 1000 across and down); write a comma in the text as `\,`. Each press prints where it led (`4  S-03 → S-04`); a place also prints the part it hit (`@512,830  hit 4  S-03 → S-04`, with `(near)` when beside it), or that there is nothing to press there. A walk needs the skill's own runtime, so run `node <path to this skill>/scripts/init.mjs fermata` first, and it can't start at a unit with no screen.
 
 For an existing app that is running, add `--app <address>` (e.g. `--app http://localhost:5173`): it also shoots each screen with `source` in the app, at its `url`, the whole page at the device's width, and lists each screen's app image beside its spec image (the default state only). The first line names the app that answered at that address, by its page title: if that isn't this project's app, stop and start this one at a free port (see Existing app's Flow step 6). In each pair, outside any `wf-rough` and any part with a `want` (it differs from the app on purpose), look for blocks missing or added, different words, and a different order. Report by screen. Where the spec records the app as it is, fix the spec, never the app. In Build it is the other way round: the draft is right, so fix the code where it differs, without waiting for the user to pick (see Build).
 
@@ -351,7 +353,7 @@ Report findings grouped by screen and state, each with a short suggested fix, or
 
 ## Export
 
-When the user asks for the spec as a PDF, or as files for Figma or Penpot, run `node <path to this skill>/scripts/init.mjs fermata` (it changes only `fermata/runtime/`), then `node <path to this skill>/scripts/export.mjs fermata` from the project root (`--pdf` or `--svg` for one of the two; `--feature "name"` or `--screens S-01,S-02` for some screens). It writes the PDF to `fermata/export/` and an SVG of each screen and state to `fermata/export/svg/`. Give the user the paths it prints, and say an SVG goes into Figma or Penpot by dragging it onto its window. If it exits with 3, say no browser was found.
+When the user asks for the spec as a PDF, as files for Figma or Penpot, or as one HTML file to send or share, run `node <path to this skill>/scripts/init.mjs fermata` (it changes only `fermata/runtime/`), then `node <path to this skill>/scripts/export.mjs fermata` from the project root (`--pdf`, `--svg` or `--html` for any of the three — without them it makes the PDF and the SVGs; `--feature "name"` or `--screens S-01,S-02` for some screens). It writes `<title>.pdf` and `<title>.html` to `fermata/export/` and an SVG of each screen and state to `fermata/export/svg/`. `--html` needs no browser and puts the clickable spec page into one self-contained file anyone can open by double-click. Give the user the paths it prints, and for SVGs say each goes into Figma or Penpot by dragging it onto its window. If it exits with 3, say no browser was found.
 
 ## fermata/context.md
 
@@ -384,7 +386,7 @@ Keeping it:
 Details are in `references/format.md`.
 
 - Write the spec's content in the user's language. In Korean, follow the style under Rules in `references/format.md`.
-- Write one fact per sentence, short. What the user does and a condition go in an outcome's `when`, what then happens in its `text`, and what the app does in `process`; never together in a rule. An aside goes in short brackets. The page shows each sentence on its own line, faint for brackets and for a `want` or `unsure` sentence on today's behavior, which starts with "Today" (Korean: "지금은").
+- Write one fact per sentence, short. What the user does and a condition go in an outcome's `when`, what then happens in its `text`, and what the app does in `process`; never together in a rule. An aside goes in short brackets. The page shows each sentence on its own line, faint for brackets and for a `want` or `unsure` sentence on today's behavior, which starts with "Today" (Korean: "지금은", Chinese: "目前" or "现在").
 - A number with its unit and bound (at least, at most, more than, less than; a count's "up to" is at most; in Korean 이상, 이하, 초과, 미만, and a count's '까지' is 이하), a time with the event it counts from ("until 23:59 the day before the meeting", not "a day before"; in Korean "모임 전날 23:59까지", not "하루 전"); no "within" after a number, no "midnight", no "by" before a date; in Korean no '이내' after a number, no '자정' (see Rules in `references/format.md`).
 - Number only what a reader needs explained: inputs, buttons, links, lists, messages, main blocks; 1, 2, 3… with none skipped.
 - What several parts do alike goes once in the shared rules unit, a rule a number; a part says only how it differs.
