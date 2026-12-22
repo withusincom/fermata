@@ -54,4 +54,4 @@ CI's Version job checks pull requests into `main`: when `skills/fermata/`, `.cla
 
 ## Docs
 
-`README.md` and `README.ko.md` say the same things. Change both together.
+`README.md`, `README.ko.md` and `README.zh-CN.md` say the same things. Change them together.

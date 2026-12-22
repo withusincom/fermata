@@ -36,7 +36,7 @@ const githubRepo = (plugin) => {
 };
 
 const readmesHave = (wanted) => {
-  for (const readme of ["README.md", "README.ko.md"]) {
+  for (const readme of ["README.md", "README.ko.md", "README.zh-CN.md"]) {
     const text = read(REPO, readme);
     for (const line of wanted) assert.ok(text.includes(line), `${readme} doesn't have ${line}`);
   }
@@ -100,7 +100,7 @@ test("the skill the plugin finds under skills/ is named fermata", () => {
 });
 
 // Made from the manifests, so a renamed plugin, marketplace or repository fails here until the READMEs follow.
-test("both READMEs give the line that installs the plugin, and its name for update and removal", () => {
+test("all three READMEs give the line that installs the plugin, and its name for update and removal", () => {
   const plugin = manifest("plugin.json");
   const market = manifest("marketplace.json");
   const [entry] = market.plugins;
@@ -206,7 +206,7 @@ test("agents/openai.yaml names the skill as SKILL.md does, in a short descriptio
 });
 
 // Codex reads the marketplace in .claude-plugin/ too. Made from the manifests, as above.
-test("both READMEs give the lines that add, update and remove the Codex plugin", () => {
+test("all three READMEs give the lines that add, update and remove the Codex plugin", () => {
   const plugin = codexManifest();
   const market = manifest("marketplace.json");
   const id = `${plugin.name}@${market.name}`;
