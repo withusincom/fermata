@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://withusincom.github.io/fermata/examples/seat-booking-en/fermata/#S-01/locked">Try this draft</a> · <a href="https://withusincom.github.io/fermata/">Homepage</a> · <a href="README.ko.md">한국어</a>
+  <a href="https://withusincom.github.io/fermata/examples/seat-booking-en/fermata/#S-01/locked">Try this draft</a> · <a href="https://withusincom.github.io/fermata/">Homepage</a> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">中文</a>
 </p>
 
 ```sh
