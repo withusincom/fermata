@@ -2,6 +2,8 @@
 
 For a large change, open an issue first.
 
+Code of conduct: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+
 ## Tests
 
 Run them from the repository root, with Node 18.8 or later and nothing to install:
