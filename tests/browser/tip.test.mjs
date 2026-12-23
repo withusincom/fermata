@@ -474,12 +474,15 @@ describe("the card of a badge under the pointer", { skip: SKIP, timeout: 300000 
     await tab.eval(`document.querySelector(".fm-stage").scrollTop = 0, true`);
     await frames();
     await tab.send("Emulation.setEmulatedMedia", { media: "", features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
-    // Badge 1 pressed and the pointer on badge 2, all before the spec's first step up to row 1.
+    // Badge 1 pressed and the pointer on badge 2, all before the page hears that the spec scrolls up
+    // to row 1. Where the spec was is read first: with the system's animations off, as on Windows
+    // Server, the press has it there at once.
     const from = await tab.eval(`(() => {
+      const from = document.querySelector(".fm-spec").scrollTop;
       ${BADGE(1)}.click();
       ${MOVE(2)};
       window.card = document.querySelector(".fm-tip");
-      return document.querySelector(".fm-spec").scrollTop;
+      return from;
     })()`);
     assert.equal(await tab.eval("card.querySelector('.fm-tip-num').textContent"), "2");
     // Until the row is there, and the spec has stood still for ten frames.
