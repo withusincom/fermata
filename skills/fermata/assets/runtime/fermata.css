@@ -410,6 +410,7 @@ body {
 
 .fm-badge,
 .fm-num,
+.fm-tip-num,
 .fm-ref,
 .fm-cue-n {
   display: inline-flex;
@@ -435,18 +436,21 @@ body {
 .fm-table .fm-num { flex: none; cursor: pointer; }
 /* A part with a `want` on it or an outcome: its badge and its row's number in the page's color. */
 .fm-badge.is-want,
-.fm-num.is-want { background: var(--fm-want); }
+.fm-num.is-want,
+.fm-tip-num.is-want { background: var(--fm-want); }
 /* A part whose row isn't whole yet (fermata.js, partGaps): its badge and its row's number an open
    circle, dashed, the number in ink; with a `want` on it, in the page's color. */
 .fm-badge.is-rough,
-.fm-num.is-rough { border: 1.5px dashed var(--fm-ink); background: var(--fm-paper); color: var(--fm-ink); }
+.fm-num.is-rough,
+.fm-tip-num.is-rough { border: 1.5px dashed var(--fm-ink); background: var(--fm-paper); color: var(--fm-ink); }
 .fm-badge.is-rough.is-want,
-.fm-num.is-rough.is-want { border-color: var(--fm-want); color: var(--fm-want); }
+.fm-num.is-rough.is-want,
+.fm-tip-num.is-rough.is-want { border-color: var(--fm-want); color: var(--fm-want); }
 /* A question not answered yet: a small "?", white on ink, on the top right of the number of its
    part (its badge and its row's number) or of the id of its screen (in its head, card and tab),
    ringed in paper. */
-:is(.fm-num, .fm-id, .fm-card-id, .fm-tab-id).is-open { position: relative; }
-:is(.fm-badge, .fm-num, .fm-id, .fm-card-id, .fm-tab-id).is-open::before {
+:is(.fm-num, .fm-tip-num, .fm-id, .fm-card-id, .fm-tab-id).is-open { position: relative; }
+:is(.fm-badge, .fm-num, .fm-tip-num, .fm-id, .fm-card-id, .fm-tab-id).is-open::before {
   content: "?";
   position: absolute;
   top: -6px;
@@ -461,7 +465,7 @@ body {
   text-align: center;
 }
 /* One of them to be answered before building (risky): a "!", the same small circle. */
-:is(.fm-badge, .fm-num, .fm-id, .fm-card-id, .fm-tab-id).is-open.is-risky::before { content: "!"; }
+:is(.fm-badge, .fm-num, .fm-tip-num, .fm-id, .fm-card-id, .fm-tab-id).is-open.is-risky::before { content: "!"; }
 /* An id in a card or tab is plain text: the mark just past it, the name after it kept clear. */
 :is(.fm-card-id, .fm-tab-id).is-open { padding-right: 15px; }
 :is(.fm-card-id, .fm-tab-id).is-open::before { top: -4px; right: 0; }
@@ -661,7 +665,7 @@ body {
 /* A text a sentence a line (fermata.js): with one line, a plain text; with two or more, a list,
    a small dot before each line, its wrapped lines set in under its first. */
 span.fm-lines,
-.fm-lines .fm-edit,
+.fm-lines :is(.fm-edit, .fm-tip-text),
 .fm-lines .fm-line { display: block; }
 .fm-lines .fm-line { position: relative; padding-left: 12px; }
 .fm-lines .fm-line::before {
@@ -784,7 +788,7 @@ span.fm-lines,
 .fm-edit[contenteditable]:hover { background: var(--fm-fill); }
 .fm-edit[contenteditable]:focus { outline: 2px solid var(--fm-muted); outline-offset: 2px; background: var(--fm-paper); }
 /* A changed text, sent or not: underlined in the page's color, dashed, as not in the spec yet. */
-.fm-edit.is-noted {
+:is(.fm-edit, .fm-tip-text).is-noted {
   text-decoration-line: underline;
   text-decoration-style: dashed;
   text-decoration-color: var(--fm-want);
@@ -991,6 +995,43 @@ span.fm-lines,
 @media screen {
   .fm-asking .fm-page { padding-bottom: max(64px, var(--fm-island, 0px)); }
 }
+
+/* ---------- a badge under the pointer: its part's row, in a card beside it (fermata.js places it) ---------- */
+
+/* Read only, and nothing in it is pressed: the pointer goes through it. What it has no room for
+   fades out at its bottom; pressed, the badge brings the row itself into view. */
+.fm-tip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 28; /* over the talk box, under the bar */
+  width: max-content;
+  max-width: min(380px, calc(100vw - 24px));
+  max-height: min(320px, 50vh);
+  max-height: min(320px, 50dvh);
+  padding: 12px 14px;
+  overflow: hidden;
+  border: 1px solid var(--fm-line);
+  border-radius: 12px;
+  background: var(--fm-paper);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  line-height: 22px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.fm-tip.is-clipped::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 28px;
+  background: linear-gradient(transparent, var(--fm-paper));
+}
+.fm-tip-head { display: flex; align-items: flex-start; gap: 10px; }
+.fm-tip-num { flex: none; }
+.fm-tip .fm-desc { margin: 4px 0 0; } /* under its number too: the card is narrow */
 
 /* ---------- wireframe parts ---------- */
 
@@ -1528,7 +1569,7 @@ textarea.wf-input {
 
 /* Printed: the states above the device, as they show; not Spec | Live, nor a toolbar with no states. */
 @media print {
-  .fm-switch, .fm-states::before, .fm-bar, .fm-undo, .fm-reply:empty, .fm-add, .fm-ask, .fm-hover, .fm-news { display: none; }
+  .fm-switch, .fm-states::before, .fm-bar, .fm-undo, .fm-reply:empty, .fm-add, .fm-ask, .fm-tip, .fm-hover, .fm-news { display: none; }
   .fm-tools:not(:has(.fm-states)), .fm-stage.is-live .fm-tools { display: none; }
   /* A menu many screens share, a line each, its screens' ids in small type under it. */
   .fm-menus { display: block; }

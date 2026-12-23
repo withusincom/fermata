@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Spec page: the page now fits the window. The menus stay at its top, and under them the spec and the wireframe each scroll on their own, the wireframe going along as you read. Where the spec is under the wireframe, in a narrow window or with the wireframe at 100%, it is a floating panel at the window's bottom that never covers the wireframe, and the handle at its top folds it to one line.
+- Spec page: hover over a number on the wireframe to see its part's description in a tooltip beside it, your changes included, even while the spec is folded. A long one fades out at its bottom; press the number to read it all in the spec.
 
 ## 0.2.0 (2026-12-22)
 

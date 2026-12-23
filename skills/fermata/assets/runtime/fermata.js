@@ -46,6 +46,8 @@
  * the keyboard's focus too, and Enter or Space presses them. The same number again, Esc, or
  * another screen lets it go; another state of the screen keeps it. None of it on paper or in look
  * mode.
+ * A mouse or a pen on a badge, not pressed, shows its part's row in a card beside it, to read only:
+ * no undo, choices or line to write in (showTip).
  * What isn't in the app yet shows in the page's one color (--fm-want in fermata.css): the `want`
  * tag, the number of a part with a `want` on itself or an outcome, a box around a part with its
  * own, and a dot beside the id of a screen that has a `want` or is new. Look mode shows none of it.
@@ -1482,6 +1484,7 @@
   // The overview in place of the screen: what is being changed ends, the talk box closes, the
   // navigation marks the title, and the window goes to the top. Drawn again as screens come in.
   function showOverview() {
+    hideTip();
     if (editing) finishEdit(false);
     if (island) closeIsland(true);
     const page = renderOverview();
@@ -1526,6 +1529,7 @@
   // and shows its device from the top; so does a screen opened again by Back or a reload, its device
   // going along (keepReading).
   function mount(s, opening, sameScreen) {
+    hideTip();
     const old = current ? current.page : overview;
     s.readAt = sameScreen ? current.readAt : (history.state || {}).read || null;
     if (old) {
@@ -1652,12 +1656,15 @@
   // questions, in one column as wide as the widest of them on the screen, at most LABEL_MOST: every
   // value, outcome and box's text on the screen, its own block's and each part's, starts on one
   // line down the page (--fm-dt in fermata.css, on screen only). Folded, none shows to be measured.
+  // A badge's card has a column of its own (showTip).
   const LABEL_MOST = 120;
   function fitLabels(s) {
-    if (!s.spec || s.folded) return;
+    if (s.spec && !s.folded) fitColumn(s.spec);
+  }
+  function fitColumn(box) {
     const range = document.createRange();
     let most = 0;
-    for (const el of s.spec.querySelectorAll(".fm-fields > dt, .fm-oc-top > .fm-tag, .fm-desc .fm-note > .fm-tag")) {
+    for (const el of box.querySelectorAll(".fm-fields > dt, .fm-oc-top > .fm-tag, .fm-desc .fm-note > .fm-tag")) {
       range.selectNodeContents(el);
       let wide = range.getBoundingClientRect().width;
       if (el.localName !== "dt") {
@@ -1667,7 +1674,7 @@
       most = Math.max(most, wide);
     }
     const value = most ? `${Math.min(LABEL_MOST, Math.ceil(most))}px` : "";
-    if (s.spec.style.getPropertyValue("--fm-dt") !== value) s.spec.style.setProperty("--fm-dt", value);
+    if (box.style.getPropertyValue("--fm-dt") !== value) box.style.setProperty("--fm-dt", value);
   }
 
   // Where a part's first line stays as the window scrolls the spec (--fm-stick in fermata.css):
@@ -1697,11 +1704,15 @@
 
   // As the spec scrolls, in its pane or with the window, once a frame: the first lines that stay,
   // the screen's id and name on the line at the top, and, in a pane, where it is read (keepReading)
-  // and the stage (trackPart). The stage scrolled on its own stays where the user puts it.
+  // and the stage (trackPart). The stage scrolled on its own stays where the user puts it. A badge's
+  // card goes at once; as the page itself brings something into view (movePane), only with its
+  // badge: the pointer may be on the next badge while the row of the one pressed is on its way.
   function listenForScroll() {
     let frame = 0;
     let read = false; // whether the spec's pane scrolled
     document.addEventListener("scroll", (event) => {
+      if (current && current.going.has(event.target)) keepTip();
+      else hideTip();
       if (current && current.spec && event.target === paneOf(current, current.spec)) read = true;
       if (frame) return;
       frame = requestAnimationFrame(() => {
@@ -2075,6 +2086,7 @@
         badge.style.top = `${spot.y}px`;
       }
     }
+    keepTip();
     drawNews(s, base);
     if (s.hover && !s.hover.hidden) tint(s, s.tinted && s.tinted.isConnected ? s.tinted : adding ? addingEl(s) : null);
     if (s.due != null) showPart(s, s.due);
@@ -2202,6 +2214,105 @@
     pick(s, n);
     openIsland({ screen: s.id, part: n });
     showBoth(s, n, row);
+  }
+
+  // ---------- a badge under the pointer: its part's row, in a card beside it ----------
+
+  const TIP_GAP = 8;   // from the badge
+  const TIP_EDGE = 12; // from the window's edges
+  // The classes the page finds a part's number and the texts the user changes by, each with the
+  // card's own in its place, so that what looks for them finds the row's only.
+  const TIP_CLASSES = { "fm-row-head": "fm-tip-head", "fm-num": "fm-tip-num", "fm-edit": "fm-tip-text" };
+  let tip = null;  // the card while it shows: { box, at }, at: where its badge is
+  let over = null; // the badge the pointer came onto, whether its card shows or not
+
+  // A mouse or a pen that moves onto a badge shows its part's row in a card: not a finger, nor one
+  // that drags, nor for the part picked, whose row is in view, nor while adding a number. A badge
+  // that comes under a pointer at rest (a pane scrolled, the page loaded) shows none: the browser
+  // sends no move for it. The card goes as the pointer leaves the badge. Pressed, or with Esc, it
+  // goes and stays away until the pointer comes onto the badge again.
+  function listenForTips() {
+    document.addEventListener("pointermove", (event) => {
+      if (event.pointerType === "touch" || event.buttons) return;
+      const badge = event.target instanceof Element ? event.target.closest(".fm-badge:not(.is-new)") : null;
+      if (badge === over) return;
+      hideTip();
+      over = badge;
+      if (badge && !adding && badge.textContent !== current.pick) showTip(current, badge);
+    });
+    document.addEventListener("pointerout", (event) => {
+      if (event.target !== over) return;
+      hideTip();
+      over = null;
+    });
+    for (const type of ["pointerdown", "click"]) document.addEventListener(type, () => hideTip(true), true);
+    document.addEventListener("keydown", (event) => { if (event.key === "Escape") hideTip(true); }, true);
+  }
+
+  // The card of a badge: its part's row as the page has it now, the user's changes included, to
+  // read only, so with no undo, choices or line to write in, and of its attributes the classes
+  // alone; none for a number with no row. It is on the window, not on the wireframe: a desktop's
+  // shown smaller leaves its text at its own size, and no pane cuts it.
+  function showTip(s, badge) {
+    const row = rowOf(s, badge.textContent);
+    if (!row) return;
+    const box = h("div", { class: "fm-tip", "aria-hidden": "true" }, Array.from(row.cloneNode(true).children));
+    for (const el of box.querySelectorAll(".fm-undo, .fm-choices")) el.remove();
+    for (const el of box.querySelectorAll("*")) {
+      for (const name of el.getAttributeNames()) if (name !== "class") el.removeAttribute(name);
+      for (const [from, to] of Object.entries(TIP_CLASSES)) el.classList.replace(from, to);
+    }
+    document.body.append(box);
+    fitColumn(box);
+    tip = { box, at: badge.getBoundingClientRect() };
+    placeTip(s);
+  }
+
+  // Beside its badge, on the right or else on the left, its number level with the badge's; where
+  // the window is too narrow for either, under the badge, or else over it, or, too low for both,
+  // where there is more room. All of it in the window, below what stays at the top (the menus, the
+  // toolbar). What it has no room for fades out at its bottom (is-clipped).
+  function placeTip(s) {
+    const { box, at } = tip;
+    const { clientWidth, clientHeight } = document.documentElement;
+    const top = Math.max(TIP_EDGE, shownIn(paneOf(s, s.stage)).top);
+    const right = clientWidth - TIP_EDGE;
+    const bottom = clientHeight - TIP_EDGE;
+    if (box.offsetWidth > right - TIP_EDGE) box.style.maxWidth = `${right - TIP_EDGE}px`; // 100vw counts a scrollbar in
+    const { width, height } = box.getBoundingClientRect();
+    let x = at.right + TIP_GAP;
+    if (x + width > right) x = at.left - TIP_GAP - width;
+    let y;
+    let room = bottom - top;
+    if (x >= TIP_EDGE) {
+      const num = box.querySelector(".fm-tip-num");
+      const level = (at.top + at.bottom) / 2 - box.clientTop - num.offsetTop - num.offsetHeight / 2;
+      y = Math.max(top, Math.min(bottom - height, level));
+    } else {
+      x = Math.max(TIP_EDGE, Math.min(right - width, (at.left + at.right - width) / 2));
+      const under = bottom - at.bottom - TIP_GAP;
+      room = under >= height ? under : Math.max(under, at.top - TIP_GAP - top);
+      y = room === under ? at.bottom + TIP_GAP : at.top - TIP_GAP - Math.min(height, room);
+    }
+    if (height > room) box.style.maxHeight = `${room}px`;
+    box.style.left = `${x}px`;
+    box.style.top = `${y}px`;
+    box.classList.toggle("is-clipped", box.scrollHeight > box.clientHeight + 1);
+  }
+
+  // Takes the card away: until the pointer moves on its badge, or (stay) until it has left it.
+  function hideTip(stay) {
+    if (!tip) return;
+    tip.box.remove();
+    tip = null;
+    if (!stay) over = null;
+  }
+
+  // Takes it away when its badge isn't where it was any more, or is gone.
+  function keepTip() {
+    if (!tip) return;
+    const { left, top } = over.getBoundingClientRect();
+    if (left !== tip.at.left || top !== tip.at.top) hideTip();
   }
 
   // ---------- outcomes ----------
@@ -2701,6 +2812,7 @@
   function refreshSpec() {
     const s = current;
     if (!s || !s.spec || editing) return;
+    hideTip();
     const spec = renderSpec(s.id, s.def);
     keepReading(s);
     s.spec.replaceWith(spec);
@@ -3682,6 +3794,7 @@
   // ----- adding a number -----
 
   function setAdding(on) {
+    hideTip();
     adding = on;
     const s = current;
     if (s && s.adder) showAdding(s);
@@ -4195,6 +4308,7 @@
     if (NOTES_ON) startNotes(events);
     if (!LOOK) {
       listenForPicks();
+      listenForTips();
       listenForScroll();
       listenForOverview();
     }
@@ -4228,7 +4342,7 @@
     tidyAddress(id, wanted.state);
   });
 
-  window.addEventListener("resize", () => { if (current) current.schedule(); });
+  window.addEventListener("resize", () => { hideTip(); if (current) current.schedule(); });
   // Printed, a desktop's wireframe is at its own size (fermata.css shows it smaller on screen
   // only): as printing starts its badges are placed for that size, at once, and after it for the
   // screen again.
