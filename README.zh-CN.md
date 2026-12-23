@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://withusincom.github.io/fermata/examples/seat-booking-en/fermata/#S-01/locked">试用这份草稿</a> · <a href="https://withusincom.github.io/fermata/">主页</a> · <a href="README.md">English</a> · <a href="README.ko.md">한국어</a>
+  <a href="https://withusincom.github.io/fermata/examples/seat-booking-en/fermata/#AUTH-01/locked">试用这份草稿</a> · <a href="https://withusincom.github.io/fermata/">主页</a> · <a href="README.md">English</a> · <a href="README.ko.md">한국어</a>
 </p>
 
 ```sh
@@ -34,7 +34,7 @@ fermata 没有遥测，也没有 hook，只有一份普通的 `SKILL.md` 和五�
 | [Spec Kit](https://github.com/github/spec-kit) | 规格、计划和任务清单，都是 Markdown | 阅读 |
 | fermata | 页面本身，包含每种情况：失败、空状态、加载中 | 亲手点一遍 |
 
-共记录了 30 次运行：让 Claude Sonnet 5.5 对 `examples/seat-booking-en` 做两项改动，每项改动按三种方式各跑 5 次。三种方式是：直接提问；多加一句话，要求先给出文字计划并提出问题；使用 fermata。直接提问时，它在写代码前一次都没有停下（0/10），尚未确定的产品决策全部自行决定（4/4）。在涉及多个页面的那项改动中，这样做出的应用有 4/5 点一下就取消预订，没有任何确认；5/5 在预订对话框已经打开时，仍能订到刚刚被别人订走的座位。先要文字计划时（10/10 停下）和使用 fermata 时（9/10 停下；v0.2.0 上为 5/5），它在写代码前就展示了预先列定的 10 种情况中的 8–9 种（中位数），也防住了上面那个对话框的问题（分别为 5/5 和 4/5）。三种方式都通过了预先定好的 6 项缺陷检查（每组出现缺陷的运行都是 0/5），但这 6 项检查不涵盖上述对话框。在 v0.2.0 上，fermata 与文字计划的区别在于你审阅什么、最后留下什么：它用可以点选的选项对话框提问（5/5，对比 0/5：文字计划把问题列在聊天里）；写代码之前，给你一份可点击、可切换状态的线框图（5/5，而且这 5 次都把取消确认做进了应用，而不是用 `window.confirm`）；完成之后，留下一份经过检查、关联到代码行的 `fermata/` 规格说明（5/5，对比 0/5）。它也更慢、更贵：在涉及多个页面的那项改动中，从提出请求到代码完成，中位数是 214 秒和 $1.06，文字计划是 46 秒和 $0.23。[完整数据与局限](#实测数据)
+文字计划也会在写代码前列出各种情况，但问题埋在聊天文字里，代码写完后计划也就没了。在 `examples/seat-booking-en` 上的同题对比测试中（每种方式各跑 5 次，Claude Sonnet 5.5），先要文字计划和使用 fermata 在写代码前展示的情况数量相近（10 种里的中位数都是 8–9 种），区别在于你审阅什么、最后留下什么：fermata 用可以点选的选项对话框询问未定的产品决策（5/5 对比 0/5），在写代码前给出可点击、可切换状态的线框图（5/5——取消确认也全部做进了应用界面，而文字计划 5 次都退回用 `window.confirm`），完成后还留下一份经过检查、关联到代码行的 `fermata/` 规格说明（5/5 对比 0/5）。这份规格说明还能打包成单个 `.html` 文件发送，或导出为矢量 SVG 拖进 Figma 编辑。代价是更慢、更贵：在涉及多个页面的那项改动中，从提出请求到代码完成，fermata 的中位数是 214 秒和 $1.06，文字计划是 46 秒和 $0.23。[完整数据与局限](#实测数据)
 
 fermata 适用于会改变用户所见所做的改动。重构和测试会跳过草稿。
 
@@ -53,7 +53,7 @@ fermata 这个名字取自乐谱上表示停留的延长记号。它不会凭一
 这份草稿就在 [`examples/seat-booking-en`](examples/seat-booking-en/fermata/index.html) 中：变动的部分用彩色显示，旁边写着应用目前的行为。
 
 - 对于已有的应用，它只写页面中改动涉及的部分：应用现有的内容照原样画，要变的部分画成改动后的样子，标为“计划变更”，并在规格说明中用彩色显示。页面的其余部分只用灰色虚线框占位。
-- 它会去找用来运行或控制这项工作的页面。只有你说没有这样的页面，它才只给出规格说明，不画线框图。
+- 它会去找用来运行或控制这项工作的页面。只有你说没有这样的页面，它才只给出规格说明，不画线框图（`JOB-01`、`JOB-02`……）。
 - 以下情况它会跳过草稿：重构和测试；把某个文案或数值从 A 改成 B（例如上限从 3 改成 5）；你让它跳过。如果项目已有规格说明，这类改动完成后，它会把规格说明更新到最新。
 - 如果只改颜色或字体，灰度的规格说明体现不出来：它会用文字说明要改什么，然后等你确认。
 
@@ -172,7 +172,7 @@ fermata/
   index.html   规格说明，双击打开
   context.md   应用整体备注：使用者、语气、术语、决策、待定问题
   flows.js     入口页面、各自的功能、每个功能的页面和进度
-  screens/     每个页面一个文件：S-01.js、S-02.js、…，以及公共规则
+  screens/     每个页面一个文件：AUTH-01.js、CLUB-01.js、…，以及公共规则 RULE-01.js
   runtime/     fermata.js 和 fermata.css，从技能中复制
 ```
 
@@ -182,12 +182,12 @@ fermata/
 
 - **顶栏和总览（`#/`）**：窗口顶部的栏以规格说明的标题开头，点标题会打开整份规格说明的总览：共有多少个页面、计划变更和问题；按页面归类的“计划变更”和“待确认”问题，点一条就打开对应页面的对应部分；以及列出所有页面的表格。
 - **入口页面、功能和流程**：入口页面以标签页排列。第一个是“公共”，存放多个部分共用的规则，每条规则一个编号。标签页下方是所选入口页面的功能、所选功能的目标（一行），以及当前页面；当前页面位于前后页面的预览卡片之间，每张卡片都显示点哪里可以在两个页面之间跳转。
-- **规格说明旁边的线框图**：规格说明随窗口整页滚动，内部没有单独的滚动框；带编号标记的线框图始终留在旁边。设备框上方的按钮用于切换状态。较宽的桌面端线框图会缩小，以便放在表格旁边；点显示百分比的按钮，可按实际尺寸显示。
+- **规格说明旁边的线框图**：页面大小与窗口一致。菜单始终留在顶部，其下的规格说明和带编号标记的线框图各自滚动；阅读规格说明时，线框图会随之移动，显示正在阅读的部分。将鼠标悬停在编号标记上，即可在提示框中预览该部分的说明。设备框上方的按钮用于切换状态。较宽的桌面端线框图会缩小，以便放在表格旁边；点显示百分比的按钮，可按实际尺寸显示。窗口较窄或按实际尺寸显示时，规格说明是浮在窗口底部的面板，不会遮挡线框图；点面板顶部的把手，可将它折叠成一行。
 - **页面和各部分的说明**：表格上方是页面自身的内容：功能说明、前置条件、入口来源，以及页面打开时前置条件不成立会怎样（例如未登录就打开），并带一行“测试”。表格中，每个编号对应功能规格中的一个区块。写有编号、名称和类型的那一行，在滚动浏览该区块时始终可见；其下依次是功能说明、前置条件、默认状态、规则、数据和系统处理，接着是逐一列出的各种结果（成功、失败、取消、网络错误、异常），每种都带一行“测试”，然后是“待确认”，最后是示例。
 - **未完成的部分和未回答的问题**：编号显示在虚线空心圆中，或页面编号显示在虚线框中，说明它还不完整：缺少必要的字段或情况。未回答的问题会加上一个小 `?`，直到你回答为止；如果是必须在开始实现之前回答的问题（涉及金钱、删除、权限、他人能看到的内容、法律），则显示 `!`。
 - **在页面上修改和对话**：点表格中的文字，可以就地修改；“待确认”问题也可以就地回答。点编号或页面编号，窗口底部会打开一个小对话框，可以提问或说明要改什么。要给没有编号的部分加上编号，先打开设备框上方的 `+`，再点那个部分。用 `serve.mjs` 打开时，页面会把你的修改和消息直接发给 AI；作为文件打开时，它会把内容复制下来，供你粘贴。
 
-双击就能打开：不需要服务器，也不需要联网。地址末尾的 `#S-04` 会打开对应的页面，因此刷新或分享链接时会停留在同一页面。`export.mjs --html` 会把规格说明打包成单个自包含的 `.html` 文件，可以发给没有这个仓库或没有安装 fermata 的人。
+双击就能打开：不需要服务器，也不需要联网。地址末尾的 `#CLUB-01` 会打开对应的页面，因此刷新或分享链接时会停留在同一页面。`export.mjs --html` 会把规格说明打包成单个自包含的 `.html` 文件，可以发给没有这个仓库或没有安装 fermata 的人。
 
 ## 实测数据
 
@@ -201,9 +201,9 @@ fermata/
 | 从一句话开始的新应用：三个阶段，然后实现第一个功能 | 4 次请求 | 共 3 分 59 秒 | 共 $1.81 |
 | 较大应用中一项改动的草稿，仅依据代码：应用没有安装，也没有运行 | 3 次，共 2 项改动 | 53 秒、58 秒、64 秒 | $0.44、$0.43、$0.52 |
 
-读取量：技能加载时，`SKILL.md` 会进入对话，约 22,000 个 token。需要画页面的请求还会读取 `references/format.md`，再增加约 21,000 个。以上按 v0.2.0 统计。
+读取量：技能加载时，`SKILL.md` 会进入对话，约 19,000 个 token。需要画页面的请求还会读取 `references/format.md`，再增加约 22,000 个。以上按 v0.2.0 统计。
 
-`examples/seat-booking` 中的规格说明就是由这些请求写成的。此后，测试账号的地址有过更改；已细化功能的页面（S-03 至 S-06）由人工改成了现在的格式：补上每个部分的说明、前置条件和不会出现的情况，另有几种情况是新增或重新归类的；公共规则（S-07）以及未登录时打开 My bookings（我的预订）会怎样，则是根据代码写的。其中的运行时文件与当前发布版保持一致。`examples/seat-booking-en` 是它的译本。这些请求是用韩语提出的。
+`examples/seat-booking` 中的规格说明就是由这些请求写成的。此后，测试账号的地址和页面编号有过更改；已细化功能的页面（SEAT-01 至 SEAT-03 和 MY-01）由人工改成了现在的格式：补上每个部分的说明、前置条件和不会出现的情况，另有几种情况是新增或重新归类的；公共规则（RULE-01）以及未登录时打开 My bookings（我的预订）会怎样，则是根据代码写的。其中的运行时文件与当前发布版保持一致。`examples/seat-booking-en` 是它的译本。这些请求是用韩语提出的。
 
 ### 与直接提问、先要文字计划的对比
 
@@ -252,10 +252,10 @@ node .claude/skills/fermata/scripts/look.mjs fermata --app http://localhost:5173
 
 路径请换成 fermata 的安装文件夹：装在项目中时是 `.claude/skills/fermata`，用 `-g` 安装时是 `~/.agents/skills/fermata`。作为 Claude Code 插件安装时是 `~/.claude/plugins/cache/fermata/fermata/<版本>/skills/fermata`，作为 Codex 插件安装时是 `~/.codex/plugins/cache/fermata/fermata/<版本>/skills/fermata`。文件夹以版本命名，所以让 AI 来运行这些命令更简单。
 
-- `check.mjs` 检查 `index.html`、运行时版本、每个页面（字段、编号、结果、状态）和 `flows.js`，发现错误时以退出码 1 结束。对于已有的应用，它还会检查引用的每个文件和行是否存在，以及每条提示语是否逐字出现在引用行附近的代码中。
-- `look.mjs` 为每个页面的每个状态生成一张图，保存到 `fermata/.look/`（可用 `--feature "功能名"` 或 `--screens S-01,S-02` 指定，默认是全部页面）。AI 会查看每张图，逐个页面报告看到的情况，由你决定修哪些。`.look/` 可以随时删除。加上 `--walk` 时，它会跨页面和状态依次点击链接和操作，检查跳转。加上 `--app http://localhost:5173` 时，规格说明只截取每个页面的默认状态，同时把运行中应用里已有的每个页面按设备宽度整页截图，保存到 `fermata/.look/app/`，用来与规格说明比对；`--sign-in "/login" --press "…"` 会先用给它的测试账号在应用中登录。
+- `check.mjs` 检查 `index.html`、运行时版本、每个页面（页面编号、字段、编号、结果、状态）和 `flows.js`，发现错误时以退出码 1 结束。对于已有的应用，它还会检查引用的每个文件和行是否存在，以及每条提示语是否逐字出现在引用行附近的代码中。
+- `look.mjs` 为每个页面的每个状态生成一张图，保存到 `fermata/.look/`（可用 `--feature "功能名"` 或 `--screens CLUB-01,CLUB-02` 指定，默认是全部页面）。AI 会查看每张图，逐个页面报告看到的情况，由你决定修哪些。`.look/` 可以随时删除。加上 `--walk` 时，它会跨页面和状态依次点击链接和操作，检查跳转。加上 `--app http://localhost:5173` 时，规格说明只截取每个页面的默认状态，同时把运行中应用里已有的每个页面按设备宽度整页截图，保存到 `fermata/.look/app/`，用来与规格说明比对；`--sign-in "/login" --press "…"` 会先用给它的测试账号在应用中登录。
 
-`node .claude/skills/fermata/scripts/export.mjs fermata` 会把规格说明导出为一份 PDF（`fermata/export/<标题>.pdf`）：先是封面，然后是每个页面的图，旁边配有它的表格（桌面端页面的图在表格上方）。它还会把每个页面的每个状态导出为 SVG，保存到 `fermata/export/svg/`；这些 SVG 由图形和文字组成，可以拖进 Figma 或 Penpot 窗口，在那里编辑。加上 `--html` 时，它会把规格说明页本身导出为单个自包含文件 `fermata/export/<标题>.html`，不启动浏览器：团队成员无需安装任何东西，打开文件就能点击查看。`--html`、`--pdf` 和 `--svg` 可以组合使用；都不加时，PDF 和 SVG 都会生成。加上 `--feature "功能名"` 或 `--screens S-01,S-02` 可以只导出部分页面；这时文件名为 `<标题> - <功能或页面>.html` 或 `.pdf`。
+`node .claude/skills/fermata/scripts/export.mjs fermata` 会把规格说明导出为一份 PDF（`fermata/export/<标题>.pdf`）：先是封面，然后是每个页面的图，旁边配有它的表格（桌面端页面的图在表格上方）。它还会把每个页面的每个状态导出为 SVG，保存到 `fermata/export/svg/`；这些 SVG 由图形和文字组成，可以拖进 Figma 或 Penpot 窗口，在那里编辑。加上 `--html` 时，它会把规格说明页本身导出为单个自包含文件 `fermata/export/<标题>.html`，不启动浏览器：团队成员无需安装任何东西，打开文件就能点击查看。`--html`、`--pdf` 和 `--svg` 可以组合使用；都不加时，PDF 和 SVG 都会生成。加上 `--feature "功能名"` 或 `--screens CLUB-01,CLUB-02` 可以只导出部分页面；这时文件名为 `<标题> - <功能或页面>.html` 或 `.pdf`。
 
 运行时文件的第一行写有版本号。AI 处理已有的规格说明时，如果 `fermata/runtime/` 与技能自带的运行时不同，会用技能自带的那份替换它。
 
@@ -279,9 +279,9 @@ node .claude/skills/fermata/scripts/look.mjs fermata --app http://localhost:5173
 
 ## 免安装直接试用
 
-克隆或下载本仓库后，打开 [`examples/book-club-en/index.html`](examples/book-club-en/index.html)（英文）。S-01 已经细化，并有可切换的状态；S-02 是粗略流程阶段的页面，写有未加入读书会的人打开它时会怎样；S-03 还没有写，显示为虚线卡片；S-04 在 Shared（公共）标签页下，存放公共规则。同一示例的韩语原版在 [`examples/book-club`](examples/book-club/index.html)。
+克隆或下载本仓库后，打开 [`examples/book-club-en/index.html`](examples/book-club-en/index.html)（英文）。CLUB-01 已经细化，并有可切换的状态；CLUB-02 是粗略流程阶段的页面，写有未加入读书会的人打开它时会怎样；CLUB-03 还没有写，显示为虚线卡片；RULE-01 在 Shared（公共）标签页下，存放公共规则。同一示例的韩语原版在 [`examples/book-club`](examples/book-club/index.html)。
 
-已有应用加上一项改动草稿的示例：[`examples/seat-booking-en`](examples/seat-booking-en) 中有一个小型座位预订应用，它的 `fermata/` 文件夹中是这个应用的规格说明。打开 [`examples/seat-booking-en/fermata/index.html`](examples/seat-booking-en/fermata/index.html)：S-01 中有“Lock the login after 5 wrong passwords”（密码输错 5 次就锁定登录）的草稿，标为“计划变更”（英文页面上显示为 Planned），并可切换到锁定状态。同一示例的韩语原版在 [`examples/seat-booking`](examples/seat-booking/fermata/index.html)。
+已有应用加上一项改动草稿的示例：[`examples/seat-booking-en`](examples/seat-booking-en) 中有一个小型座位预订应用，它的 `fermata/` 文件夹中是这个应用的规格说明。打开 [`examples/seat-booking-en/fermata/index.html`](examples/seat-booking-en/fermata/index.html)：AUTH-01 中有“Lock the login after 5 wrong passwords”（密码输错 5 次就锁定登录）的草稿，标为“计划变更”（英文页面上显示为 Planned），并可切换到锁定状态。同一示例的韩语原版在 [`examples/seat-booking`](examples/seat-booking/fermata/index.html)。
 
 在线试用：[withusincom.github.io/fermata/examples/book-club-en](https://withusincom.github.io/fermata/examples/book-club-en/) · [withusincom.github.io/fermata/examples/seat-booking-en/fermata](https://withusincom.github.io/fermata/examples/seat-booking-en/fermata/)
 

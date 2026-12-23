@@ -1,4 +1,4 @@
-/* fermata 0.2.0 */
+/* fermata 0.3.0 */
 /* fermata runtime: grayscale wireframe parts (wf-*) and the spec page (fm-*), gray but for its
    one color (--fm-want, and a light tint of it for a want's box), which marks what isn't in the
    app yet and never goes on a wireframe.
@@ -208,20 +208,18 @@ body {
    is-beside: the device on the left, the spec on the right, at most 760px wide: a phone 48px from
               it at its own size, the spec 360px wide at least; a desktop 40px from it, its
               wireframe shown smaller (--fm-zoom, fermata.js) to leave the spec at least
-              clamp(440px, 34vw, 520px). The window
-              scrolls the spec, and the toolbar with the device stays in view under the line at the
-              window's top (sticky, at --fm-stage-top: fermata.js moves it on a stage taller than
-              the window leaves it, smoothly unless the user asks for less motion).
-   is-under:  the spec under the device, as wide as on a page beside it: on a page 640px wide or
-              narrower, or for a desktop whose wireframe can't fit beside the spec at 60% of its
-              size or more, or is asked for at its own.
-   Both start at the page's top, and the page is as tall as what it holds. */
+              clamp(440px, 34vw, 520px).
+   is-under:  the spec under the device: on a page 640px wide or narrower, or for a desktop whose
+              wireframe can't fit beside the spec at 60% of its size or more, or is asked for at
+              its own.
+   As here, the page is as tall as what it holds and the window scrolls it: the overview, and a
+   window lower than 480px. In any other the two scroll in panes of their own (panes, below). */
 @media screen {
   html:not(.fm-look) body { display: flex; flex-direction: column; min-height: 100vh; }
   html:not(.fm-look) body > .fm-page { width: 100%; }
   .fm-page.is-beside { flex-wrap: nowrap; }
-  .fm-page.is-beside .fm-stage { flex: none; position: sticky; top: var(--fm-stage-top, 24px); transition: top 0.2s ease; }
-  .fm-page.is-beside .fm-spec { flex: 0 1 760px; max-width: 760px; margin-bottom: var(--fm-stage-room, 0px); }
+  .fm-page.is-beside .fm-stage { flex: none; }
+  .fm-page.is-beside .fm-spec { flex: 0 1 760px; max-width: 760px; }
   .fm-page.is-desktop.is-beside { column-gap: 40px; }
   .fm-page.is-desktop.is-beside .fm-spec { flex: 1 1 0; }
   .fm-page.is-under { flex-direction: column; flex-wrap: nowrap; align-items: center; }
@@ -241,9 +239,6 @@ body {
     font-size: calc(12px * var(--fm-up-text, 1));
   }
   .fm-page.is-zoomed .fm-badge.is-open::before { transform: scale(var(--fm-up, 1)); transform-origin: 100% 0; }
-}
-@media screen and (prefers-reduced-motion: reduce) {
-  .fm-page.is-beside .fm-stage { transition: none; }
 }
 
 /* ---------- the toolbar: Spec | Live (serve.mjs --app), then the states, above the device, and last
@@ -415,6 +410,7 @@ body {
 
 .fm-badge,
 .fm-num,
+.fm-tip-num,
 .fm-ref,
 .fm-cue-n {
   display: inline-flex;
@@ -440,18 +436,21 @@ body {
 .fm-table .fm-num { flex: none; cursor: pointer; }
 /* A part with a `want` on it or an outcome: its badge and its row's number in the page's color. */
 .fm-badge.is-want,
-.fm-num.is-want { background: var(--fm-want); }
+.fm-num.is-want,
+.fm-tip-num.is-want { background: var(--fm-want); }
 /* A part whose row isn't whole yet (fermata.js, partGaps): its badge and its row's number an open
    circle, dashed, the number in ink; with a `want` on it, in the page's color. */
 .fm-badge.is-rough,
-.fm-num.is-rough { border: 1.5px dashed var(--fm-ink); background: var(--fm-paper); color: var(--fm-ink); }
+.fm-num.is-rough,
+.fm-tip-num.is-rough { border: 1.5px dashed var(--fm-ink); background: var(--fm-paper); color: var(--fm-ink); }
 .fm-badge.is-rough.is-want,
-.fm-num.is-rough.is-want { border-color: var(--fm-want); color: var(--fm-want); }
+.fm-num.is-rough.is-want,
+.fm-tip-num.is-rough.is-want { border-color: var(--fm-want); color: var(--fm-want); }
 /* A question not answered yet: a small "?", white on ink, on the top right of the number of its
    part (its badge and its row's number) or of the id of its screen (in its head, card and tab),
    ringed in paper. */
-:is(.fm-num, .fm-id, .fm-card-id, .fm-tab-id).is-open { position: relative; }
-:is(.fm-badge, .fm-num, .fm-id, .fm-card-id, .fm-tab-id).is-open::before {
+:is(.fm-num, .fm-tip-num, .fm-id, .fm-card-id, .fm-tab-id).is-open { position: relative; }
+:is(.fm-badge, .fm-num, .fm-tip-num, .fm-id, .fm-card-id, .fm-tab-id).is-open::before {
   content: "?";
   position: absolute;
   top: -6px;
@@ -466,7 +465,7 @@ body {
   text-align: center;
 }
 /* One of them to be answered before building (risky): a "!", the same small circle. */
-:is(.fm-badge, .fm-num, .fm-id, .fm-card-id, .fm-tab-id).is-open.is-risky::before { content: "!"; }
+:is(.fm-badge, .fm-num, .fm-tip-num, .fm-id, .fm-card-id, .fm-tab-id).is-open.is-risky::before { content: "!"; }
 /* An id in a card or tab is plain text: the mark just past it, the name after it kept clear. */
 :is(.fm-card-id, .fm-tab-id).is-open { padding-right: 15px; }
 :is(.fm-card-id, .fm-tab-id).is-open::before { top: -4px; right: 0; }
@@ -636,10 +635,11 @@ body {
 }
 .fm-desc { margin: 12px 0 0 calc(var(--fm-badge) + var(--fm-row-gap)); } /* set in past its number */
 .fm-desc:empty { display: none; }
-/* While its block shows, a part's first line stays at the window's top, under the line that stays
-   there (--fm-stick, fermata.js); the next part's takes its place as its block comes up. On the
-   table's ground, or the picked block's, as wide as the block, so what scrolls under it doesn't
-   show; what takes the focus under it scrolls clear of it. Printed, every line where it falls. */
+/* While its block shows, a part's first line stays at the top of the spec's pane, or of the window,
+   under the line that stays there (--fm-stick, fermata.js); the next part's takes its place as its
+   block comes up. On the table's ground, or the picked block's, as wide as the block, so what
+   scrolls under it doesn't show; what takes the focus under it scrolls clear of it. Printed, every
+   line where it falls. */
 @media screen {
   .fm-row-head {
     position: sticky;
@@ -665,7 +665,7 @@ body {
 /* A text a sentence a line (fermata.js): with one line, a plain text; with two or more, a list,
    a small dot before each line, its wrapped lines set in under its first. */
 span.fm-lines,
-.fm-lines .fm-edit,
+.fm-lines :is(.fm-edit, .fm-tip-text),
 .fm-lines .fm-line { display: block; }
 .fm-lines .fm-line { position: relative; padding-left: 12px; }
 .fm-lines .fm-line::before {
@@ -788,7 +788,7 @@ span.fm-lines,
 .fm-edit[contenteditable]:hover { background: var(--fm-fill); }
 .fm-edit[contenteditable]:focus { outline: 2px solid var(--fm-muted); outline-offset: 2px; background: var(--fm-paper); }
 /* A changed text, sent or not: underlined in the page's color, dashed, as not in the spec yet. */
-.fm-edit.is-noted {
+:is(.fm-edit, .fm-tip-text).is-noted {
   text-decoration-line: underline;
   text-decoration-style: dashed;
   text-decoration-color: var(--fm-want);
@@ -991,10 +991,47 @@ span.fm-lines,
   cursor: pointer;
 }
 .fm-ask-send:focus-visible { outline: 2px solid var(--fm-muted); outline-offset: 2px; }
-/* While it is open, the page scrolls its last lines up clear of it. */
+/* While it is open, the page scrolls its last lines up clear of it (in panes, the spec: below). */
 @media screen {
   .fm-asking .fm-page { padding-bottom: max(64px, var(--fm-island, 0px)); }
 }
+
+/* ---------- a badge under the pointer: its part's row, in a card beside it (fermata.js places it) ---------- */
+
+/* Read only, and nothing in it is pressed: the pointer goes through it. What it has no room for
+   fades out at its bottom; pressed, the badge brings the row itself into view. */
+.fm-tip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 28; /* over the talk box, under the bar */
+  width: max-content;
+  max-width: min(380px, calc(100vw - 24px));
+  max-height: min(320px, 50vh);
+  max-height: min(320px, 50dvh);
+  padding: 12px 14px;
+  overflow: hidden;
+  border: 1px solid var(--fm-line);
+  border-radius: 12px;
+  background: var(--fm-paper);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  line-height: 22px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.fm-tip.is-clipped::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 28px;
+  background: linear-gradient(transparent, var(--fm-paper));
+}
+.fm-tip-head { display: flex; align-items: flex-start; gap: 10px; }
+.fm-tip-num { flex: none; }
+.fm-tip .fm-desc { margin: 4px 0 0; } /* under its number too: the card is narrow */
 
 /* ---------- wireframe parts ---------- */
 
@@ -1141,10 +1178,10 @@ textarea.wf-input {
   :root { --fm-muted: #6b6b6b; }
 
   /* The line at the window's top: the screens' tabs, or the entry pages, whose line stays there as
-     the tabs do; the selected one's panel scrolls away under it. On it, the spec's title first,
-     which opens the overview, a short rule after it; last, at its right end, the current screen's
-     id and name once its head has scrolled up under the line (fermata.js, markHere). As tall as
-     the line's tabs. */
+     the tabs do; the selected one's panel stays under it, or, where the window scrolls the page,
+     scrolls away under it. On it, the spec's title first, which opens the overview, a short rule
+     after it; last, at its right end, the current screen's id and name once its head has scrolled
+     out of view (fermata.js, markHere). As tall as the line's tabs. */
   .fm-entries { position: sticky; top: 0; z-index: 10; margin: 0; padding: 4px max(32px, calc((100% - var(--fm-max)) / 2 + 32px)) 0; background: var(--fm-bg); }
   .fm-doc {
     display: block;
@@ -1411,9 +1448,128 @@ textarea.wf-input {
   .fm-row { --fm-row-x: 10px; }
 }
 
+/* ---------- panes: on screen, in a window 480px high or more ---------- */
+
+/* The page is as tall as the window: the menus stay at its top, and under them the device and the
+   spec each scroll in a pane of its own (a unit with no screen: the page), what is at a pane's end
+   scrolling clear of the talk box and the bar (--fm-island, fermata.js). Neither the overview nor
+   look mode, each as tall as what it holds. */
+.fm-island-grip { display: none; }
+@media screen and (min-height: 480px) {
+  html:not(.fm-look, .fm-at-overview) body { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+  body > :is(.fm-tabs, .fm-entries, .fm-flows) { flex: none; }
+  /* The cards on one row, however many lead here or on from here, so the menus stay as low as that:
+     the row scrolls sideways, and the current screen stays in it, on the row's ground. */
+  .fm-col { flex: 0 1 auto; flex-direction: row; min-width: min-content; }
+  .fm-col > .fm-card { flex: 0 1 320px; min-width: 230px; }
+  .fm-now { position: sticky; right: 0; left: 0; z-index: 1; box-shadow: 0 0 0 12px var(--fm-paper); }
+
+  html:not(.fm-look) body > .fm-page { flex: 1 1 auto; min-height: 0; padding-top: 0; padding-bottom: 0; overflow: hidden; }
+  .fm-page.is-phone { --fm-device: 375px; }
+  .fm-page.is-desktop { --fm-device: calc(1021px * var(--fm-zoom, 1) + 3px); }
+
+  /* The device's pane, its toolbar staying at its top on the page's ground. 12px round the device
+     for the boxes that reach out of it. */
+  .fm-page:is(.is-beside, .is-under) .fm-stage {
+    padding: 0 12px 24px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scroll-padding: 64px 0 24px;
+    scrollbar-width: thin;
+  }
+  .fm-page:is(.is-beside, .is-under) .fm-stage-head {
+    position: sticky;
+    top: 0;
+    left: -12px;
+    z-index: 5;
+    margin: 0 -12px;
+    padding: 24px 12px 10px;
+    background: var(--fm-bg);
+  }
+  .fm-page:is(.is-beside, .is-under) .fm-tools { width: var(--fm-device); min-width: 0; max-width: 100%; margin-bottom: 0; }
+  /* The spec's: a scrollbar's room kept, so its lines don't break anew as one comes. */
+  .fm-page .fm-spec { scrollbar-gutter: stable; scrollbar-width: thin; }
+  .fm-page:focus, .fm-page > :focus { outline: none; } /* a pane the keys scroll (fermata.js) */
+
+  /* Beside each other: a scrollbar stands in the gap between them, in 16px kept for it, so it takes
+     nothing from the device. */
+  .fm-page.is-beside .fm-stage { width: calc(var(--fm-device) + 40px); max-width: none; max-height: 100%; margin: 0 -28px 0 -12px; }
+  .fm-page.is-beside .fm-spec { --fm-stick: 0px; height: 100%; padding-bottom: max(64px, var(--fm-island, 0px)); overflow: hidden auto; overscroll-behavior: contain; scroll-padding-bottom: var(--fm-island, 0px); }
+  .fm-page:is(.is-beside, .is-none) .fm-own { margin-top: 24px; }
+
+  /* A unit with no screen: the page scrolls, from anywhere on it. */
+  html:not(.fm-look) body > .fm-page.is-none { max-width: none; overflow: hidden auto; overscroll-behavior: contain; scroll-padding-bottom: var(--fm-island, 0px); scrollbar-gutter: stable; scrollbar-width: thin; }
+  .fm-page.is-none .fm-spec { --fm-stick: 0px; padding-bottom: max(64px, var(--fm-island, 0px)); }
+
+  /* The spec under the device: an island at the window's bottom, clear of its sides, and all of the
+     device scrolls into view above it, sideways too. */
+  html:not(.fm-look) body > .fm-page.is-under { gap: 0; max-width: none; padding: 0; }
+  .fm-page.is-under .fm-stage { flex: 1 1 0; width: 100%; min-height: 0; overflow: auto; }
+  .fm-page.is-under :is(.fm-tools, .fm-device) { margin-right: auto; margin-left: auto; }
+  .fm-page.is-under .fm-device.is-desktop { max-width: none; }
+  .fm-page.is-under .fm-spec {
+    --fm-stick: 24px; /* the grip's height */
+    width: min(880px, calc(100% - 24px));
+    max-width: none;
+    max-height: min(38vh, 360px);
+    max-height: min(38dvh, 360px);
+    margin: 8px 0 12px;
+    padding-bottom: var(--fm-island, 0px);
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scroll-padding-bottom: var(--fm-island, 0px);
+    border: 1px solid var(--fm-line);
+    border-radius: 16px;
+    background: var(--fm-paper);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
+  }
+  .fm-page.is-under .fm-own { padding-top: 4px; }
+  .fm-page.is-under .fm-table { margin-top: 0; border-width: 1px 0 0; }
+  /* Its grip, at its top: pressed, it folds to its first line, and back. */
+  .fm-page.is-under .fm-island-grip {
+    display: flex;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    background: var(--fm-paper);
+    cursor: pointer;
+  }
+  .fm-island-grip::before { content: ""; width: 36px; height: 4px; border-radius: 2px; background: var(--fm-line); }
+  .fm-island-grip:hover::before { background: var(--fm-muted); }
+  .fm-island-grip:focus-visible { outline: 2px solid var(--fm-muted); outline-offset: -4px; border-radius: 16px; }
+  /* Folded, it stands clear of the talk box and the bar, which would cover it whole. */
+  .fm-page.is-under .fm-spec.is-folded { margin-bottom: max(12px, var(--fm-island, 0px)); padding-bottom: 0; overflow: hidden; }
+  .fm-page.is-under .is-folded :is(.fm-own > .fm-desc, .fm-table) { display: none; }
+  .fm-page.is-under .is-folded .fm-own { height: 31px; margin-top: -5px; padding-top: 0; padding-bottom: 0; }
+  .fm-page.is-under .is-folded .fm-island-grip { background: none; } /* the id's "?" reaches up into it */
+  .fm-page.is-under .is-folded .fm-head-text { flex-wrap: nowrap; }
+  .fm-page.is-under .is-folded h1 { overflow: hidden; font-size: 15px; line-height: 24px; text-overflow: ellipsis; white-space: nowrap; }
+  .fm-page.is-under .is-folded .fm-head-meta { flex: none; }
+
+  /* A narrow or a low window: the menus lower, a card its id and name on one line. */
+  @media (max-width: 720px), (max-height: 679px) {
+    .fm-goal, .fm-path :is(.fm-thumb, .fm-cue, .fm-now-purpose) { display: none; }
+    .fm-path { flex-direction: row; align-items: center; padding: 8px 12px; }
+    .fm-path-arrow { transform: none; }
+    .fm-col { flex: none; }
+    .fm-now, .fm-col > .fm-card { flex: none; min-width: 0; max-width: 220px; padding: 3px 10px; }
+    .fm-now .fm-card-head { font-size: 13px; }
+    .fm-page:is(.is-beside, .is-under) .fm-stage-head { padding-top: 12px; }
+    .fm-page:is(.is-beside, .is-none) .fm-own { margin-top: 12px; }
+  }
+  /* Lower still, with the spec under it, the device takes the toolbar's room as it scrolls. */
+  @media (max-height: 599px) { .fm-page.is-under .fm-stage-head { position: static; } }
+}
+
 /* Printed: the states above the device, as they show; not Spec | Live, nor a toolbar with no states. */
 @media print {
-  .fm-switch, .fm-states::before, .fm-bar, .fm-undo, .fm-reply:empty, .fm-add, .fm-ask, .fm-hover, .fm-news { display: none; }
+  .fm-switch, .fm-states::before, .fm-bar, .fm-undo, .fm-reply:empty, .fm-add, .fm-ask, .fm-tip, .fm-hover, .fm-news { display: none; }
   .fm-tools:not(:has(.fm-states)), .fm-stage.is-live .fm-tools { display: none; }
   /* A menu many screens share, a line each, its screens' ids in small type under it. */
   .fm-menus { display: block; }

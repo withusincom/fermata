@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 (2026-12-23)
+
+- Spec page: the page now fits the window. The menus stay at its top, and under them the spec and the wireframe each scroll on their own, the wireframe going along as you read. Where the spec is under the wireframe, in a narrow window or with the wireframe at 100%, it is a floating panel at the window's bottom that never covers the wireframe, and the handle at its top folds it to one line.
+- Spec page: hover over a number on the wireframe to see its part's description in a tooltip beside it, your changes included, even while the spec is folded. A long one fades out at its bottom; press the number to read it all in the spec.
+- Screen ids now show what each one is, where all of them used to be `S-01`, `S-02`…: an area's letters and a number for a screen (`AUTH-01`, `SEAT-01`, `CLUB-01`), `RULE-01` for the shared rules, and `JOB-01`, `JOB-02`… for work with no screen. A spec that has `S-01`, `S-02`… keeps its ids and works as before. The check warns about an id that doesn't fit its unit, such as `JOB-01` on a screen; exporting every screen's SVG removes the files of screens and states that are gone under the new ids too; and the examples use the new ids.
+
 ## 0.2.0 (2026-12-22)
 
 - A new rule, message or state now gets a draft even when the request or the project's notes give its numbers ("Lock the login after 5 wrong passwords" with the policy in `CLAUDE.md`) or the project has no `fermata/` folder yet, and the agent no longer offers skipping the draft as a choice.

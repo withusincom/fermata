@@ -1,4 +1,4 @@
-fermata.screen("S-01", {
+fermata.screen("AUTH-01", {
   name: "로그인",
   purpose: "예약하려는 사람이 이메일과 비밀번호로 로그인하는 화면. 같은 이메일로 비밀번호를 5번 틀리면 10분 동안 로그인할 수 없다.",
   version: 3,
@@ -45,7 +45,7 @@ fermata.screen("S-01", {
           want: "새로 추가. 잠금은 처음 잠긴 때부터 10분이고 남은 시간(분)을 보인다. 잠긴 이메일은 올바른 비밀번호여도 로그인되지 않는다. 틀린 횟수는 localStorage에 둔다(키는 jarijapgi.로 시작)",
         },
         {
-          id: "ok", type: "success", when: "이메일과 비밀번호가 맞으면(잠겨 있지 않을 때)", message: "{name}님, 반가워요", from: ["src/screens/login.js:51", "src/screens/login.js:52", "src/messages.js:8"], go: "S-03",
+          id: "ok", type: "success", when: "이메일과 비밀번호가 맞으면(잠겨 있지 않을 때)", message: "{name}님, 반가워요", from: ["src/screens/login.js:51", "src/screens/login.js:52", "src/messages.js:8"], go: "SEAT-01",
           how: "이메일 'test@example.com', 비밀번호 'test1234!' 입력 뒤 로그인",
           want: "새로 추가: 성공하면 그 이메일의 틀린 횟수를 0으로 돌린다. 잠금이 10분 지나 풀려도 0부터 다시 센다",
         },

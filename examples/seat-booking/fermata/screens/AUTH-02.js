@@ -1,4 +1,4 @@
-fermata.screen("S-02", {
+fermata.screen("AUTH-02", {
   name: "비밀번호 찾기",
   purpose: "비밀번호를 잊은 사람이 이메일을 적어 재설정 링크를 요청하는 화면.",
   version: 1,

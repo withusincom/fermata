@@ -1,4 +1,4 @@
-/* fermata 0.2.0 */
+/* fermata 0.3.0 */
 /*
  * fermata runtime: one screen spec page.
  * Top: from flows.js, the entry pages as tabs; under the selected one, its features, the selected
@@ -7,9 +7,9 @@
  *      leads to, each a card with a small preview (and the units with no screen right beside it
  *      in the list, each a card without one),
  *      or else a tab per screen (when there are two or more). `#S-01` in the address opens that screen.
- *      The line of entry pages, or of tabs, stays at the window's top: the spec's title first, which
- *      opens the overview (below), and at its right end the current screen's id and name once the
- *      screen's head has scrolled up under it.
+ *      It all stays at the window's top, on the line of entry pages, or of tabs, the spec's title
+ *      first, which opens the overview (below), and at its right end the current screen's id and
+ *      name once the screen's head has scrolled out of view.
  * Left: the screen's wireframe in a device frame, with numbered badges, and a toolbar above it:
  *       Spec | Live (below), then its `states`, and last the button that adds a number (below);
  *       on a desktop's wireframe shown smaller, before that button, how much of its size it shows.
@@ -32,10 +32,12 @@
  *        first line, what happens after `when` when it is one sentence, and under them when it is
  *        more. A text of sentences shows a sentence a line (linesOf), its asides in brackets faint,
  *        and on screen without the full stop that ends it.
- *        The window scrolls the spec, and beside it the toolbar and the device stay in view (layOut,
- *        placeStage); a desktop's wireframe is shown smaller to leave the spec its room, and at its
- *        own size above the spec on asking, or when it would be too small; on a narrow page the
- *        spec is under the device.
+ *        The page is as tall as the window, and the spec and the device each scroll in a pane of
+ *        their own (layOut, paneOf); as the spec is read, a device taller than its pane goes with it
+ *        (trackPart). A desktop's wireframe is shown smaller to leave the spec its room, and at its
+ *        own size above the spec on asking, or when it would be too small; there, and on a narrow
+ *        page, the spec is an island at the window's bottom, under the device and never over it,
+ *        which folds to its first line (fold). In a window lower than 480px the window scrolls it all.
  * Pressing a badge, or a number in the table, picks that part: a box in ink around it on the
  * screen, a ring on its badge and its row's number, and its block in the spec on a light gray
  * ground with an ink rule down its left, its row scrolled into view, or, from the table, the
@@ -44,6 +46,8 @@
  * the keyboard's focus too, and Enter or Space presses them. The same number again, Esc, or
  * another screen lets it go; another state of the screen keeps it. None of it on paper or in look
  * mode.
+ * A mouse or a pen on a badge, not pressed, shows its part's row in a card beside it, to read only:
+ * no undo, choices or line to write in (showTip).
  * What isn't in the app yet shows in the page's one color (--fm-want in fermata.css): the `want`
  * tag, the number of a part with a `want` on itself or an outcome, a box around a part with its
  * own, and a dot beside the id of a screen that has a `want` or is new. Look mode shows none of it.
@@ -135,6 +139,7 @@
       spec: "설계서", live: "라이브", newTab: "새 탭에서 열기",
       // The button that shows a desktop's wireframe at its own size, or fitted beside the spec again.
       full: "실제 크기로 보기", fit: "설명 옆에 맞춰 보기",
+      fold: "설명 접고 펴기", // the grip of the spec under the device
       // The overview: its line of counts, the title over its table and the table's heads.
       count: { screens: (n) => `화면 ${n}`, want: (n) => `변경 예정 ${n}`, unsure: (n) => `확인 필요 ${n}` },
       screenList: "화면", screen: "화면", parts: "항목", version: "버전",
@@ -168,6 +173,7 @@
       codeOnly: "From code only", checked: "Checked in the app", fresh: "New screen", added: "New", want: "Planned", unsure: "To confirm",
       spec: "Spec", live: "Live", newTab: "Open in a new tab",
       full: "Show at actual size", fit: "Fit beside the spec",
+      fold: "Fold or unfold the spec",
       count: { screens: (n) => `${n} screen${n === 1 ? "" : "s"}`, want: (n) => `${n} planned`, unsure: (n) => `${n} to confirm` },
       screenList: "Screens", screen: "Screen", parts: "Parts", version: "Version",
       send: "Send", copy: "Copy", copied: "Copied", sendFailed: "Couldn't send", sent: "Sent", undo: "Undo",
@@ -198,6 +204,7 @@
       codeOnly: "仅代码核对", checked: "已核对实际画面", fresh: "新页面", added: "新增", want: "计划变更", unsure: "待确认",
       spec: "设计稿", live: "实时", newTab: "在新标签页打开",
       full: "按实际尺寸显示", fit: "适应说明栏并排显示",
+      fold: "折叠或展开说明栏",
       count: { screens: (n) => `页面 ${n}`, want: (n) => `计划变更 ${n}`, unsure: (n) => `待确认 ${n}` },
       screenList: "页面", screen: "页面", parts: "项目", version: "版本",
       send: "发送", copy: "复制", copied: "已复制", sendFailed: "发送失败", sent: "已发送", undo: "撤销",
@@ -232,6 +239,7 @@
   let app = "";         // the running app's address (serve.mjs --app), or ""
   let live = false;     // Live picked over Spec; kept from screen to screen
   let fullSize = false; // a desktop's wireframe at its own size, above the spec; kept from screen to screen
+  let folded = false;   // the spec under the device folded to its first line; kept from screen to screen
   let overview = null;  // the overview, while it shows in place of a screen
   let entryBar = null;  // flows.js's entry pages, on the line that stays at the window's top
   const waysOpen = new Set(); // the screens whose ways in show all of them (WAYS)
@@ -430,8 +438,8 @@
   const topLine = () => tabBar || entryBar;
 
   // First on that line, the spec's title, which opens the overview, a rule after it; none for a
-  // page with no title. Last, the current screen's id and name, shown once its head has scrolled up
-  // under the line (markHere): for the eye only, as the screen's head says them.
+  // page with no title. Last, the current screen's id and name, shown once its head has scrolled
+  // out of view (markHere): for the eye only, as the screen's head says them.
   function titleLink() {
     const title = document.title.trim();
     return title && [h("a", { class: "fm-doc", href: OVERVIEW, text: title }), h("span", { class: "fm-doc-rule", "aria-hidden": "true" })];
@@ -444,14 +452,14 @@
     if (link) setCurrent(link, Boolean(overview), "page");
   }
 
-  // The screen's id and name at the line's right end while the screen's head is above the line's
-  // bottom; none on the overview.
+  // The screen's id and name at the line's right end while the screen's head is above what shows of
+  // the spec; none on the overview.
   function markHere(s) {
     const line = topLine();
     const here = line && line.querySelector(".fm-here");
     if (!here) return;
     const head = s && s.spec ? s.spec.querySelector(".fm-head") : null;
-    const on = Boolean(head) && head.getBoundingClientRect().bottom <= line.getBoundingClientRect().bottom;
+    const on = Boolean(head) && head.getBoundingClientRect().bottom <= shownIn(paneOf(s, s.spec)).top;
     if (on) {
       const [id, name] = here.children;
       if (id.textContent !== s.id) id.textContent = s.id;
@@ -569,8 +577,8 @@
     return entryChanged || featureIndex !== before;
   }
 
-  // The entry pages on a line of their own, which stays at the window's top, and under it the
-  // selected one's panel, in a header that scrolls away with the page.
+  // The entry pages on a line of their own, at the window's top, and under it the selected one's
+  // panel.
   function buildFlows() {
     if (!flowBox) {
       entryBar = h("nav", { class: "fm-entries" });
@@ -908,6 +916,8 @@
     const idClass = ["fm-id", roughHead(def) && "is-rough", ...markClasses(screenMark(id))].filter(Boolean).join(" ");
 
     return h("section", { class: "fm-spec" },
+      // Under the device, what folds it (fermata.css shows it there alone).
+      !LOOK && !none && h("button", { type: "button", class: "fm-island-grip", "aria-label": T.fold }),
       h("div", { class: "fm-own" },
         h("header", { class: "fm-head" },
           h("span", Object.assign({ class: idClass, text: id }, opensTalk(id, def.name))),
@@ -1261,16 +1271,19 @@
       appUrl && h("a", { class: "fm-open", href: appUrl, target: "_blank", rel: "noopener", title: T.newTab, "aria-label": T.newTab, text: "↗" }),
       zoomer,
       adder);
-    const stage = h("section", { class: "fm-stage" }, tools, frame);
+    const stage = h("section", { class: "fm-stage" }, tools && h("div", { class: "fm-stage-head" }, tools), frame);
     const spec = renderSpec(id, def);
     const page = h("main", { class: `fm-page is-${device}` }, stage, spec);
 
     const s = {
       id, def, state, root, layer, toastBox, page, stage, frame, appUrl, spec, adder, zoomer,
       layout: "", // how the spec stands to the device (layOut)
+      folded: false, // whether it is folded there now (layOut)
       zoom: 1,    // how much of its size a desktop's wireframe shows (layOut)
-      stuckAt: null, // where the stage stays as the window scrolls, when it can't show whole (placeStage)
-      holdUntil: 0,  // till when the stage stays where showPicked put it, as the window scrolls there
+      readAt: null,  // where the spec is read (keepReading)
+      readTo: 0,     // how far down it was as the stage last went with it (trackPart)
+      going: new Map(), // where a pane is scrolling to, and till when (movePane)
+      due: null,     // the part to bring into view once its badge is placed (showBoth)
       keys: sortedKeys(def.items || {}),
       badges: new Map(),
       want,     // the numbers of the parts with a `want` (wantParts)
@@ -1337,8 +1350,8 @@
     }
 
     if (zoomer) {
-      // The button stays where it was in the window: the stage that stayed in view beside the
-      // spec is at the page's top above it, and the window scrolls there.
+      // The button stays where it was in the window: at the top of its pane either way, or, where
+      // the window scrolls the page, the window goes along.
       zoomer.addEventListener("click", () => {
         if (s !== current) return;
         const was = zoomer.getBoundingClientRect().top;
@@ -1380,7 +1393,7 @@
     const toastBox = h("div", { class: "fm-toast", role: "status" });
     const spec = renderSpec(id, def);
     const page = h("main", { class: "fm-page is-none" }, spec, toastBox);
-    const s = { id, def, state: null, root: null, toastBox, page, spec, raf: 0, toastTimer: 0, hot: null, hotTimer: 0 };
+    const s = { id, def, state: null, root: null, toastBox, page, spec, going: new Map(), raf: 0, toastTimer: 0, hot: null, hotTimer: 0 };
     s.schedule = () => { if (!s.raf) s.raf = nextFrame(() => placeBadges(s)); };
     s.stop = () => {
       cancelFrame(s.raf);
@@ -1471,6 +1484,7 @@
   // The overview in place of the screen: what is being changed ends, the talk box closes, the
   // navigation marks the title, and the window goes to the top. Drawn again as screens come in.
   function showOverview() {
+    hideTip();
     if (editing) finishEdit(false);
     if (island) closeIsland(true);
     const page = renderOverview();
@@ -1511,22 +1525,26 @@
   }
 
   // Puts a page in place of the current one, or of the overview, makes it current, marks it in the
-  // navigation, and lays it out. Another state of the same screen keeps the window where it was,
-  // and the stage where it stayed.
+  // navigation, and lays it out. Another state of the same screen keeps the spec where it was read,
+  // and shows its device from the top; so does a screen opened again by Back or a reload, its device
+  // going along (keepReading).
   function mount(s, opening, sameScreen) {
+    hideTip();
     const old = current ? current.page : overview;
+    s.readAt = sameScreen ? current.readAt : (history.state || {}).read || null;
     if (old) {
       old.replaceWith(s.page);
       if (!sameScreen) window.scrollTo(0, 0);
     } else {
       document.body.append(s.page);
     }
-    if (sameScreen) s.stuckAt = current.stuckAt;
     if (overview) leaveOverview();
     current = s;
     if (pickFlow(s.id, opening)) buildFlows();
     else markNav();
     layOut(s);
+    readOn(s);
+    if (!sameScreen) s.readTo = 0;
   }
 
   // ---------- layout: the spec beside the device, or under it ----------
@@ -1534,9 +1552,11 @@
   const NARROW = 640;  // a page this wide or narrower has the spec under the device, as fermata.css's narrow page
   const SLACK = 24;    // a scrollbar's width and more: one coming or going leaves the spec where it is
   const SIDE_MIN = 360; // the narrowest a phone's spec stands beside it
-  // A desktop's wireframe is DESK_W wide inside its frame's sides (FRAME_X); beside the spec it
-  // stands DESK_GAP from it, shown smaller (zoom) down to ZOOM_MIN to leave the spec specLeast();
-  // a phone, PHONE_GAP from it at its own size. fermata.css has the same numbers.
+  // The page's sides are PAGE_X each. A desktop's wireframe is DESK_W wide inside its frame's sides
+  // (FRAME_X); beside the spec it stands DESK_GAP from it, shown smaller (zoom) down to ZOOM_MIN to
+  // leave the spec specLeast(); a phone, PHONE_GAP from it at its own size. fermata.css has the same
+  // numbers, and keeps a scrollbar's room in those gaps, so one takes nothing from the device.
+  const PAGE_X = 32;
   const DESK_W = 1021;
   const FRAME_X = 3;
   const DESK_GAP = 40;
@@ -1548,8 +1568,8 @@
   // Beside the device when the page has room for both: a phone at its own size and the spec at
   // least SIDE_MIN beside it; a desktop's wireframe fitted down to ZOOM_MIN, leaving the spec at
   // least specLeast(), unless it is asked for at its own size (fullSize). Else under it, as on a
-  // page NARROW wide or narrower. fermata.css draws each (is-beside, is-under): either way the
-  // window scrolls the spec, and beside it the toolbar and the device stay in view (placeStage).
+  // page NARROW wide or narrower. fermata.css draws each (is-beside, is-under). As the spec goes
+  // from one to the other, or unfolds, it is read on where it was, and the part picked shows.
   // Not in look mode, which shows the device only, nor for a unit with no screen, whose spec is
   // alone in the window.
   function layOut(s) {
@@ -1561,9 +1581,8 @@
       placeIsland();
       return;
     }
-    const style = getComputedStyle(s.page);
     const width = s.page.clientWidth;
-    const room = width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const room = width - 2 * PAGE_X;
     const least = specLeast();
     const slack = s.layout === "under" ? SLACK : 0;
     // How much of a desktop's size fits beside the spec, to a hundredth: with the room the spec
@@ -1578,9 +1597,13 @@
     } else if (width > NARROW && room - s.frame.offsetWidth - PHONE_GAP >= SIDE_MIN - (s.layout === "beside" ? SLACK : 0)) {
       layout = "beside";
     }
-    if (layout !== s.layout) {
+    const shut = folded && layout === "under" && PANES.matches;
+    const moved = Boolean(s.layout) && (layout !== s.layout || shut !== s.folded);
+    if (moved || !s.layout) {
       for (const name of ["beside", "under"]) s.page.classList.toggle(`is-${name}`, name === layout);
       s.layout = layout;
+      s.folded = shut;
+      drawFold(s);
     }
     if (s.zoomer) {
       zoomTo(s, zoom);
@@ -1595,33 +1618,53 @@
     }
     fitLabels(s);
     stickUnder(s);
-    placeStage(s);
+    if (moved) readOn(s);
     markHere(s);
     placeIsland();
+    if (moved && s.pick != null && PANES.matches) showBoth(s, s.pick, false);
+  }
+
+  // The spec folded to its first line under the device, or not (fermata.css, is-folded).
+  function fold(s, on) {
+    folded = on;
+    layOut(s);
+    s.schedule();
+  }
+
+  function drawFold(s) {
+    s.spec.classList.toggle("is-folded", s.folded);
+    s.spec.querySelector(".fm-island-grip").setAttribute("aria-expanded", String(!s.folded));
   }
 
   // A desktop's wireframe at `zoom` of its size (fermata.css, --fm-zoom), its numbers with it, as
   // big as on the wireframe at its own size until that would make them too small to read or press:
-  // a badge at least 16px across (--fm-up), its number at least 11px (--fm-up-text).
+  // a badge at least 16px across (--fm-up), its number at least 11px (--fm-up-text). What was at
+  // the top of its pane stays there.
   function zoomTo(s, zoom) {
     if (zoom === s.zoom && s.page.style.getPropertyValue("--fm-zoom")) return;
+    const top = (s.stage.scrollTop / s.zoom) * zoom;
     s.zoom = zoom;
     s.page.classList.toggle("is-zoomed", zoom < 1);
     s.page.style.setProperty("--fm-zoom", String(zoom));
     s.page.style.setProperty("--fm-up", String(badgeSize(zoom) / BADGE));
     s.page.style.setProperty("--fm-up-text", String(Math.max(1, 11 / (12 * zoom))));
+    s.going.delete(s.stage);
+    s.stage.scrollTop = top;
   }
 
   // The names of the fields, and the tags of the outcomes and of the boxes of planned changes and
   // questions, in one column as wide as the widest of them on the screen, at most LABEL_MOST: every
   // value, outcome and box's text on the screen, its own block's and each part's, starts on one
-  // line down the page (--fm-dt in fermata.css, on screen only).
+  // line down the page (--fm-dt in fermata.css, on screen only). Folded, none shows to be measured.
+  // A badge's card has a column of its own (showTip).
   const LABEL_MOST = 120;
   function fitLabels(s) {
-    if (!s.spec) return;
+    if (s.spec && !s.folded) fitColumn(s.spec);
+  }
+  function fitColumn(box) {
     const range = document.createRange();
     let most = 0;
-    for (const el of s.spec.querySelectorAll(".fm-fields > dt, .fm-oc-top > .fm-tag, .fm-desc .fm-note > .fm-tag")) {
+    for (const el of box.querySelectorAll(".fm-fields > dt, .fm-oc-top > .fm-tag, .fm-desc .fm-note > .fm-tag")) {
       range.selectNodeContents(el);
       let wide = range.getBoundingClientRect().width;
       if (el.localName !== "dt") {
@@ -1631,11 +1674,11 @@
       most = Math.max(most, wide);
     }
     const value = most ? `${Math.min(LABEL_MOST, Math.ceil(most))}px` : "";
-    if (s.spec.style.getPropertyValue("--fm-dt") !== value) s.spec.style.setProperty("--fm-dt", value);
+    if (box.style.getPropertyValue("--fm-dt") !== value) box.style.setProperty("--fm-dt", value);
   }
 
   // Where a part's first line stays as the window scrolls the spec (--fm-stick in fermata.css):
-  // under the line that stays at the window's top.
+  // under the line that stays at the window's top. In a pane, at its top (fermata.css).
   function stickUnder(s) {
     const line = topLine();
     const stick = `${line ? line.getBoundingClientRect().height : 0}px`;
@@ -1659,209 +1702,225 @@
     }
   }
 
-  // As the window scrolls, once a frame: the first lines that stay, the screen's id and name on the
-  // line at the top, and the stage beside the spec.
+  // As the spec scrolls, in its pane or with the window, once a frame: the first lines that stay,
+  // the screen's id and name on the line at the top, and, in a pane, where it is read (keepReading)
+  // and the stage (trackPart). The stage scrolled on its own stays where the user puts it. A badge's
+  // card goes at once; as the page itself brings something into view (movePane), only with its
+  // badge: the pointer may be on the next badge while the row of the one pressed is on its way.
   function listenForScroll() {
     let frame = 0;
-    document.addEventListener("scroll", () => {
+    let read = false; // whether the spec's pane scrolled
+    document.addEventListener("scroll", (event) => {
+      if (current && current.going.has(event.target)) keepTip();
+      else hideTip();
+      if (current && current.spec && event.target === paneOf(current, current.spec)) read = true;
       if (frame) return;
       frame = requestAnimationFrame(() => {
+        const inPane = read;
         frame = 0;
+        read = false;
         if (!current) return;
+        for (const [pane, to] of current.going) {
+          if (Math.abs(pane.scrollTop - to.top) < 1 && Math.abs(pane.scrollLeft - to.left) < 1) current.going.delete(pane); // there
+        }
         markStuck(current);
         markHere(current);
-        placeStage(current);
+        if (inPane) { keepReading(current); trackPart(current); }
       });
     }, { capture: true, passive: true });
+    // In panes the window scrolls nothing: a key that would scroll it goes to the spec, or, while
+    // that is folded, to the stage, which the browser then scrolls. Not with something in focus,
+    // except a pane a key went to before (its tabindex): the spec may be folded or unfolded since.
+    document.addEventListener("keydown", (event) => {
+      const s = current;
+      const at = document.activeElement;
+      if (!SCROLL_KEYS.includes(event.key) || !s || !s.spec) return;
+      if (at !== document.body && !at.matches(".fm-page > [tabindex]")) return;
+      const pane = paneOf(s, s.folded ? s.stage : s.spec);
+      if (pane === document.documentElement || pane === at) return;
+      pane.tabIndex = -1;
+      pane.focus({ preventScroll: true });
+    });
   }
+  const SCROLL_KEYS = ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "];
 
-  // How a scroll moves: smoothly when `smooth` asks for it and the user hasn't asked for less motion.
-  const scrollWay = (smooth) => (smooth && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "instant");
+  // ---------- panes: the spec and the stage, each scrolling on its own ----------
 
-  // The window's top and bottom, as far as the page shows in it: the line at its top stays there,
-  // and what is under it doesn't show; nor does what the talk box covers.
-  const windowTop = () => { const line = topLine(); return line ? Math.max(0, line.getBoundingClientRect().bottom) : 0; };
-  const windowBottom = () => Math.min(document.documentElement.clientHeight, island ? island.box.getBoundingClientRect().top - 8 : Infinity);
+  // What scrolls the spec, or the stage: in a window 480px high or more its own box, or the page of
+  // a unit with no screen (fermata.css, panes); in a lower one, or in look mode, the window.
+  const PANES = window.matchMedia("screen and (min-height: 480px)");
+  const paneOf = (s, el) => (LOOK || !PANES.matches ? document.documentElement : s.stage ? el : s.page);
 
-  // How far the window scrolls to show a box from top to bottom (where it is in the window now):
-  // none when it shows; else its middle to the window's middle (middle), or only as far as it
-  // takes, 16px clear of the edge; a box taller than the window, its top.
-  function pageShift(top, bottom, middle) {
-    const above = windowTop();
-    const below = windowBottom();
-    if (top >= above && bottom <= below) return 0;
-    if (middle && bottom - top <= below - above) return (top + bottom - above - below) / 2;
-    if (top < above || bottom - top > below - above - 32) return top - above - 16;
-    return bottom - below + 16;
-  }
-
-  // ---------- the stage beside the spec: in view as the window scrolls ----------
-
-  // Beside the spec, the toolbar and the device stay in view as the window scrolls (sticky in
-  // fermata.css), STAGE_GAP under the line at the window's top. A stage taller than what the window
-  // leaves it can't show whole: its top shows as the page opens, and as the window scrolls, it
-  // stays where the part picked, the part serve.mjs --show named, or else the part read
-  // (readPart), shows, moving only when that part would be out of view, and only as far as it
-  // takes (--fm-stage-top, the `top` it sticks at: stuckAt). Not while a part picked is being
-  // brought into view (showPicked), which places it itself.
-  const STAGE_GAP = 24;
-  function placeStage(s) {
-    if (!s || !s.stage) return;
-    roomBelow(s);
-    if (performance.now() < s.holdUntil) return;
-    const { top, bottom, least } = stageRoom(s);
-    let at = top;
-    if (s.layout === "beside" && least < top) {
-      const stage = s.stage.getBoundingClientRect();
-      const n = s.pick != null ? s.pick : s.hot != null ? s.hot : readPart(s);
-      const box = n == null ? null : partBox(s, n);
-      at = s.stuckAt == null ? top : s.stuckAt;
-      if (n == null) at = top;
-      else if (box) {
-        // Its top to the window's when it is taller than what shows, else as little as it takes.
-        const shift = box.bottom - box.top > bottom - top - 16 || box.top < top + 8 ? top + 8 - box.top
-          : box.bottom > bottom - 8 ? bottom - 8 - box.bottom : 0;
-        if (shift) at = stage.top + shift;
-      }
-      at = Math.min(top, Math.max(least, at));
-    }
-    stickStage(s, at);
-  }
-
-  // Where the stage may stay in the window: from `top`, under the line at the window's top, to
-  // `bottom`, over the window's bottom; `least`, the top at which a stage taller than that has its
-  // bottom there (top, or more, for one that fits).
-  function stageRoom(s) {
-    const top = windowTop() + STAGE_GAP;
-    const bottom = document.documentElement.clientHeight - STAGE_GAP;
-    return { top, bottom, least: bottom - s.stage.getBoundingClientRect().height };
-  }
-
-  // Room under the spec for a stage taller than the window leaves it, as much as it is taller, and
-  // the talk box's height more while it is open (--fm-stage-room in fermata.css): the page goes on
-  // past the spec's end, so that with its last rows in view any part of the stage can show too.
-  function roomBelow(s) {
-    const { top, bottom } = stageRoom(s);
-    const over = s.layout === "beside" ? s.stage.getBoundingClientRect().height - (bottom - top) : 0;
-    const value = over > 0 ? `${Math.ceil(over + (island ? island.box.offsetHeight + 16 : 0))}px` : "";
-    if (s.page.style.getPropertyValue("--fm-stage-room") !== value) s.page.style.setProperty("--fm-stage-room", value);
-  }
-
-  // Where the stage sticks: smoothly from where it stuck (fermata.css), at once the first time.
-  function stickStage(s, at) {
-    s.stuckAt = at;
-    const value = `${Math.round(at)}px`;
-    const was = s.page.style.getPropertyValue("--fm-stage-top");
-    if (was === value) return;
-    const first = !was;
-    if (first) s.stage.style.transition = "none";
-    s.page.style.setProperty("--fm-stage-top", value);
-    if (first) {
-      s.stage.getBoundingClientRect(); // the new place taken, with nothing to move from
-      s.stage.style.removeProperty("transition");
-    }
-  }
-
-  // Part n picked beside the spec: the window scrolls, and the stage stays where, so that both its
-  // row and its badge show; its row in the window's middle when `middle` asks for it and the badge
-  // allows it, else as near as they allow, the stage moving as little as it can. A row and a badge
-  // that can't both show: the row. The window scrolls smoothly unless the user asks for less motion.
-  function showPicked(s, n, middle) {
-    const row = s.spec.querySelector(`.fm-table .fm-row[data-row="${CSS.escape(n)}"]`);
-    if (!row) return;
-    const r = row.getBoundingClientRect();
-    const view = document.documentElement.clientHeight;
-    const above = windowTop() + 8;
-    const below = windowBottom() - 8;
-    const { top, least } = stageRoom(s);
-    const stage = s.stage.getBoundingClientRect();
-    const page = s.page.getBoundingClientRect();
-    const pad = getComputedStyle(s.page);
-    // The stage's top in the window, as the window scrolls by d: from `a`, in the page's flow, to
-    // `b`, at the page's end; stuck between them at a `top` from `low` to `top`.
-    const flow = page.top + parseFloat(pad.paddingTop);
-    const end = page.bottom - parseFloat(pad.paddingBottom) - stage.height;
-    const low = Math.min(least, top);
-    const reach = (d) => {
-      const a = flow - d;
-      const b = end - d;
-      return [Math.max(a, Math.min(low, b)), Math.max(a, Math.min(top, b))];
+  // What shows of a pane, in the window: under what stays at its top (the toolbar, the grip; the
+  // window's, the line of entry pages or tabs), and over the talk box where it lies on it.
+  function shownIn(pane) {
+    const whole = pane === document.documentElement;
+    const r = whole ? { left: 0, top: 0 } : pane.getBoundingClientRect();
+    const left = r.left + pane.clientLeft;
+    const top = r.top + pane.clientTop;
+    const right = left + pane.clientWidth;
+    const stays = whole ? topLine() : pane.querySelector(":scope > :is(.fm-stage-head, .fm-island-grip)");
+    const box = island && island.box.getBoundingClientRect();
+    return {
+      left,
+      right,
+      top: stays && getComputedStyle(stays).position === "sticky" ? Math.max(top, stays.getBoundingClientRect().bottom) : top,
+      bottom: Math.min(top + pane.clientHeight, box && box.left < right && box.right > left ? box.top - 8 : Infinity),
     };
-    // Where the stage's top must be for the badge to show.
-    const box = partBox(s, n);
-    const fits = box ? [above - (box.top - stage.top), view - 8 - (box.bottom - stage.top)] : [-Infinity, Infinity];
-    // How far the window may scroll with the row in it, and how far it can.
-    let lo = r.bottom - below;
-    let hi = r.top - above;
-    if (lo > hi) lo = hi;
-    lo = Math.max(lo, -window.scrollY);
-    hi = Math.min(hi, document.documentElement.scrollHeight - view - window.scrollY);
-    const want = Math.min(hi, Math.max(lo, middle ? (r.top + r.bottom - above - below) / 2 : 0));
-    const both = (d) => { const [x, y] = reach(d); return Math.max(x, fits[0]) <= Math.min(y, fits[1]); };
-    // The nearest to `want`, a pixel at a time.
-    let d = null;
-    for (let step = 0; d == null && step <= Math.max(want - lo, hi - want); step++) {
-      if (want - step >= lo && both(want - step)) d = want - step;
-      else if (want + step <= hi && both(want + step)) d = want + step;
-    }
-    if (d == null) d = want;
-    const [x, y] = reach(d);
-    const at = Math.min(Math.max(stage.top, Math.max(x, Math.min(fits[0], y))), Math.min(y, Math.max(fits[1], x)));
-    stickStage(s, Math.min(top, Math.max(low, at)));
-    if (Math.abs(d) >= 1) {
-      s.holdUntil = performance.now() + 700; // as long as a smooth scroll takes
-      window.scrollBy({ top: d, behavior: scrollWay(true) });
-    }
   }
 
-  // The part read: the last row of the table whose top is above the reading line, a third of the
-  // way down what the window shows under the line at its top, or further down as the window nears
-  // the page's end, so its last rows are read too; null while the screen's own block is read.
+  // How far a pane scrolls, along one way, to show what is from a to b in it between `from` and
+  // `to` (all of them in the window): none when it shows; else its middle to theirs (middle), or
+  // only as far as it takes, 16px clear of the edge, less where little shows; what is longer than
+  // that, its start.
+  function shiftFor(a, b, from, to, middle) {
+    if (a >= from && b <= to) return 0;
+    if (middle && b - a <= to - from) return (a + b - from - to) / 2;
+    const clear = Math.min(16, (to - from) / 8);
+    if (a < from || b - a > to - from - 2 * clear) return a - from - clear;
+    return b - to + clear;
+  }
+
+  const rowOf = (s, n) => s.spec.querySelector(`.fm-table > .fm-row[data-row="${CSS.escape(n)}"]`);
+
+  // Part n's row in view: to the middle of what shows of the spec (middle), or as far as it takes.
+  function showRow(s, n, middle) {
+    const row = rowOf(s, n);
+    if (!row || s.folded) return;
+    const pane = paneOf(s, s.spec);
+    const view = shownIn(pane);
+    const at = goingTo(s, pane);
+    const down = at.top - pane.scrollTop;
+    const r = row.getBoundingClientRect();
+    movePane(s, pane, at.top + shiftFor(r.top - down, r.bottom - down, view.top, view.bottom, middle), at.left);
+  }
+
+  // Part n on the wireframe in view: the stage scrolled only as far as it takes, sideways too where
+  // the device can be wider than its pane.
+  function showPart(s, n) {
+    const pane = paneOf(s, s.stage);
+    const view = shownIn(pane);
+    const box = partBox(s, n, view);
+    if (!box) return;
+    const at = goingTo(s, pane);
+    const down = at.top - pane.scrollTop;
+    const along = at.left - pane.scrollLeft;
+    movePane(s, pane,
+      at.top + shiftFor(box.top - down, box.bottom - down, view.top, view.bottom),
+      s.layout === "under" ? at.left + shiftFor(box.left - along, box.right - along, view.left, view.right) : at.left);
+  }
+
+  // How far a pane is scrolled, or, while it is on its way somewhere (till), will be: what is to
+  // show is reckoned from there, so what comes meanwhile doesn't start it over.
+  function goingTo(s, pane) {
+    const to = s.going.get(pane);
+    return to && performance.now() < to.till ? to : { top: pane.scrollTop, left: pane.scrollLeft, till: 0 };
+  }
+
+  // A pane scrolled to a place in it, as near as it goes: smoothly, unless the user asked for less
+  // motion.
+  function movePane(s, pane, top, left) {
+    const at = goingTo(s, pane);
+    const to = {
+      top: Math.max(0, Math.min(pane.scrollHeight - pane.clientHeight, top)),
+      left: Math.max(0, Math.min(pane.scrollWidth - pane.clientWidth, left)),
+    };
+    if (Math.abs(to.top - at.top) < 1 && Math.abs(to.left - at.left) < 1) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    s.going.set(pane, { ...to, till: still ? 0 : performance.now() + 700 }); // as long as a smooth scroll takes
+    pane.scrollTo({ ...to, behavior: still ? "instant" : "smooth" });
+  }
+
+  // Part n's row and its part on the wireframe in view, the row to the middle unless it is what was
+  // pressed (row); the part once its badge is placed (placeBadges). Where the window scrolls both,
+  // the one that wasn't pressed.
+  function showBoth(s, n, row) {
+    const panes = paneOf(s, s.spec) !== document.documentElement;
+    if (panes || !row) showRow(s, n, !row);
+    if (s.stage && (panes || row)) s.due = n;
+  }
+
+  // As the spec is read, the stage goes with it: the part picked, the one serve.mjs --show named,
+  // or else the one read (readPart) stays in view, the stage moving only when it would be out of
+  // it; its top while the screen's own block is read. Not when the spec was only put back where it
+  // was (readOn): another state shows its device from the top.
+  function trackPart(s) {
+    if (!s.stage || s.folded || s.spec.scrollTop === s.readTo) return;
+    s.readTo = s.spec.scrollTop;
+    const n = s.pick != null ? s.pick : s.hot != null ? s.hot : readPart(s);
+    if (n != null) showPart(s, n);
+    else movePane(s, s.stage, 0, s.stage.scrollLeft);
+  }
+
+  // The part read: the last row of the table, of a part that shows on the wireframe, whose top is
+  // above the reading line, a third of the way down what shows of the spec, or further down as its
+  // end nears, so its last rows are read too; null at the spec's start, and while the screen's own
+  // block is read.
   function readPart(s) {
-    const top = windowTop();
-    const span = document.documentElement.clientHeight - top;
-    const left = document.documentElement.scrollHeight - document.documentElement.clientHeight - window.scrollY;
-    const line = top + span * Math.max(1 / 3, Math.min(1, 1 - left / span));
+    const pane = paneOf(s, s.spec);
+    if (pane.scrollTop < 1) return null;
+    const { top, bottom } = shownIn(pane);
+    const left = pane.scrollHeight - pane.clientHeight - pane.scrollTop;
+    const line = top + (bottom - top) * Math.max(1 / 3, Math.min(1, 1 - left / (bottom - top)));
     let n = null;
     for (const row of s.spec.querySelectorAll(".fm-table > .fm-row[data-row]")) {
       if (row.getBoundingClientRect().top > line) break;
-      n = row.getAttribute("data-row");
+      const at = row.getAttribute("data-row");
+      const badge = s.badges.get(at);
+      if (badge && !badge.hidden) n = at;
     }
     return n;
   }
 
-  // Where part n is in the window, to show it: its first element showing and its badge, or the
-  // badge alone when the two are taller than the window leaves them; null when neither shows.
-  function partBox(s, n) {
+  // Where part n is in the window, to show it in `view`: its first element showing and its badge,
+  // or, where the two are taller or wider than that, the badge; null when neither shows.
+  function partBox(s, n, view) {
     const el = Array.from(s.root.querySelectorAll(numSelector(n))).find((e) => e.getClientRects().length > 0);
     const badge = s.badges.get(String(n));
-    const b = badge && !badge.hidden && badge.getClientRects().length ? badge.getBoundingClientRect() : null;
-    if (!el) return b && { top: b.top, bottom: b.bottom };
-    const r = el.getBoundingClientRect();
-    const box = { top: Math.min(r.top, b ? b.top : r.top), bottom: Math.max(r.bottom, b ? b.bottom : r.bottom) };
-    const room = document.documentElement.clientHeight - windowTop() - 2 * STAGE_GAP - 16;
-    return b && box.bottom - box.top > room ? { top: b.top, bottom: b.bottom } : box;
+    const rects = [el, badge].filter((e) => e && !e.hidden && e.getClientRects().length > 0).map((e) => e.getBoundingClientRect());
+    if (!rects.length) return null;
+    const last = rects[rects.length - 1];
+    const box = {
+      left: Math.min(...rects.map((r) => r.left)), top: Math.min(...rects.map((r) => r.top)),
+      right: Math.max(...rects.map((r) => r.right)), bottom: Math.max(...rects.map((r) => r.bottom)),
+    };
+    if (box.bottom - box.top > view.bottom - view.top - 32) { box.top = last.top; box.bottom = last.bottom; }
+    if (box.right - box.left > view.right - view.left - 32) { box.left = last.left; box.right = last.right; }
+    return box;
   }
 
-  // A row of the table in view: the window scrolls the spec, the row to the window's middle (a row
-  // taller than the window, its top under the line at the window's top), unless it shows already.
-  // Beside the device, which stays in view, always; under it, where the device scrolls away with
-  // the spec, only when `page` asks for it.
-  function showRow(s, n, { smooth = false, page = false } = {}) {
-    const row = s.spec.querySelector(`.fm-table .fm-row[data-row="${CSS.escape(n)}"]`);
-    if (!row || (!page && s.layout !== "beside")) return;
-    const r = row.getBoundingClientRect();
-    const by = pageShift(r.top, r.bottom, true);
-    if (by) window.scrollBy({ top: by, behavior: scrollWay(smooth) });
+  // As the spec scrolls in its pane, where it is read, or, on its way somewhere, will be: the block
+  // at the top of what shows of it, part n's or the screen's own (n null), and how much of its
+  // height is above that; null at the spec's start. Once it stops, that goes with the page in the
+  // browser's history too, as the browser keeps how far a window is scrolled: Back and a reload
+  // (serve.mjs --done) read on there.
+  let keeping = 0;
+  function keepReading(s) {
+    const pane = paneOf(s, s.spec);
+    if (s.folded || pane === document.documentElement) return;
+    const to = goingTo(s, pane).top;
+    const top = shownIn(pane).top + to - pane.scrollTop;
+    const at = Array.from(s.spec.querySelectorAll(".fm-own, .fm-table > .fm-row"), (el) => ({ el, r: el.getBoundingClientRect() })).find(({ r }) => r.bottom > top);
+    s.readAt = to >= 1 && at ? { n: at.el.getAttribute("data-row"), above: (top - at.r.top) / at.r.height } : null;
+    clearTimeout(keeping);
+    keeping = setTimeout(() => {
+      try { if (s === current) history.replaceState({ read: s.readAt }, ""); } catch (err) { /* it opens at its top */ }
+    }, 200);
   }
 
-  // A part in the window: its first element showing, scrolled to only as far as it takes.
-  function showPart(s, n) {
-    const el = Array.from(s.root.querySelectorAll(numSelector(n))).find((e) => e.getClientRects().length > 0);
+  // The spec read on where it was (readAt), its lines broken otherwise or not. A folded one, as it
+  // unfolds.
+  function readOn(s) {
+    const at = s.readAt;
+    const pane = paneOf(s, s.spec);
+    if (!at || s.folded || pane === document.documentElement) return;
+    const el = at.n == null ? s.spec.querySelector(".fm-own") : rowOf(s, at.n);
     if (!el) return;
     const r = el.getBoundingClientRect();
-    const by = pageShift(r.top, r.bottom, false);
-    if (by) window.scrollBy({ top: by, behavior: scrollWay(true) });
+    s.going.delete(pane);
+    pane.scrollTop += r.top + at.above * r.height - shownIn(pane).top;
+    s.readTo = pane.scrollTop;
+    markStuck(s);
   }
 
   // The outcomes setup can run (screen.outcome), by id: the screen's own, then its parts', each
@@ -2027,8 +2086,11 @@
         badge.style.top = `${spot.y}px`;
       }
     }
+    keepTip();
     drawNews(s, base);
     if (s.hover && !s.hover.hidden) tint(s, s.tinted && s.tinted.isConnected ? s.tinted : adding ? addingEl(s) : null);
+    if (s.due != null) showPart(s, s.due);
+    s.due = null;
     if (LOOK) document.documentElement.setAttribute("data-fm-height", String(height));
   }
 
@@ -2085,12 +2147,11 @@
   }
 
   // A badge pressed picks its part and brings its row into view; a number in the table picks its
-  // part and brings the part into the window (beside the spec, by where the stage stays). Either
-  // opens the talk box for it, and the screen's id for the screen; a number to add (dashed) for it. The
-  // number picked already, pressed again, lets it go and closes the box; so does Esc, unless it
-  // ends a change to a text. A number in the table and the screen's id, in focus, are pressed with
-  // Enter or Space too (opensTalk). Not in look mode: nothing there is pressed but the screen's own
-  // parts.
+  // part and brings the part into view on the wireframe. Either opens the talk box for it, and the
+  // screen's id for the screen; a number to add (dashed) for it. The number picked already, pressed
+  // again, lets it go and closes the box; so does Esc, unless it ends a change to a text. A number
+  // in the table and the screen's id, in focus, are pressed with Enter or Space too (opensTalk).
+  // Not in look mode: nothing there is pressed but the screen's own parts.
   function listenForPicks() {
     document.addEventListener("click", (event) => {
       const s = current;
@@ -2098,6 +2159,8 @@
       if (!s || !s.spec || !target) return;
       const more = target.closest(".fm-more");
       if (more && s.spec.contains(more)) { showWays(s, more); return; }
+      const grip = target.closest(".fm-island-grip");
+      if (grip && s.spec.contains(grip)) { fold(s, !s.folded); return; }
       const fresh = s.layer ? target.closest(".fm-badge.is-new") : null;
       if (fresh && s.layer.contains(fresh)) {
         const place = s.newPlaces.get(fresh);
@@ -2143,14 +2206,113 @@
   }
 
   // Part n pressed: its badge, its number in the table (row), or, adding a number, its element.
-  // Picks it and opens the talk box for it; picked already, lets it go.
+  // Picks it, opens the talk box for it and shows its row, of a spec folded too; picked already,
+  // lets it go.
   function pressPart(s, n, row) {
     if (n === s.pick) { closeIsland(); return; }
+    if (s.folded) fold(s, false);
     pick(s, n);
     openIsland({ screen: s.id, part: n });
-    if (s.layout === "beside") showPicked(s, n, !row);
-    else if (!row) showRow(s, n, { smooth: true, page: true });
-    else if (s.root) showPart(s, n);
+    showBoth(s, n, row);
+  }
+
+  // ---------- a badge under the pointer: its part's row, in a card beside it ----------
+
+  const TIP_GAP = 8;   // from the badge
+  const TIP_EDGE = 12; // from the window's edges
+  // The classes the page finds a part's number and the texts the user changes by, each with the
+  // card's own in its place, so that what looks for them finds the row's only.
+  const TIP_CLASSES = { "fm-row-head": "fm-tip-head", "fm-num": "fm-tip-num", "fm-edit": "fm-tip-text" };
+  let tip = null;  // the card while it shows: { box, at }, at: where its badge is
+  let over = null; // the badge the pointer came onto, whether its card shows or not
+
+  // A mouse or a pen that moves onto a badge shows its part's row in a card: not a finger, nor one
+  // that drags, nor for the part picked, whose row is in view, nor while adding a number. A badge
+  // that comes under a pointer at rest (a pane scrolled, the page loaded) shows none: the browser
+  // sends no move for it. The card goes as the pointer leaves the badge. Pressed, or with Esc, it
+  // goes and stays away until the pointer comes onto the badge again.
+  function listenForTips() {
+    document.addEventListener("pointermove", (event) => {
+      if (event.pointerType === "touch" || event.buttons) return;
+      const badge = event.target instanceof Element ? event.target.closest(".fm-badge:not(.is-new)") : null;
+      if (badge === over) return;
+      hideTip();
+      over = badge;
+      if (badge && !adding && badge.textContent !== current.pick) showTip(current, badge);
+    });
+    document.addEventListener("pointerout", (event) => {
+      if (event.target !== over) return;
+      hideTip();
+      over = null;
+    });
+    for (const type of ["pointerdown", "click"]) document.addEventListener(type, () => hideTip(true), true);
+    document.addEventListener("keydown", (event) => { if (event.key === "Escape") hideTip(true); }, true);
+  }
+
+  // The card of a badge: its part's row as the page has it now, the user's changes included, to
+  // read only, so with no undo, choices or line to write in, and of its attributes the classes
+  // alone; none for a number with no row. It is on the window, not on the wireframe: a desktop's
+  // shown smaller leaves its text at its own size, and no pane cuts it.
+  function showTip(s, badge) {
+    const row = rowOf(s, badge.textContent);
+    if (!row) return;
+    const box = h("div", { class: "fm-tip", "aria-hidden": "true" }, Array.from(row.cloneNode(true).children));
+    for (const el of box.querySelectorAll(".fm-undo, .fm-choices")) el.remove();
+    for (const el of box.querySelectorAll("*")) {
+      for (const name of el.getAttributeNames()) if (name !== "class") el.removeAttribute(name);
+      for (const [from, to] of Object.entries(TIP_CLASSES)) el.classList.replace(from, to);
+    }
+    document.body.append(box);
+    fitColumn(box);
+    tip = { box, at: badge.getBoundingClientRect() };
+    placeTip(s);
+  }
+
+  // Beside its badge, on the right or else on the left, its number level with the badge's; where
+  // the window is too narrow for either, under the badge, or else over it, or, too low for both,
+  // where there is more room. All of it in the window, below what stays at the top (the menus, the
+  // toolbar). What it has no room for fades out at its bottom (is-clipped).
+  function placeTip(s) {
+    const { box, at } = tip;
+    const { clientWidth, clientHeight } = document.documentElement;
+    const top = Math.max(TIP_EDGE, shownIn(paneOf(s, s.stage)).top);
+    const right = clientWidth - TIP_EDGE;
+    const bottom = clientHeight - TIP_EDGE;
+    if (box.offsetWidth > right - TIP_EDGE) box.style.maxWidth = `${right - TIP_EDGE}px`; // 100vw counts a scrollbar in
+    const { width, height } = box.getBoundingClientRect();
+    let x = at.right + TIP_GAP;
+    if (x + width > right) x = at.left - TIP_GAP - width;
+    let y;
+    let room = bottom - top;
+    if (x >= TIP_EDGE) {
+      const num = box.querySelector(".fm-tip-num");
+      const level = (at.top + at.bottom) / 2 - box.clientTop - num.offsetTop - num.offsetHeight / 2;
+      y = Math.max(top, Math.min(bottom - height, level));
+    } else {
+      x = Math.max(TIP_EDGE, Math.min(right - width, (at.left + at.right - width) / 2));
+      const under = bottom - at.bottom - TIP_GAP;
+      room = under >= height ? under : Math.max(under, at.top - TIP_GAP - top);
+      y = room === under ? at.bottom + TIP_GAP : at.top - TIP_GAP - Math.min(height, room);
+    }
+    if (height > room) box.style.maxHeight = `${room}px`;
+    box.style.left = `${x}px`;
+    box.style.top = `${y}px`;
+    box.classList.toggle("is-clipped", box.scrollHeight > box.clientHeight + 1);
+  }
+
+  // Takes the card away: until the pointer moves on its badge, or (stay) until it has left it.
+  function hideTip(stay) {
+    if (!tip) return;
+    tip.box.remove();
+    tip = null;
+    if (!stay) over = null;
+  }
+
+  // Takes it away when its badge isn't where it was any more, or is gone.
+  function keepTip() {
+    if (!tip) return;
+    const { left, top } = over.getBoundingClientRect();
+    if (left !== tip.at.left || top !== tip.at.top) hideTip();
   }
 
   // ---------- outcomes ----------
@@ -2226,28 +2388,32 @@
     const box = s.toastBox;
     box.replaceChildren(...lines.map((line) => h("span", { text: line })));
     box.classList.remove("is-on");
-    placeToast(box, !s.root); // reads its size, which also restarts the fade-in
+    placeToast(s); // reads its size, which also restarts the fade-in
     box.classList.add("is-on");
     clearTimeout(s.toastTimer);
     s.toastTimer = setTimeout(() => box.classList.remove("is-on"), 2600);
   }
 
-  // The toast is fixed to the window, so it shows even when the device runs past the
-  // window's bottom: 32px above the device's bottom edge when that edge is in the window
-  // (with room for the toast), else 32px above the window's bottom edge. Centred on the
-  // device and no wider than it minus 32px, kept inside the window. On a unit with no
-  // screen (onPage) there is no device: 32px above the window's bottom edge, centred on the page.
-  function placeToast(box, onPage) {
+  // The toast is fixed to the window, so it shows even when the device runs past the bottom of its
+  // pane, or of the window: 32px above the device's bottom edge when that edge shows (with room
+  // for the toast), else 32px above the pane's. Centred on what shows of the device and no wider
+  // than it minus 32px, kept inside the window. On a unit with no screen there is no device: 32px
+  // above the window's bottom edge, centred on the page.
+  function placeToast(s) {
+    const box = s.toastBox;
     const frame = box.parentElement.getBoundingClientRect();
     const viewWidth = document.documentElement.clientWidth;
     const viewHeight = document.documentElement.clientHeight;
-    box.style.maxWidth = `${Math.max(0, Math.min(frame.width, viewWidth) - 32)}px`;
+    const pane = s.stage && paneOf(s, s.stage) === s.stage ? s.stage.getBoundingClientRect() : { left: 0, right: viewWidth, bottom: viewHeight };
+    const left = Math.max(frame.left, pane.left);
+    const right = Math.min(frame.right, pane.right);
+    box.style.maxWidth = `${Math.max(0, right - left - 32)}px`;
     const width = box.offsetWidth;
-    const inView = !onPage && frame.bottom <= viewHeight && frame.bottom - 32 - box.offsetHeight >= 0;
+    const inView = s.stage && frame.bottom <= pane.bottom && frame.bottom - 32 - box.offsetHeight >= 0;
     // Above the talk box, when it is open.
     const above = island ? viewHeight - island.box.getBoundingClientRect().top + 8 : 0;
-    box.style.bottom = `${Math.max((inView ? viewHeight - frame.bottom : 0) + 32, above)}px`;
-    box.style.left = `${Math.min(Math.max(frame.left + (frame.width - width) / 2, 16), viewWidth - 16 - width)}px`;
+    box.style.bottom = `${Math.max(viewHeight - (inView ? frame.bottom : pane.bottom) + 32, above)}px`;
+    box.style.left = `${Math.min(Math.max(left + (right - left - width) / 2, 16), viewWidth - 16 - width)}px`;
   }
 
   // ---------- beside the running app: serve.mjs --app and --show ----------
@@ -2286,9 +2452,9 @@
     clearTimeout(s.hotTimer);
     s.hot = n;
     for (const row of s.page.querySelectorAll(".fm-table .fm-row[data-row]")) row.classList.toggle("is-hot", row.getAttribute("data-row") === n);
-    if (s.layout === "beside") showPicked(s, n, true); // its row and its badge in view
-    else showRow(s, n, { page: !s.root }); // with no device, the window scrolls to it
-    s.schedule(); // the badge, as it is placed, and the stage to show it (placeStage)
+    if (s.folded) fold(s, false);
+    showBoth(s, n, false);
+    s.schedule(); // the badge, as it is placed, and the part, in view then
     const cool = () => {
       if (s.hot !== n) return;
       if (document.hidden) { document.addEventListener("visibilitychange", cool, { once: true }); return; }
@@ -2641,18 +2807,22 @@
     }
   }
 
-  // The current screen's spec drawn again with the notes as they are now, unless a text in it
-  // is being changed.
+  // The current screen's spec drawn again with the notes as they are now, where it was read,
+  // unless a text in it is being changed.
   function refreshSpec() {
     const s = current;
     if (!s || !s.spec || editing) return;
+    hideTip();
     const spec = renderSpec(s.id, s.def);
+    keepReading(s);
     s.spec.replaceWith(spec);
     s.spec = spec;
+    if (s.stage) drawFold(s);
     const hot = s.hot && spec.querySelector(`.fm-table .fm-row[data-row="${CSS.escape(s.hot)}"]`);
     if (hot) hot.classList.add("is-hot");
     fitLabels(s);
     markPick(s);
+    readOn(s);
     markStuck(s);
   }
 
@@ -3261,7 +3431,7 @@
     const form = h("form", { class: "fm-ask-form" }, field, send);
     const box = h("section", { class: "fm-ask", role: "dialog", "aria-label": headLabel(place, kids) }, head, log, form);
     field.value = typed.get(placeId(place)) || "";
-    island = { box, head, place, steps, log, field, send, sending: null, timer: 0, wake: 0 };
+    island = { box, head, place, steps, log, field, send, sending: null, timer: 0, wake: 0, bottom: 16, top: 0 };
     document.body.append(box);
     document.documentElement.classList.add("fm-asking");
     drawTalk(true);
@@ -3287,7 +3457,7 @@
     island = null;
     box.remove();
     document.documentElement.classList.remove("fm-asking");
-    document.documentElement.style.removeProperty("--fm-island");
+    placeIsland();
     if (quiet || !current) return;
     if (current.pick != null) pick(current, null);
     markPick(current);
@@ -3351,38 +3521,63 @@
     log.scrollTop = atEnd ? log.scrollHeight : top;
   }
 
-  // At the window's bottom, at most 480px wide: beside the device, in the middle of the spec's
-  // column, so it covers none of the device and the part picked shows on it; else in the middle of
-  // the window. Above the bar when the two would meet. How far it reaches up (--fm-island) lets the
-  // page scroll its last lines clear of it (fermata.css).
+  // The talk box at the window's bottom, at most 480px wide: beside the device, in the middle of the
+  // spec's column, so it covers none of the device and the part picked shows on it; else in the
+  // middle of the window. Above the bar when the two would meet. How far it, or the bar with no box
+  // open, reaches up (--fm-island) lets the spec scroll its last lines clear of it (fermata.css).
+  // Reaching higher than it did, as an answer comes, it leaves its part's first line in view.
   function placeIsland() {
-    if (!island) return;
-    const { box } = island;
     const viewWidth = document.documentElement.clientWidth;
     const viewHeight = document.documentElement.clientHeight;
-    let left = 16;
-    let right = viewWidth - 16;
-    const s = current;
-    if (s && s.stage && s.layout === "beside") {
-      const spec = s.spec.getBoundingClientRect();
-      if (spec.width >= 320) { left = Math.max(left, spec.left); right = Math.min(right, spec.right); }
-    }
-    if (right - left < 320) { left = 8; right = viewWidth - 8; }
-    const width = Math.min(480, right - left);
-    const x = left + (right - left - width) / 2;
-    let bottom = 16;
     const b = bar && bar.getBoundingClientRect();
-    if (b && b.height && b.left < x + width && b.right > x) bottom = viewHeight - b.top + 8;
-    box.style.width = `${width}px`;
-    box.style.left = `${x}px`;
-    box.style.bottom = `${bottom}px`;
-    box.style.maxHeight = `${islandMost()}px`;
-    document.documentElement.style.setProperty("--fm-island", `${Math.ceil(box.offsetHeight + bottom + 16)}px`);
-    if (s && s.stage) roomBelow(s);
+    const barTop = b && b.height ? viewHeight - b.top : 0;
+    let reach = barTop;
+    let was = 0; // the top of the box as it was
+    if (island) {
+      const { box } = island;
+      let left = 16;
+      let right = viewWidth - 16;
+      const s = current;
+      if (s && s.stage && s.layout === "beside") {
+        const spec = s.spec.getBoundingClientRect();
+        if (spec.width >= 320) { left = Math.max(left, spec.left); right = Math.min(right, spec.right); }
+      }
+      if (right - left < 320) { left = 8; right = viewWidth - 8; }
+      const width = Math.min(480, right - left);
+      const x = left + (right - left - width) / 2;
+      island.bottom = barTop && b.left < x + width && b.right > x ? barTop + 8 : 16;
+      box.style.width = `${width}px`;
+      box.style.left = `${x}px`;
+      box.style.bottom = `${island.bottom}px`;
+      box.style.maxHeight = `${islandMost()}px`;
+      was = island.top;
+      island.top = viewHeight - island.bottom - box.offsetHeight;
+      reach = Math.max(reach, viewHeight - island.top);
+    }
+    if (reach) document.documentElement.style.setProperty("--fm-island", `${Math.ceil(reach + 16)}px`);
+    else document.documentElement.style.removeProperty("--fm-island");
+    if (island && island.top < was && PANES.matches) clearRow(current, was);
   }
 
-  // How tall the box may be: 45% of the window's height, from 160px to 440px.
-  const islandMost = () => Math.max(160, Math.min(440, Math.round(document.documentElement.clientHeight * 0.45)));
+  // The first line of the part the box is for, when it showed over the box as that was, or is on
+  // its way into view, and the box is over it now: its row in view again.
+  function clearRow(s, was) {
+    const row = s && s.pick != null && rowOf(s, s.pick);
+    if (!row) return;
+    const { bottom } = row.querySelector(".fm-row-head").getBoundingClientRect();
+    if (goingTo(s, paneOf(s, s.spec)).till || (bottom <= was && bottom > island.top - 8)) showRow(s, s.pick, false);
+  }
+
+  // How tall the box may be: 45% of the window's height, from 160px to 440px. Over the spec under
+  // the device, less: low enough to leave a part's first line clear of it under the spec's grip,
+  // and so none of the wireframe covered; 120px at least, its first line and the line to write in.
+  function islandMost() {
+    const most = Math.max(160, Math.min(440, Math.round(document.documentElement.clientHeight * 0.45)));
+    const s = current;
+    if (!s || s.layout !== "under" || paneOf(s, s.spec) !== s.spec) return most;
+    const spec = parseFloat(getComputedStyle(s.spec).maxHeight) + 12; // the spec at its tallest, from the window's bottom
+    return Math.max(120, Math.min(most, Math.floor(spec - 92 - island.bottom)));
+  }
 
   // The line to write in grows with what is written, up to five lines, and no taller than the box
   // leaves it under its first line and what was said (its padding, which doesn't shrink, counted
@@ -3599,6 +3794,7 @@
   // ----- adding a number -----
 
   function setAdding(on) {
+    hideTip();
     adding = on;
     const s = current;
     if (s && s.adder) showAdding(s);
@@ -4112,6 +4308,7 @@
     if (NOTES_ON) startNotes(events);
     if (!LOOK) {
       listenForPicks();
+      listenForTips();
       listenForScroll();
       listenForOverview();
     }
@@ -4145,7 +4342,7 @@
     tidyAddress(id, wanted.state);
   });
 
-  window.addEventListener("resize", () => { if (current) current.schedule(); });
+  window.addEventListener("resize", () => { hideTip(); if (current) current.schedule(); });
   // Printed, a desktop's wireframe is at its own size (fermata.css shows it smaller on screen
   // only): as printing starts its badges are placed for that size, at once, and after it for the
   // screen again.

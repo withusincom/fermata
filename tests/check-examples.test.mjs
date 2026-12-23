@@ -1,6 +1,6 @@
 // check.mjs on the examples shipped with the repo: the same result as before (0 errors, 2 warnings,
-// both about S-03, which the examples leave unwritten), then the line counting what says little; the
-// shared rules unit (S-04), with no pre, among the screens with none.
+// both about CLUB-03, which the examples leave unwritten), then the line counting what says little;
+// the shared rules unit (RULE-01), with no pre, among the screens with none.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -17,13 +17,13 @@ for (const example of ["book-club", "book-club-en"]) {
       "detail: 1 of 3 buttons, fields, dropdowns and toggles only moves, with no text or process · 2 of 3 screens have no pre",
     ]);
     const findings = run.lines.filter((line) => /^(ERROR|WARN)/.test(line));
-    assert.match(findings[0], /^WARN +flows\.js +lists S-03, which isn't written yet/);
-    assert.match(findings[1], /^WARN +S-02 +outcome "write" goes to S-03, which isn't written yet/);
+    assert.match(findings[0], /^WARN +flows\.js +lists CLUB-03, which isn't written yet/);
+    assert.match(findings[1], /^WARN +CLUB-02 +outcome "write" goes to CLUB-03, which isn't written yet/);
   });
 }
 
 // The examples of an app that already exists, with a drafted change: no findings, and the line
-// counting existing screens (the shared rules unit, S-07, from code only among them), planned
+// counting existing screens (the shared rules unit, RULE-01, from code only among them), planned
 // changes and what is left to confirm.
 for (const example of ["seat-booking", "seat-booking-en"]) {
   test(`examples/${example}`, () => {
@@ -49,6 +49,7 @@ for (const [example, dir, entry, feature] of [
     assert.equal(flows[0].features[0].name, feature);
     assert.equal(flows[0].features[0].screens.length, 1);
     const id = flows[0].features[0].screens[0];
+    assert.equal(id, "RULE-01");
     const { def } = loadSpecFile(join(REPO, dir, "screens", `${id}.js`)).calls.screen[0];
     assert.equal(def.name, feature);
     assert.equal(def.device, "none");

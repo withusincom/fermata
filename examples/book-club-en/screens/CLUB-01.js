@@ -1,4 +1,4 @@
-fermata.screen("S-01", {
+fermata.screen("CLUB-01", {
   name: "Book list",
   purpose: "The first screen you see when you open the app. Pick a book to read with a club.",
   device: "phone",
@@ -59,9 +59,9 @@ fermata.screen("S-01", {
       rules: "Pressed twice, it joins once",
       process: ["Asks the server to join this book's club", "Can't be pressed again until the answer comes"],
       outcomes: [
-        { id: "joined", type: "success", when: "When Join is pressed on a row", message: "You joined the club", go: "S-02", how: "Press Join on the '1984' row" },
+        { id: "joined", type: "success", when: "When Join is pressed on a row", message: "You joined the club", go: "CLUB-02", how: "Press Join on the '1984' row" },
         { id: "join-error", type: "error", when: "If the server can't be reached or can't take the request", message: "Couldn't join. Please press it again in a moment", text: "The list and the search text stay, and Join can be pressed again", how: "Pick the 'Couldn't join' state" },
-        { id: "already", type: "exception", when: "If you're in that club already", message: "You're in this club already", go: "S-02", how: "Press Join on the 'Demian' row" },
+        { id: "already", type: "exception", when: "If you're in that club already", message: "You're in this club already", go: "CLUB-02", how: "Press Join on the 'Demian' row" },
       ],
       na: { failure: "Takes no input", back: "Joins at once, with no confirm to cancel" },
       unsure: { text: "Should a confirm show before joining?", choices: ["No, join at once (Recommended)", "Show 'Join this club?'"] },

@@ -13,6 +13,8 @@
 // A unit with no screen (device "none") is checked as a spec only: it may not have markup, setup,
 // states, an address in the app or moves, nothing may move to it, and it is never counted as
 // unreachable.
+// An id that doesn't fit the unit's kind gets a warning: RULE- or JOB- on a screen, or any other on
+// a unit with no screen. S-, which older specs give every unit (S-01), gets none.
 // A `wf-rough` box holds the place of what a screen has but the spec doesn't write exactly yet. It
 // claims nothing, so it has no number and nothing in it is checked. A screen with no items is a
 // skeleton, and must have one; a skeleton is never compared with the app, so a `seen` on it gets
@@ -657,6 +659,11 @@ for (const name of files) {
   // A unit with no screen shows only its spec: nothing to draw, press or compare with the app.
   const none = def.device === "none";
   if (none) unscreened.add(id);
+  if (!none && /^(RULE|JOB)-\d+$/.test(id)) {
+    warn(id, 'RULE- and JOB- are for units with device "none": name a screen after its area, e.g. AUTH-01');
+  } else if (none && !/^(RULE|JOB|S)-\d+$/.test(id)) {
+    warn(id, "a unit with no screen should be named RULE-01 (the app's shared rules) or JOB-NN (work with no screen)");
+  }
   for (const field of none ? ["name", "purpose"] : ["name", "purpose", "html"]) {
     if (!nonEmpty(def[field])) error(id, `${field} must be a non-empty string`);
   }

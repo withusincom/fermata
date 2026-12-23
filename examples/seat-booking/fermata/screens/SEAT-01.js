@@ -1,4 +1,4 @@
-fermata.screen("S-03", {
+fermata.screen("SEAT-01", {
   name: "좌석 목록",
   purpose: "빈자리 수를 보고 전체/빈자리로 좌석을 골라 보는 화면. 좌석을 누르면 상세로 가서 예약을 시작한다.",
   version: 4,
@@ -23,7 +23,7 @@ fermata.screen("S-03", {
     1: {
       name: "내 예약 링크", kind: "link",
       desc: "내 예약 화면으로 간다",
-      outcomes: [{ id: "to-me", type: "success", when: "누르면", go: "S-06", from: "src/screens/seats.js:24" }],
+      outcomes: [{ id: "to-me", type: "success", when: "누르면", go: "MY-01", from: "src/screens/seats.js:24" }],
     },
     2: {
       name: "빈자리 수", kind: "display",
@@ -71,7 +71,7 @@ fermata.screen("S-03", {
       desc: "좌석을 눌러 그 좌석의 상세를 본다",
       rules: "사용 중·점검 중인 좌석도 눌러서 상세를 볼 수 있다",
       from: "src/screens/seats.js:43",
-      outcomes: [{ id: "open", type: "success", when: "좌석을 누르면", go: "S-04", from: "src/screens/seats.js:43", how: "좌석 한 줄 누르기" }],
+      outcomes: [{ id: "open", type: "success", when: "좌석을 누르면", go: "SEAT-02", from: "src/screens/seats.js:43", how: "좌석 한 줄 누르기" }],
     },
     6: {
       name: "빈자리 없음 안내", kind: "message",

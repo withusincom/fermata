@@ -1,4 +1,4 @@
-fermata.screen("S-06", {
+fermata.screen("MY-01", {
   name: "내 예약",
   purpose: "로그인한 사람이 자신의 예약 내역을 보고 로그아웃하는 화면.",
   pre: "로그인한 상태",
@@ -6,7 +6,7 @@ fermata.screen("S-06", {
     {
       id: "need-login", type: "exception", when: "로그인하지 않고 열면",
       text: "안내 없이 로그인 화면이 열린다. 로그인하면 이 화면이 아니라 좌석 목록으로 간다",
-      go: "S-01", from: ["src/main.js:14", "src/router.js:23", "src/router.js:24", "src/screens/login.js:52"],
+      go: "AUTH-01", from: ["src/main.js:14", "src/router.js:23", "src/router.js:24", "src/screens/login.js:52"],
     },
   ],
   version: 4,
@@ -27,7 +27,7 @@ fermata.screen("S-06", {
     1: {
       name: "좌석 보기 링크", kind: "link",
       desc: "좌석 목록으로 간다",
-      outcomes: [{ id: "to-seats", type: "success", when: "누르면", go: "S-03", from: "src/screens/my-reservations.js:23", how: "좌석 보기 누르기" }],
+      outcomes: [{ id: "to-seats", type: "success", when: "누르면", go: "SEAT-01", from: "src/screens/my-reservations.js:23", how: "좌석 보기 누르기" }],
     },
     2: {
       name: "예약 목록", kind: "list",
@@ -58,7 +58,7 @@ fermata.screen("S-06", {
       desc: "로그아웃한다",
       process: "이 브라우저에 저장된 로그인 상태를 지운다",
       from: ["src/screens/my-reservations.js:31", "src/session.js:13"],
-      outcomes: [{ id: "logout", type: "success", when: "누르면", text: "로그인 화면으로 간다", go: "S-01", from: "src/screens/my-reservations.js:31", how: "로그아웃 누르기" }],
+      outcomes: [{ id: "logout", type: "success", when: "누르면", text: "로그인 화면으로 간다", go: "AUTH-01", from: "src/screens/my-reservations.js:31", how: "로그아웃 누르기" }],
       na: {
         failure: "입력을 받지 않는다",
         back: "확인 창 없이 바로 로그아웃해 그만둘 단계가 없다",

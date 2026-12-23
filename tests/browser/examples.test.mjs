@@ -1,6 +1,7 @@
 // The examples' screens do what their specs say, read from the page's DOM in a browser: the seat
 // booking login opened in its Locked state counts the lock for each email on its own, as after 5
-// wrong passwords. The pages open as files, as the README's links open them. One browser.
+// wrong passwords. Each example opens on its first screen when its address names none. The pages
+// open as files, as the README's links open them. One browser.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -37,8 +38,18 @@ describe("the examples' screens in a browser", { skip: SKIP, timeout: 120000 }, 
     await browser?.close();
   });
 
-  test("seat-booking-en S-01, Locked: another email can log in, and the locked one stays locked", async () => {
-    await open(`${pathToFileURL(join(REPO, "examples", "seat-booking-en", "fermata", "index.html")).href}#S-01/locked`);
+  for (const [example, id] of [
+    ["book-club", "CLUB-01"], ["book-club-en", "CLUB-01"],
+    ["seat-booking/fermata", "AUTH-01"], ["seat-booking-en/fermata", "AUTH-01"],
+  ]) {
+    test(`${example} opens on ${id} when its address names no screen`, async () => {
+      await open(pathToFileURL(join(REPO, "examples", example, "index.html")).href);
+      assert.equal(await tab.eval(`document.querySelector(".fm-id").textContent`), id);
+    });
+  }
+
+  test("seat-booking-en AUTH-01, Locked: another email can log in, and the locked one stays locked", async () => {
+    await open(`${pathToFileURL(join(REPO, "examples", "seat-booking-en", "fermata", "index.html")).href}#AUTH-01/locked`);
     // The email, whether Log in can be pressed, and the status message if it shows.
     const login = () => tab.eval(`(() => {
       const message = ${part(3)};

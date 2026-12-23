@@ -1,4 +1,4 @@
-fermata.screen("S-06", {
+fermata.screen("MY-01", {
   name: "My bookings",
   purpose: "Someone logged in sees their bookings and logs out.",
   pre: "Logged in",
@@ -6,7 +6,7 @@ fermata.screen("S-06", {
     {
       id: "need-login", type: "exception", when: "Opened without logging in",
       text: "The login screen opens, with no message. After logging in, the seat list comes, not this screen",
-      go: "S-01", from: ["src/main.js:14", "src/router.js:23", "src/router.js:24", "src/screens/login.js:52"],
+      go: "AUTH-01", from: ["src/main.js:14", "src/router.js:23", "src/router.js:24", "src/screens/login.js:52"],
     },
   ],
   version: 4,
@@ -27,7 +27,7 @@ fermata.screen("S-06", {
     1: {
       name: "See seats link", kind: "link",
       desc: "Go to the seat list",
-      outcomes: [{ id: "to-seats", type: "success", when: "When pressed", go: "S-03", from: "src/screens/my-reservations.js:23", how: "Press See seats" }],
+      outcomes: [{ id: "to-seats", type: "success", when: "When pressed", go: "SEAT-01", from: "src/screens/my-reservations.js:23", how: "Press See seats" }],
     },
     2: {
       name: "Booking list", kind: "list",
@@ -58,7 +58,7 @@ fermata.screen("S-06", {
       desc: "Log out",
       process: "Clears the login state saved in this browser",
       from: ["src/screens/my-reservations.js:31", "src/session.js:13"],
-      outcomes: [{ id: "logout", type: "success", when: "When pressed", text: "The login screen opens", go: "S-01", from: "src/screens/my-reservations.js:31", how: "Press Log out" }],
+      outcomes: [{ id: "logout", type: "success", when: "When pressed", text: "The login screen opens", go: "AUTH-01", from: "src/screens/my-reservations.js:31", how: "Press Log out" }],
       na: {
         failure: "Takes no input",
         back: "It logs out at once, with no confirm to give up",

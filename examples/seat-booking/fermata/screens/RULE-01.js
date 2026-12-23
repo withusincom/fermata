@@ -1,4 +1,4 @@
-fermata.screen("S-07", {
+fermata.screen("RULE-01", {
   name: "공통 규칙",
   purpose: "여러 화면이 함께 따르는 규칙. 화면의 부품에는 이 규칙과 다른 점만 쓴다.",
   device: "none",

@@ -1,4 +1,4 @@
-fermata.screen("S-05", {
+fermata.screen("SEAT-03", {
   name: "Booking dialog",
   purpose: "Opens when Book is pressed on the seat details. Pick a duration and confirm. The booking starts right when confirmed.",
   version: 3,
@@ -39,7 +39,7 @@ fermata.screen("S-05", {
     4: {
       name: "Cancel button", kind: "button",
       desc: "Give up booking",
-      outcomes: [{ id: "cancel", type: "back", when: "When pressed", text: "Closes the dialog without booking. The seat details stay as they were", go: "S-04", from: "src/screens/reserve-dialog.js:41", how: "Press Cancel" }],
+      outcomes: [{ id: "cancel", type: "back", when: "When pressed", text: "Closes the dialog without booking. The seat details stay as they were", go: "SEAT-02", from: "src/screens/reserve-dialog.js:41", how: "Press Cancel" }],
     },
     5: {
       name: "Confirm button", kind: "button",
@@ -57,7 +57,7 @@ fermata.screen("S-05", {
           from: ["src/screens/reserve-dialog.js:44", "src/screens/reserve-dialog.js:45", "src/messages.js:11"], how: "Pick the 'Already booked 3 times today' state",
         },
         {
-          id: "ok", type: "success", when: "If within the limit", message: "Your seat is booked until {time}", go: "S-06",
+          id: "ok", type: "success", when: "If within the limit", message: "Your seat is booked until {time}", go: "MY-01",
           text: "The dialog closes, a toast shows the end time, and My bookings opens",
           from: ["src/screens/reserve-dialog.js:52", "src/screens/reserve-dialog.js:59", "src/screens/reserve-dialog.js:60", "src/screens/reserve-dialog.js:61"],
           how: "Pick a duration, then press Confirm",
