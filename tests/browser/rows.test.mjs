@@ -1,8 +1,8 @@
 // The description table on the spec page in a browser, in Korean and in English: a part a block,
 // its number, name and kind (a quiet tag) on its first line, and what describes it
 // under them from where its name starts to the block's edge, so no column stands empty under a
-// number or a name; no header row. As the window scrolls the spec, beside the device or under it, a
-// block's first line stays under the screens' tabs at the window's top while the block shows, on a
+// number or a name; no header row. As the spec scrolls in its pane, beside the device or under it, a
+// block's first line stays at the pane's top, or under its grip, while the block shows, on a
 // ground that hides what scrolls under it, the picked block's too, and the next block's takes over;
 // printed, it stays where it falls. One browser.
 
@@ -64,13 +64,14 @@ describe("the description table, a part a block", { skip: SKIP, timeout: 120000 
   const layout = () => tab.eval(`["beside", "under"].filter((name) => document.querySelector(".fm-page").classList.contains("is-" + name))`);
   // Each block's first line, where it is now: [its number, its top].
   const heads = `[...document.querySelectorAll(".fm-row")].map((row) => [row.getAttribute("data-row"), row.querySelector(".fm-row-head").getBoundingClientRect().top])`;
-  // Scrolls the window so that block n's top is `into` px above the screens' tabs' bottom, where
-  // the spec shows from; returns that bottom.
+  // Scrolls the spec so that block n's top is `into` px above where it shows from, its pane's top
+  // or, under the device, its grip's bottom; returns that.
   const scrollInto = (n, into) => tab.eval(`(() => {
     const row = document.querySelector('.fm-row[data-row="${n}"]');
-    const tabs = document.querySelector(".fm-tabs");
-    window.scrollBy(0, row.getBoundingClientRect().top - tabs.getBoundingClientRect().bottom + ${into});
-    return tabs.getBoundingClientRect().bottom;
+    const spec = document.querySelector(".fm-spec");
+    const top = Math.max(spec.getBoundingClientRect().top, spec.querySelector(".fm-island-grip").getBoundingClientRect().bottom);
+    spec.scrollBy(0, row.getBoundingClientRect().top - top + ${into});
+    return top;
   })()`);
   // Whose first line is at `top`, and whether it covers what it stands over: what is under its
   // line, in the middle, near each end and in its margins, is its own, on a ground with no see-through.
@@ -138,14 +139,13 @@ describe("the description table, a part a block", { skip: SKIP, timeout: 120000 
     });
   }
 
-  test("beside the device: the window scrolls the spec; scrolled into a block, its first line stays under the tabs, over what scrolls under it, and the device in view; past it, the next block's takes over", async () => {
+  test("beside the device: scrolled into a block, its first line stays at the top of the spec's pane, over what scrolls under it, and the device in view; past it, the next block's takes over", async () => {
     await open(1280);
     assert.deepEqual(await layout(), ["beside"]);
-    assert.deepEqual(await tab.eval(`[getComputedStyle(document.querySelector(".fm-spec")).overflowY, document.querySelector(".fm-spec").scrollHeight <= document.querySelector(".fm-spec").clientHeight + 1]`), ["visible", true]);
     // Where it stands in its block, a first line has no rule under it; stuck at the top, it has.
     assert.deepEqual(await ruled([]), []);
     const top = await scrollInto(2, 150);
-    assert.ok(top > 30, `the tabs end at ${top}`);
+    assert.equal(top, await tab.eval(`document.querySelector(".fm-tabs").getBoundingClientRect().bottom`), "the spec shows from under the tabs");
     assert.deepEqual(await stuck(top), [["2"], true]);
     assert.deepEqual(await ruled(["2"]), ["2"]);
     const row2 = await tab.eval(`document.querySelector('.fm-row[data-row="2"]').getBoundingClientRect().top`);
@@ -155,7 +155,7 @@ describe("the description table, a part a block", { skip: SKIP, timeout: 120000 
     await scrollInto(3, 60);
     assert.deepEqual(await stuck(top), [["3"], true]);
     assert.deepEqual(await ruled(["3"]), ["3"]);
-    await tab.eval("scrollTo(0, 0), true");
+    await tab.eval(`document.querySelector(".fm-spec").scrollTop = 0, true`);
     assert.deepEqual(await ruled([]), [], "scrolled back: none");
     await scrollInto(3, 60);
     // The screen's own head scrolls away: only a part's first line stays.
@@ -166,30 +166,30 @@ describe("the description table, a part a block", { skip: SKIP, timeout: 120000 
     await open(1280);
     await tab.eval(`document.querySelector('.fm-row[data-row="3"] .fm-num').click(), true`);
     await tab.until(`document.querySelector('.fm-row[data-row="3"]').classList.contains("is-picked")`);
-    await new Promise((done) => setTimeout(done, 800)); // the window's smooth scroll, if any
+    await new Promise((done) => setTimeout(done, 800)); // the spec's smooth scroll, if any
     const top = await scrollInto(3, 120);
     assert.deepEqual(await stuck(top), [["3"], true]);
     assert.equal(await tab.eval(`getComputedStyle(document.querySelector('.fm-row[data-row="3"] .fm-row-head')).backgroundColor`), "rgb(244, 244, 244)");
   });
 
-  test("under the device: the window scrolls, and the first line stays under the screens' tabs", async () => {
+  test("under the device: the first line stays under the spec's grip", async () => {
     await open(600);
     assert.deepEqual(await layout(), ["under"]);
     assert.deepEqual(await ruled([]), []);
     const top = await scrollInto(3, 150);
-    assert.ok(top > 30, `the tabs end at ${top}`);
+    assert.equal(top, await tab.eval(`document.querySelector(".fm-island-grip").getBoundingClientRect().bottom`));
     assert.deepEqual(await stuck(top), [["3"], true]);
     assert.deepEqual(await ruled(["3"]), ["3"]);
     await scrollInto(4, 40);
     assert.deepEqual(await stuck(top), [["4"], true]);
   });
 
-  test("a badge pressed brings its block into the window, under the tabs and over the talk box, with its first line clear", async () => {
+  test("a badge pressed brings its block into view, under the tabs and over the talk box, with its first line clear", async () => {
     await open(1280);
     const at = await tab.eval(`(() => { const r = [...document.querySelectorAll(".fm-badge")].find((b) => b.textContent === "4").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     for (const type of ["mousePressed", "mouseReleased"]) await tab.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
     await tab.until(`document.querySelector('.fm-row[data-row="4"]').classList.contains("is-picked")`);
-    // Once the window has scrolled (smoothly): the block's first line in it, and nothing over it.
+    // Once the spec has scrolled (smoothly): the block's first line in view, and nothing over it.
     await tab.until(`(() => {
       const top = document.querySelector(".fm-tabs").getBoundingClientRect().bottom;
       const bottom = document.querySelector(".fm-ask").getBoundingClientRect().top;

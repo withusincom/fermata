@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Spec page: the page now fits the window. The menus stay at its top, and under them the spec and the wireframe each scroll on their own, the wireframe going along as you read. Where the spec is under the wireframe, in a narrow window or with the wireframe at 100%, it is a floating panel at the window's bottom that never covers the wireframe, and the handle at its top folds it to one line.
+
 ## 0.2.0 (2026-12-22)
 
 - A new rule, message or state now gets a draft even when the request or the project's notes give its numbers ("Lock the login after 5 wrong passwords" with the policy in `CLAUDE.md`) or the project has no `fermata/` folder yet, and the agent no longer offers skipping the draft as a choice.
