@@ -150,17 +150,20 @@ describe("the talk box and adding a number", { skip: SKIP, timeout: 180000 }, ()
     await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
     for (const type of ["mousePressed", "mouseReleased"]) await tab.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
   };
-  // Until what the selector finds stays where it is: a smooth scroll a press before started (a
-  // badge brings its row into view) may still be moving the page.
+  // Until what the selector finds stays where it is, for ten frames: a smooth scroll a press before
+  // started (a badge brings its row into view) may still be moving the page, or be about to.
   const settle = (selector) => tab.eval(`new Promise((done) => {
     const el = [...document.querySelectorAll(${q(selector)})].find((e) => e.getClientRects().length > 0);
     let last = "";
+    let still = 0;
     let tries = 0;
     const tick = () => {
       const r = el ? el.getBoundingClientRect() : null;
       const now = r ? [r.left, r.top, r.width, r.height].join() : "";
-      if ((now === last && tries > 1) || ++tries > 60) done(true);
-      else { last = now; setTimeout(tick, 40); }
+      still = now === last ? still + 1 : 0;
+      last = now;
+      if (still >= 10 || ++tries > 150) done(true);
+      else requestAnimationFrame(tick);
     };
     tick();
   })`);
@@ -279,7 +282,7 @@ describe("the talk box and adding a number", { skip: SKIP, timeout: 180000 }, ()
       await tab.send("Emulation.setEmulatedMedia", { media: "" });
     }
     // At the bottom, in the middle of the spec's column, clear of the device; and clear of the
-    // part's row, which the window scrolled up over it.
+    // part's row, which the spec scrolled up over it.
     const r = await box(".fm-ask");
     const spec = await box(".fm-spec");
     const device = await box(".fm-device");
@@ -1024,6 +1027,98 @@ describe("the talk box and adding a number", { skip: SKIP, timeout: 180000 }, ()
     await press('.fm-row[data-row="2"] .fm-item .fm-undo');
     await tab.until(`!document.querySelector(".fm-bar")`);
     assert.ok(Math.abs((await box(".fm-ask")).bottom - (812 - 16)) <= 1);
+  });
+
+  test("with the spec under the device, the box stays over the spec however long the talk, the part's first line clear above it, and covers none of the wireframe; so does it over the bar", async () => {
+    for (const [width, height] of [[600, 900], [390, 844]]) {
+      await fresh("#S-01", width, height);
+      const at = "2026-12-10T09:00:00.000Z";
+      p.write(TALK, `${JSON.stringify({ talk: Array.from({ length: 8 }, (_, i) => ({ id: i + 1, at, screen: "S-01", part: "2", memo: `Question ${i + 1}: does it save a draft too, and what does it say then?`, replies: [{ at, text: "No: only what is saved, and it says so in a line under the button." }] })) })}\n`);
+      await open(`${served}#S-01`, width, height);
+      const clear = async (what) => {
+        await settle(".fm-ask");
+        await settle('.fm-row[data-row="2"]');
+        const [ask, spec, stage, head, number] = await Promise.all([".fm-ask", ".fm-spec", ".fm-stage", '.fm-row[data-row="2"] .fm-row-head', badge(2)].map(box));
+        assert.ok(ask.top >= spec.top && stage.bottom <= spec.top, `${what}: box from ${ask.top}, spec from ${spec.top}, the device's pane to ${stage.bottom}`);
+        assert.ok(head.top >= spec.top && head.bottom <= ask.top, `${what}: the row's first line from ${head.top} to ${head.bottom}, box from ${ask.top}`);
+        assert.ok(number.bottom <= stage.bottom, `${what}: the badge to ${number.bottom}, the pane to ${stage.bottom}`);
+        return ask;
+      };
+      await mark();
+      await press(badge(2));
+      await tab.until(`document.querySelectorAll(".fm-talk-ai").length === 8`);
+      const alone = await clear(`${width} wide`);
+      // With the bar there too, the box is above it.
+      await tab.eval(`document.querySelector('.fm-row[data-row="1"] .fm-item .fm-edit').focus(), true`);
+      await tab.eval(`document.execCommand("selectAll"), true`);
+      await tab.send("Input.insertText", { text: "Plan name" });
+      await enter();
+      await tab.until(`document.querySelector(".fm-bar")`);
+      await press(".fm-ask-close");
+      await press(badge(2));
+      const above = await clear(`${width} wide, with the bar`);
+      assert.ok(above.bottom <= (await box(".fm-bar")).top && above.height < alone.height, `box to ${above.bottom}, ${above.height} tall, ${alone.height} without the bar`);
+    }
+  });
+
+  test("the box grown over the part's first line, by the talk coming after the press, by lines written or by an answer, leaves it clear above it again; a spec scrolled on from it stays where it is", async () => {
+    // The talk held back until the page is let have it, from before its own script runs.
+    const { identifier } = await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+      const real = window.fetch;
+      const allowed = new Promise((done) => { window.letTalk = done; });
+      window.fetch = (url, options) => (String(url).includes("/__fermata/talk") ? allowed.then(() => real(url, options)) : real(url, options));
+    })();` });
+    const at = "2026-12-10T09:00:00.000Z";
+    const answer = Array.from({ length: 12 }, (_, i) => `Line ${i + 1} of what it keeps.`).join("\n");
+    // The page with one question asked about part n, and its badge pressed.
+    const asked = async (n, replies, width, height) => {
+      await fresh("#S-01", width, height);
+      p.write(TALK, `${JSON.stringify({ talk: [{ id: 1, at, screen: "S-01", part: String(n), memo: "What does it keep?", replies }] })}\n`);
+      await open(`${served}#S-01`, width, height);
+      await mark();
+      await press(badge(n));
+    };
+    const line = (n) => `.fm-row[data-row="${n}"] .fm-row-head`;
+    const clear = async (what) => {
+      await settle(".fm-ask");
+      await settle(line(1));
+      const [ask, spec, head] = await Promise.all([".fm-ask", ".fm-spec", line(1)].map(box));
+      assert.ok(head.top >= spec.top + 24 && head.bottom <= ask.top, `${what}: the first line from ${head.top} to ${head.bottom}, the spec from ${spec.top}, the box from ${ask.top}`);
+      return { ask, head };
+    };
+    try {
+      for (const [width, height] of [[600, 900], [390, 844]]) {
+        // While the row is still on its way into view.
+        await asked(1, [{ at, text: answer }], width, height);
+        await tab.eval(`letTalk(), true`);
+        await tab.until(`document.querySelector(".fm-talk-ai")`);
+        await clear(`${width} wide, the talk late`);
+
+        await asked(1, [], width, height);
+        const { head: first } = await clear(`${width} wide, no talk yet`);
+        await write("And the draft?\nAnd a copy?\nAnd the name?");
+        await clear(`${width} wide, lines written`);
+        await tab.eval(`letTalk(), true`);
+        await serve("--reply", "1", answer, "fermata");
+        await tab.until(`document.querySelector(".fm-talk-ai")`);
+        const { ask } = await clear(`${width} wide, an answer`);
+        assert.ok(first.bottom > ask.top - 8, `where its first line was, to ${first.bottom}, the box is now, from ${ask.top}, or 8px from it`);
+
+        // Read on from it, at the spec's start: its first line is under the box already.
+        await asked(3, [], width, height);
+        await settle(line(3));
+        await tab.eval(`document.querySelector(".fm-spec").scrollTop = 0, true`);
+        await settle(line(3));
+        assert.ok((await box(line(3))).bottom > (await box(".fm-ask")).top);
+        await tab.eval(`letTalk(), true`);
+        await serve("--reply", "1", answer, "fermata");
+        await tab.until(`document.querySelector(".fm-talk-ai")`);
+        await settle(line(3));
+        assert.equal(await tab.eval(`document.querySelector(".fm-spec").scrollTop`), 0, `${width} wide, read on`);
+      }
+    } finally {
+      await tab.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    }
   });
 
   test("--done's reload keeps what was written and not sent in every box, those closed and another screen's too; a number to add's goes to its part once the AI has written it", async () => {

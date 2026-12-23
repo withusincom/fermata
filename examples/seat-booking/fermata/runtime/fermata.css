@@ -208,20 +208,18 @@ body {
    is-beside: the device on the left, the spec on the right, at most 760px wide: a phone 48px from
               it at its own size, the spec 360px wide at least; a desktop 40px from it, its
               wireframe shown smaller (--fm-zoom, fermata.js) to leave the spec at least
-              clamp(440px, 34vw, 520px). The window
-              scrolls the spec, and the toolbar with the device stays in view under the line at the
-              window's top (sticky, at --fm-stage-top: fermata.js moves it on a stage taller than
-              the window leaves it, smoothly unless the user asks for less motion).
-   is-under:  the spec under the device, as wide as on a page beside it: on a page 640px wide or
-              narrower, or for a desktop whose wireframe can't fit beside the spec at 60% of its
-              size or more, or is asked for at its own.
-   Both start at the page's top, and the page is as tall as what it holds. */
+              clamp(440px, 34vw, 520px).
+   is-under:  the spec under the device: on a page 640px wide or narrower, or for a desktop whose
+              wireframe can't fit beside the spec at 60% of its size or more, or is asked for at
+              its own.
+   As here, the page is as tall as what it holds and the window scrolls it: the overview, and a
+   window lower than 480px. In any other the two scroll in panes of their own (panes, below). */
 @media screen {
   html:not(.fm-look) body { display: flex; flex-direction: column; min-height: 100vh; }
   html:not(.fm-look) body > .fm-page { width: 100%; }
   .fm-page.is-beside { flex-wrap: nowrap; }
-  .fm-page.is-beside .fm-stage { flex: none; position: sticky; top: var(--fm-stage-top, 24px); transition: top 0.2s ease; }
-  .fm-page.is-beside .fm-spec { flex: 0 1 760px; max-width: 760px; margin-bottom: var(--fm-stage-room, 0px); }
+  .fm-page.is-beside .fm-stage { flex: none; }
+  .fm-page.is-beside .fm-spec { flex: 0 1 760px; max-width: 760px; }
   .fm-page.is-desktop.is-beside { column-gap: 40px; }
   .fm-page.is-desktop.is-beside .fm-spec { flex: 1 1 0; }
   .fm-page.is-under { flex-direction: column; flex-wrap: nowrap; align-items: center; }
@@ -241,9 +239,6 @@ body {
     font-size: calc(12px * var(--fm-up-text, 1));
   }
   .fm-page.is-zoomed .fm-badge.is-open::before { transform: scale(var(--fm-up, 1)); transform-origin: 100% 0; }
-}
-@media screen and (prefers-reduced-motion: reduce) {
-  .fm-page.is-beside .fm-stage { transition: none; }
 }
 
 /* ---------- the toolbar: Spec | Live (serve.mjs --app), then the states, above the device, and last
@@ -636,10 +631,11 @@ body {
 }
 .fm-desc { margin: 12px 0 0 calc(var(--fm-badge) + var(--fm-row-gap)); } /* set in past its number */
 .fm-desc:empty { display: none; }
-/* While its block shows, a part's first line stays at the window's top, under the line that stays
-   there (--fm-stick, fermata.js); the next part's takes its place as its block comes up. On the
-   table's ground, or the picked block's, as wide as the block, so what scrolls under it doesn't
-   show; what takes the focus under it scrolls clear of it. Printed, every line where it falls. */
+/* While its block shows, a part's first line stays at the top of the spec's pane, or of the window,
+   under the line that stays there (--fm-stick, fermata.js); the next part's takes its place as its
+   block comes up. On the table's ground, or the picked block's, as wide as the block, so what
+   scrolls under it doesn't show; what takes the focus under it scrolls clear of it. Printed, every
+   line where it falls. */
 @media screen {
   .fm-row-head {
     position: sticky;
@@ -991,7 +987,7 @@ span.fm-lines,
   cursor: pointer;
 }
 .fm-ask-send:focus-visible { outline: 2px solid var(--fm-muted); outline-offset: 2px; }
-/* While it is open, the page scrolls its last lines up clear of it. */
+/* While it is open, the page scrolls its last lines up clear of it (in panes, the spec: below). */
 @media screen {
   .fm-asking .fm-page { padding-bottom: max(64px, var(--fm-island, 0px)); }
 }
@@ -1141,10 +1137,10 @@ textarea.wf-input {
   :root { --fm-muted: #6b6b6b; }
 
   /* The line at the window's top: the screens' tabs, or the entry pages, whose line stays there as
-     the tabs do; the selected one's panel scrolls away under it. On it, the spec's title first,
-     which opens the overview, a short rule after it; last, at its right end, the current screen's
-     id and name once its head has scrolled up under the line (fermata.js, markHere). As tall as
-     the line's tabs. */
+     the tabs do; the selected one's panel stays under it, or, where the window scrolls the page,
+     scrolls away under it. On it, the spec's title first, which opens the overview, a short rule
+     after it; last, at its right end, the current screen's id and name once its head has scrolled
+     out of view (fermata.js, markHere). As tall as the line's tabs. */
   .fm-entries { position: sticky; top: 0; z-index: 10; margin: 0; padding: 4px max(32px, calc((100% - var(--fm-max)) / 2 + 32px)) 0; background: var(--fm-bg); }
   .fm-doc {
     display: block;
@@ -1409,6 +1405,125 @@ textarea.wf-input {
   .fm-tabs, .fm-flows { padding: 0 16px; }
   .fm-page { gap: 32px; padding: 16px 16px 48px; }
   .fm-row { --fm-row-x: 10px; }
+}
+
+/* ---------- panes: on screen, in a window 480px high or more ---------- */
+
+/* The page is as tall as the window: the menus stay at its top, and under them the device and the
+   spec each scroll in a pane of its own (a unit with no screen: the page), what is at a pane's end
+   scrolling clear of the talk box and the bar (--fm-island, fermata.js). Neither the overview nor
+   look mode, each as tall as what it holds. */
+.fm-island-grip { display: none; }
+@media screen and (min-height: 480px) {
+  html:not(.fm-look, .fm-at-overview) body { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+  body > :is(.fm-tabs, .fm-entries, .fm-flows) { flex: none; }
+  /* The cards on one row, however many lead here or on from here, so the menus stay as low as that:
+     the row scrolls sideways, and the current screen stays in it, on the row's ground. */
+  .fm-col { flex: 0 1 auto; flex-direction: row; min-width: min-content; }
+  .fm-col > .fm-card { flex: 0 1 320px; min-width: 230px; }
+  .fm-now { position: sticky; right: 0; left: 0; z-index: 1; box-shadow: 0 0 0 12px var(--fm-paper); }
+
+  html:not(.fm-look) body > .fm-page { flex: 1 1 auto; min-height: 0; padding-top: 0; padding-bottom: 0; overflow: hidden; }
+  .fm-page.is-phone { --fm-device: 375px; }
+  .fm-page.is-desktop { --fm-device: calc(1021px * var(--fm-zoom, 1) + 3px); }
+
+  /* The device's pane, its toolbar staying at its top on the page's ground. 12px round the device
+     for the boxes that reach out of it. */
+  .fm-page:is(.is-beside, .is-under) .fm-stage {
+    padding: 0 12px 24px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scroll-padding: 64px 0 24px;
+    scrollbar-width: thin;
+  }
+  .fm-page:is(.is-beside, .is-under) .fm-stage-head {
+    position: sticky;
+    top: 0;
+    left: -12px;
+    z-index: 5;
+    margin: 0 -12px;
+    padding: 24px 12px 10px;
+    background: var(--fm-bg);
+  }
+  .fm-page:is(.is-beside, .is-under) .fm-tools { width: var(--fm-device); min-width: 0; max-width: 100%; margin-bottom: 0; }
+  /* The spec's: a scrollbar's room kept, so its lines don't break anew as one comes. */
+  .fm-page .fm-spec { scrollbar-gutter: stable; scrollbar-width: thin; }
+  .fm-page:focus, .fm-page > :focus { outline: none; } /* a pane the keys scroll (fermata.js) */
+
+  /* Beside each other: a scrollbar stands in the gap between them, in 16px kept for it, so it takes
+     nothing from the device. */
+  .fm-page.is-beside .fm-stage { width: calc(var(--fm-device) + 40px); max-width: none; max-height: 100%; margin: 0 -28px 0 -12px; }
+  .fm-page.is-beside .fm-spec { --fm-stick: 0px; height: 100%; padding-bottom: max(64px, var(--fm-island, 0px)); overflow: hidden auto; overscroll-behavior: contain; scroll-padding-bottom: var(--fm-island, 0px); }
+  .fm-page:is(.is-beside, .is-none) .fm-own { margin-top: 24px; }
+
+  /* A unit with no screen: the page scrolls, from anywhere on it. */
+  html:not(.fm-look) body > .fm-page.is-none { max-width: none; overflow: hidden auto; overscroll-behavior: contain; scroll-padding-bottom: var(--fm-island, 0px); scrollbar-gutter: stable; scrollbar-width: thin; }
+  .fm-page.is-none .fm-spec { --fm-stick: 0px; padding-bottom: max(64px, var(--fm-island, 0px)); }
+
+  /* The spec under the device: an island at the window's bottom, clear of its sides, and all of the
+     device scrolls into view above it, sideways too. */
+  html:not(.fm-look) body > .fm-page.is-under { gap: 0; max-width: none; padding: 0; }
+  .fm-page.is-under .fm-stage { flex: 1 1 0; width: 100%; min-height: 0; overflow: auto; }
+  .fm-page.is-under :is(.fm-tools, .fm-device) { margin-right: auto; margin-left: auto; }
+  .fm-page.is-under .fm-device.is-desktop { max-width: none; }
+  .fm-page.is-under .fm-spec {
+    --fm-stick: 24px; /* the grip's height */
+    width: min(880px, calc(100% - 24px));
+    max-width: none;
+    max-height: min(38vh, 360px);
+    max-height: min(38dvh, 360px);
+    margin: 8px 0 12px;
+    padding-bottom: var(--fm-island, 0px);
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scroll-padding-bottom: var(--fm-island, 0px);
+    border: 1px solid var(--fm-line);
+    border-radius: 16px;
+    background: var(--fm-paper);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
+  }
+  .fm-page.is-under .fm-own { padding-top: 4px; }
+  .fm-page.is-under .fm-table { margin-top: 0; border-width: 1px 0 0; }
+  /* Its grip, at its top: pressed, it folds to its first line, and back. */
+  .fm-page.is-under .fm-island-grip {
+    display: flex;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    background: var(--fm-paper);
+    cursor: pointer;
+  }
+  .fm-island-grip::before { content: ""; width: 36px; height: 4px; border-radius: 2px; background: var(--fm-line); }
+  .fm-island-grip:hover::before { background: var(--fm-muted); }
+  .fm-island-grip:focus-visible { outline: 2px solid var(--fm-muted); outline-offset: -4px; border-radius: 16px; }
+  /* Folded, it stands clear of the talk box and the bar, which would cover it whole. */
+  .fm-page.is-under .fm-spec.is-folded { margin-bottom: max(12px, var(--fm-island, 0px)); padding-bottom: 0; overflow: hidden; }
+  .fm-page.is-under .is-folded :is(.fm-own > .fm-desc, .fm-table) { display: none; }
+  .fm-page.is-under .is-folded .fm-own { height: 31px; margin-top: -5px; padding-top: 0; padding-bottom: 0; }
+  .fm-page.is-under .is-folded .fm-island-grip { background: none; } /* the id's "?" reaches up into it */
+  .fm-page.is-under .is-folded .fm-head-text { flex-wrap: nowrap; }
+  .fm-page.is-under .is-folded h1 { overflow: hidden; font-size: 15px; line-height: 24px; text-overflow: ellipsis; white-space: nowrap; }
+  .fm-page.is-under .is-folded .fm-head-meta { flex: none; }
+
+  /* A narrow or a low window: the menus lower, a card its id and name on one line. */
+  @media (max-width: 720px), (max-height: 679px) {
+    .fm-goal, .fm-path :is(.fm-thumb, .fm-cue, .fm-now-purpose) { display: none; }
+    .fm-path { flex-direction: row; align-items: center; padding: 8px 12px; }
+    .fm-path-arrow { transform: none; }
+    .fm-col { flex: none; }
+    .fm-now, .fm-col > .fm-card { flex: none; min-width: 0; max-width: 220px; padding: 3px 10px; }
+    .fm-now .fm-card-head { font-size: 13px; }
+    .fm-page:is(.is-beside, .is-under) .fm-stage-head { padding-top: 12px; }
+    .fm-page:is(.is-beside, .is-none) .fm-own { margin-top: 12px; }
+  }
+  /* Lower still, with the spec under it, the device takes the toolbar's room as it scrolls. */
+  @media (max-height: 599px) { .fm-page.is-under .fm-stage-head { position: static; } }
 }
 
 /* Printed: the states above the device, as they show; not Spec | Live, nor a toolbar with no states. */

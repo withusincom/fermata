@@ -607,12 +607,13 @@ describe("notes on the spec page", { skip: SKIP, timeout: 180000 }, () => {
   });
 
   // The bar stays at the window's bottom right, over the spec. A question at the end of a screen's
-  // table, the spec scrolled to its end and the page to its bottom, in a window 1280 by 800: no part
-  // of its choices or of the line to write in is under the bar. Last, as it adds a question to S-02.
-  test("the bar leaves the last question of a screen clear, the spec and the page scrolled to their ends: each choice and the line to write in, at its left, middle and right", async () => {
+  // table, the spec scrolled to its end, in a window 1280 by 800 and, the spec under the device, in
+  // one 600 wide: no part of its choices or of the line to write in is under the bar. Last, as it
+  // adds a question to S-02.
+  for (const width of [1280, 600]) test(`the bar leaves the last question of a screen clear, the spec scrolled to its end in a window ${width}px wide: each choice and the line to write in, at its left, middle and right`, async () => {
     const BACK_Q = { text: "Back to the plans, or to where it came from?", choices: ["To the plans (Recommended)", "To where it came from"] };
     p.edit("fermata/screens/S-02.js", 'go: "S-01", from: "app/saved.js:15" }', `go: "S-01", unsure: ${q(BACK_Q)}, from: "app/saved.js:15" }`);
-    await tab.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
     try {
       await open(`${file}#S-02`);
       await tab.eval("localStorage.clear(), true");
@@ -622,7 +623,6 @@ describe("notes on the spec page", { skip: SKIP, timeout: 180000 }, () => {
       await tab.eval(`(() => {
         const spec = document.querySelector(".fm-spec");
         spec.scrollTop = spec.scrollHeight;
-        scrollTo(0, document.documentElement.scrollHeight);
         return true;
       })()`);
       await sleep(100);

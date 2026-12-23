@@ -1,9 +1,10 @@
 // Reading a long desktop spec (../fixtures/desk: a screen of 28 parts and 12 ways in, and a form
 // taller than a laptop's window) on the spec page in a browser, at a laptop's windows, a large
-// screen's and a phone's: nothing scrolls on its own but the window; the device and the spec never
-// meet, the spec 440px wide or more beside the device; every badge on a wireframe shown smaller
-// takes its press, which picks its row; a device taller than the window shows its top first, and
-// picking any row brings its badge into view with the row; the talk box covers neither; the ways in
+// screen's and a phone's: the window doesn't scroll, the device and the spec do, each in its pane,
+// and the two never meet, the spec 440px wide or more beside the device; every badge on a wireframe
+// shown smaller takes its press, which picks its row; a device taller than its pane shows its top
+// first, goes along as the spec is read, and picking any row brings its badge into view with the
+// row; the talk box covers neither; the ways in
 // past five wait behind a line that shows them where they are; every value of a screen starts on
 // one line, and a part's texts on four at most. The user's wish for less motion is kept. One
 // browser for the whole file.
@@ -39,13 +40,18 @@ describe("reading a long desktop spec", { skip: SKIP, timeout: 300000 }, () => {
     await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key: name, code, windowsVirtualKeyCode: keyCode, ...text });
     await tab.send("Input.dispatchKeyEvent", { type: "keyUp", key: name, code, windowsVirtualKeyCode: keyCode });
   };
+  // Once the page has drawn what a scroll or a press changed.
+  const frames = () => tab.eval(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`);
   const click = async ({ x, y }) => {
     for (const type of ["mousePressed", "mouseReleased"]) await tab.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
   };
-  // The line at the window's top, the talk box's top (or the window's bottom), and badge n's and
-  // row n's boxes; whether nothing covers the badge's middle, and whether the row is picked.
+  // What shows of the device's pane, under its toolbar, and of the spec's, under its grip and over
+  // the talk box, and badge n's and row n's boxes; whether nothing covers the badge's middle, and
+  // whether the row is picked.
   const where = (n) => tab.eval(`(() => {
-    const line = (document.querySelector(".fm-tabs") || document.querySelector(".fm-entries")).getBoundingClientRect().bottom;
+    const at = (selector) => document.querySelector(selector).getBoundingClientRect();
+    const spec = at(".fm-spec");
+    const from = Math.max(spec.top, at(".fm-island-grip").bottom);
     const ask = document.querySelector(".fm-ask");
     const a = ask ? ask.getBoundingClientRect() : null;
     const el = [...document.querySelectorAll(".fm-badges .fm-badge")].find((b) => b.textContent === ${q(String(n))});
@@ -55,8 +61,8 @@ describe("reading a long desktop spec", { skip: SKIP, timeout: 300000 }, () => {
     const meets = (r) => Boolean(a) && a.left < r.right && a.right > r.left && a.top < r.bottom && a.bottom > r.top;
     return {
       badge: b && { top: b.top, bottom: b.bottom, x: b.left + b.width / 2, y: b.top + b.height / 2, width: b.width,
-        shows: b.top >= line && b.bottom <= innerHeight, hit: document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2) === el, covered: meets(b) },
-      row: { shows: head.top >= line - 0.5 && head.bottom <= (a ? a.top : innerHeight) + 0.5, covered: meets(head), picked: row.classList.contains("is-picked") },
+        shows: b.top >= at(".fm-stage-head").bottom && b.bottom <= at(".fm-stage").bottom, hit: document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2) === el, covered: meets(b) },
+      row: { shows: head.top >= from - 0.5 && head.bottom <= Math.min(a ? a.top : innerHeight, spec.bottom) + 0.5, covered: meets(head), picked: row.classList.contains("is-picked") },
     };
   })()`);
 
@@ -82,19 +88,19 @@ describe("reading a long desktop spec", { skip: SKIP, timeout: 300000 }, () => {
   });
 
   for (const [width, height] of SIZES) {
-    test(`at ${width}×${height}: nothing scrolls on its own but the window, the device and the spec never meet, and beside the device the spec is 440 to 760px wide`, async () => {
+    test(`at ${width}×${height}: the window doesn't scroll, only the device's pane and the spec's; the two never meet, and beside the device the spec is 440 to 760px wide`, async () => {
       for (const hash of ["#S-04", "#S-15", "#S-01"]) {
         await open(width, height, hash);
         for (const y of [0, 900, 2400]) {
-          await tab.eval(`scrollTo(0, ${y}), true`);
+          await tab.eval(`document.querySelector(".fm-spec").scrollTop = ${y}, document.querySelector(".fm-stage").scrollTop = ${y}, true`);
           const got = await tab.eval(`(() => {
             const inner = [...document.querySelectorAll("body *")].filter((el) => /auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1 && el.getClientRects().length);
             const a = document.querySelector(".fm-stage").getBoundingClientRect();
             const b = document.querySelector(".fm-spec").getBoundingClientRect();
             const meet = Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0;
-            return { inner: inner.map((el) => el.className), meet, beside: document.querySelector(".fm-page").classList.contains("is-beside"), spec: b.width, fits: b.left >= 0 && b.right <= innerWidth };
+            return { inner: inner.map((el) => el.className), window: document.documentElement.scrollHeight - innerHeight, meet, beside: document.querySelector(".fm-page").classList.contains("is-beside"), spec: b.width, fits: b.left >= 0 && b.right <= innerWidth };
           })()`);
-          assert.deepEqual(got.inner, [], `${hash} scrolled to ${y}`);
+          assert.deepEqual([got.inner.filter((name) => !["fm-stage", "fm-spec"].includes(name)), got.inner.includes("fm-spec"), got.window], [[], true, 0], `${hash} scrolled to ${y}`);
           assert.equal(got.meet, false, `${hash} scrolled to ${y}: the device and the spec meet`);
           assert.equal(got.fits, true, `${hash}: the spec runs past the window`);
           if (got.beside) assert.ok(got.spec >= 440 && got.spec <= 760, `${hash}: the spec ${got.spec} wide`);
@@ -108,8 +114,6 @@ describe("reading a long desktop spec", { skip: SKIP, timeout: 300000 }, () => {
     test(`at ${width}×${height}, on the wireframe shown smaller, nothing covers any badge, at least 16px across with an 11px number, and a press on it picks its row and brings the row into view, the badge still in view and clear of the talk box`, async () => {
       await open(width, height, "#S-04");
       assert.ok(await tab.eval(`parseFloat(document.querySelector(".fm-page").style.getPropertyValue("--fm-zoom")) < 1`));
-      // The stage stuck under the line, where all of it shows.
-      await tab.eval("scrollTo(0, 500), true");
       const numbers = await tab.eval(`[...document.querySelectorAll(".fm-badges .fm-badge")].filter((b) => !b.hidden).map((b) => b.textContent)`);
       assert.equal(numbers.length, 27);
       const sizes = await tab.eval(`[...document.querySelectorAll(".fm-badges .fm-badge")].filter((b) => !b.hidden).map((b) => {
@@ -118,6 +122,7 @@ describe("reading a long desktop spec", { skip: SKIP, timeout: 300000 }, () => {
       })`);
       for (const [across, text] of sizes) assert.ok(across >= 16 && text >= 11 - 0.01, `a badge ${across}px across, its number ${text}px`);
       for (const n of numbers) {
+        await tab.eval(`[...document.querySelectorAll(".fm-badges .fm-badge")].find((b) => b.textContent === ${q(n)}).scrollIntoView({ block: "nearest" }), true`);
         const before = await where(n);
         assert.ok(before.badge.shows && before.badge.hit, `badge ${n} before: ${q(before.badge)}`);
         await click(before.badge);
@@ -126,60 +131,97 @@ describe("reading a long desktop spec", { skip: SKIP, timeout: 300000 }, () => {
         assert.deepEqual([after.row.shows, after.row.covered, after.badge.shows, after.badge.hit, after.badge.covered], [true, false, true, true, false], `badge ${n} pressed: ${q(after)}`);
         await key("Escape", "Escape", 27);
         await tab.until(`!document.querySelector(".fm-ask")`);
+        await frames(); // the spec may take back the box's room, and the device goes with it
       }
     });
   }
 
   for (const [width, height] of [[1280, 800], [1440, 900], [1920, 1080]]) {
-    test(`at ${width}×${height}, a device taller than the window shows its top first, and picking any row from the keyboard brings its badge into view with the row, clear of the talk box`, async () => {
+    test(`at ${width}×${height}, a device taller than its pane shows its top first, and picking any row from the keyboard brings its badge into view with the row, clear of the talk box; so does reading on`, async () => {
       await open(width, height, "#S-15");
       const first = await tab.eval(`(() => {
-        const line = document.querySelector(".fm-entries").getBoundingClientRect().bottom;
-        const stage = document.querySelector(".fm-stage").getBoundingClientRect();
-        return { top: stage.top, line, tall: stage.height > innerHeight - line - 48, duration: getComputedStyle(document.querySelector(".fm-stage")).transitionDuration };
+        const stage = document.querySelector(".fm-stage");
+        return { top: document.querySelector(".fm-device").getBoundingClientRect().top, tools: document.querySelector(".fm-stage-head").getBoundingClientRect().bottom, tall: stage.scrollHeight > stage.clientHeight };
       })()`);
-      assert.ok(first.tall, "taller than the window leaves it");
-      assert.ok(first.top > first.line && first.top < height / 2, `its top at ${first.top}`);
-      assert.equal(first.duration, "0s", "no motion asked for: it moves at once");
+      assert.ok(first.tall, "taller than its pane");
+      assert.ok(first.top >= first.tools && first.top < height / 2, `its top at ${first.top}`);
       const rows = await tab.eval(`[...document.querySelectorAll(".fm-table > .fm-row")].map((row) => row.getAttribute("data-row"))`);
       for (const n of rows) {
         // Tab to the row's number, as the keyboard reaches it, and press Enter.
         await tab.eval(`document.querySelector('.fm-row[data-row="${n}"] .fm-num').focus(), true`);
         await key("Enter", "Enter", 13);
         await tab.until(`document.querySelector('.fm-row[data-row="${n}"]').classList.contains("is-picked") && document.querySelector(".fm-ask")`);
-        await tab.until(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`);
+        await frames();
         const got = await where(n);
         assert.deepEqual([got.row.shows, got.row.covered, got.badge.shows, got.badge.hit, got.badge.covered], [true, false, true, true, false], `row ${n}: ${q(got)}`);
         await key("Escape", "Escape", 27);
         await tab.until(`!document.querySelector(".fm-ask")`);
+        await frames(); // the spec may take back the box's room, and the device goes with it
       }
-      // Read down the spec to its end: the device's bottom comes into view.
-      await tab.eval("scrollTo(0, document.documentElement.scrollHeight), true");
-      await tab.until(`document.querySelector(".fm-device").getBoundingClientRect().bottom <= innerHeight`);
+      // Read down the spec to its end, the last part's badge comes into view; back at its start,
+      // the device's top.
+      await tab.eval(`document.querySelector(".fm-spec").scrollTop = 1e5, true`);
+      await frames();
+      const last = await where(rows.at(-1));
+      assert.deepEqual([last.badge.shows, last.badge.hit], [true, true], `read to the end: ${q(last)}`);
+      await tab.eval(`document.querySelector(".fm-spec").scrollTop = 0, true`);
+      await frames();
+      assert.equal(await tab.eval(`document.querySelector(".fm-stage").scrollTop`), 0);
     });
   }
 
-  test("with motion allowed, the stage moves smoothly; asked for less, at once", async () => {
+  test("with motion allowed, the stage goes along smoothly; asked for less, at once", async () => {
+    // As the spec is read to its end, how the stage is told to scroll and where to, and where it is,
+    // frame by frame. Told smoothly, it goes at once all the same where the system has animations
+    // off, as Windows Server does: so what it is told is checked, and what frames there are between.
+    const steps = () => tab.eval(`new Promise((done) => {
+      const stage = document.querySelector(".fm-stage");
+      const { scrollTo } = stage;
+      const told = [];
+      const seen = [];
+      stage.scrollTo = (to) => { told.push([to.behavior, Math.round(to.top)]); scrollTo.call(stage, to); };
+      const end = performance.now() + 1500;
+      const tick = () => {
+        const at = Math.round(stage.scrollTop);
+        if (at !== seen.at(-1)) seen.push(at);
+        if (performance.now() < end) requestAnimationFrame(tick);
+        else done({ told, seen });
+      };
+      document.querySelector(".fm-spec").scrollTop = 1e5;
+      tick();
+    })`);
     await open(1280, 800, "#S-15", { motion: true });
-    assert.notEqual(await tab.eval(`getComputedStyle(document.querySelector(".fm-stage")).transitionDuration`), "0s");
+    const smooth = await steps();
+    await open(1280, 800, "#S-15");
+    const atOnce = await steps();
+    const to = atOnce.seen.at(-1);
+    assert.deepEqual([smooth.told, atOnce.told], [[["smooth", to]], [["instant", to]]]);
+    assert.deepEqual(atOnce.seen, [0, to], "at once");
+    assert.deepEqual([smooth.seen[0], smooth.seen.at(-1)], [0, to], "smoothly, to the same place");
+    assert.ok(smooth.seen.every((at, i) => i === 0 || at > smooth.seen[i - 1]), `smoothly, never back: ${q(smooth.seen)}`);
   });
 
-  test("on a phone's window, picking a row from the table leaves it clear of the talk box", async () => {
+  test("on a phone's window, picking a row from the table, or its badge, leaves it clear of the talk box, and its badge in view above the spec", async () => {
     await open(390, 844, "#S-04");
     for (const n of ["4", "16", "24"]) {
-      await tab.eval(`(() => { const el = document.querySelector('.fm-row[data-row="${n}"] .fm-num'); el.scrollIntoView({ block: "end" }); scrollBy(0, 40); return true; })()`);
+      await tab.eval(`(() => { const el = document.querySelector('.fm-row[data-row="${n}"] .fm-num'); el.scrollIntoView({ block: "end" }); document.querySelector(".fm-spec").scrollBy(0, 40); return true; })()`);
       const at = await tab.eval(`(() => { const r = document.querySelector('.fm-row[data-row="${n}"] .fm-num').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
       await click(at);
       await tab.until(`document.querySelector('.fm-row[data-row="${n}"]').classList.contains("is-picked") && document.querySelector(".fm-ask")`);
+      await frames();
+      const from = await where(n);
+      assert.deepEqual([from.row.shows, from.row.covered, from.badge.shows, from.badge.hit], [true, false, true, true], `row ${n} pressed: ${q(from)}`);
       // A badge pressed instead: its row to the middle, over the talk box.
       await key("Escape", "Escape", 27);
       await tab.until(`!document.querySelector(".fm-ask")`);
-      await tab.eval("scrollTo(0, 0), true");
+      await tab.eval(`document.querySelector(".fm-spec").scrollTop = 0, true`);
+      await frames(); // the device goes with it
       const badge = await tab.eval(`(() => { const b = [...document.querySelectorAll(".fm-badges .fm-badge")].find((e) => e.textContent === ${q(n)}); b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
       await click(badge);
       await tab.until(`document.querySelector('.fm-row[data-row="${n}"]').classList.contains("is-picked") && document.querySelector(".fm-ask")`);
+      await frames();
       const got = await where(n);
-      assert.deepEqual([got.row.shows, got.row.covered], [true, false], `row ${n}: ${q(got.row)}`);
+      assert.deepEqual([got.row.shows, got.row.covered, got.badge.shows, got.badge.hit], [true, false, true, true], `badge ${n} pressed: ${q(got)}`);
       await key("Escape", "Escape", 27);
       await tab.until(`!document.querySelector(".fm-ask")`);
     }
@@ -260,7 +302,6 @@ describe("reading a long desktop spec", { skip: SKIP, timeout: 300000 }, () => {
   test("on the wireframe shown smaller, + tints the element under the pointer where it is, and a part picked from its row has a box round each of its elements, as far out as at its own size", async () => {
     for (const [width, height] of [[1280, 800], [1440, 900]]) {
       await open(width, height, "#S-04");
-      await tab.eval("scrollTo(0, 500), true");
       const zoom = await tab.eval(`parseFloat(document.querySelector(".fm-page").style.getPropertyValue("--fm-zoom"))`);
       assert.ok(zoom < 1, `at ${zoom}`);
       await tab.eval(`document.querySelector(".fm-add").click(), true`);
