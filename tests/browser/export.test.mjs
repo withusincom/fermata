@@ -201,17 +201,16 @@ describe("export.mjs on a spec", { skip: SKIP, timeout: 4 * RUN_MS }, () => {
 
   before(async () => {
     p = project("spec");
-    // SVGs of a screen and a state the spec doesn't have, for the whole run to remove, and one the
-    // user put there, for it to keep.
-    p.write("fermata/export/svg/S-99.svg", "<svg/>");
-    p.write("fermata/export/svg/S-02--gone.svg", "<svg/>");
+    // SVGs of screens and states the spec doesn't have, named S-NN and by area, for the whole run
+    // to remove, and one the user put there, for it to keep.
+    for (const name of ["S-99", "S-02--gone", "AUTH-99", "SEAT-02--gone"]) p.write(`fermata/export/svg/${name}.svg`, "<svg/>");
     p.write("fermata/export/svg/custom-edited.svg", EDITED);
     before1 = snapshot(p.root);
     whole = await exporter(["fermata"], p.root);
     after1 = snapshot(p.root);
     kept = readdirSync(svgDir()).includes("custom-edited.svg") ? svgOf("custom-edited.svg") : null;
     first = new Map(readdirSync(svgDir()).filter((name) => name !== "custom-edited.svg").map((name) => [name, svgOf(name)]));
-    p.write("fermata/export/svg/S-99.svg", "<svg/>");
+    for (const name of ["S-99", "AUTH-99"]) p.write(`fermata/export/svg/${name}.svg`, "<svg/>");
     scoped = await exporter(["fermata", "--feature", "Save a plan"], p.root);
     read = await reader();
   });
@@ -326,10 +325,10 @@ describe("export.mjs on a spec", { skip: SKIP, timeout: 4 * RUN_MS }, () => {
     assert.equal((text.match(/\/Dest \/fx-S-01\b/g) || []).length, 3);
     assert.ok(!text.includes("/Dest /fx-S-04"));
     assert.equal(scoped.browsers, 1);
-    // The whole spec's PDF, the other screens' SVGs and a file of a screen not in the feature stay.
+    // The whole spec's PDF, the other screens' SVGs and files of screens not in the feature stay.
     assert.ok(statSync(p.path("fermata/export/Plans screen spec.pdf")).size > 0);
     for (const name of ["S-03.svg", "S-04.svg"]) assert.equal(svgOf(name), first.get(name), name);
-    assert.equal(svgOf("S-99.svg"), "<svg/>");
+    for (const name of ["S-99.svg", "AUTH-99.svg"]) assert.equal(svgOf(name), "<svg/>", name);
   });
 });
 

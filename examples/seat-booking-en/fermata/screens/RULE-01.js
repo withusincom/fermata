@@ -1,4 +1,4 @@
-fermata.screen("S-07", {
+fermata.screen("RULE-01", {
   name: "Shared rules",
   purpose: "Rules several screens follow alike. A screen's parts say only how they differ from them.",
   device: "none",

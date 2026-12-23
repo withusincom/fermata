@@ -1,4 +1,4 @@
-fermata.screen("S-01", {
+fermata.screen("CLUB-01", {
   name: "책 목록",
   purpose: "앱을 열면 바로 보는 화면. 모임에서 읽을 책을 고른다.",
   device: "phone",
@@ -59,9 +59,9 @@ fermata.screen("S-01", {
       rules: "두 번 눌러도 한 번만 가입한다",
       process: ["이 책 모임의 가입을 서버에 요청한다", "답이 올 때까지 버튼을 누를 수 없게 한다"],
       outcomes: [
-        { id: "joined", type: "success", when: "행의 가입을 누르면", message: "가입했어요", go: "S-02", how: "'1984' 행의 가입 누르기" },
+        { id: "joined", type: "success", when: "행의 가입을 누르면", message: "가입했어요", go: "CLUB-02", how: "'1984' 행의 가입 누르기" },
         { id: "join-error", type: "error", when: "서버에 닿지 못하거나 서버가 가입을 처리하지 못하면", message: "가입하지 못했어요. 잠시 뒤에 다시 눌러 주세요", text: "목록과 검색어는 그대로 남고, 가입을 다시 누를 수 있다", how: "'가입 실패' 상태 고르기" },
-        { id: "already", type: "exception", when: "이미 가입한 모임이면", message: "이미 가입한 모임이에요", go: "S-02", how: "'데미안' 행의 가입 누르기" },
+        { id: "already", type: "exception", when: "이미 가입한 모임이면", message: "이미 가입한 모임이에요", go: "CLUB-02", how: "'데미안' 행의 가입 누르기" },
       ],
       na: { failure: "입력을 받지 않는다", back: "확인 창 없이 바로 가입해서 취소할 것이 없다" },
       unsure: { text: "가입하기 전에 확인 창을 띄울까요?", choices: ["띄우지 않고 바로 가입한다 (추천)", "'이 모임에 가입할까요?' 창을 띄운다"] },

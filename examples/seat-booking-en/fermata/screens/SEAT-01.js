@@ -1,4 +1,4 @@
-fermata.screen("S-03", {
+fermata.screen("SEAT-01", {
   name: "Seat list",
   purpose: "See how many seats are free and look at All or Free seats. Pressing a seat opens its details to start booking.",
   version: 4,
@@ -23,7 +23,7 @@ fermata.screen("S-03", {
     1: {
       name: "My bookings link", kind: "link",
       desc: "Go to My bookings",
-      outcomes: [{ id: "to-me", type: "success", when: "When pressed", go: "S-06", from: "src/screens/seats.js:24" }],
+      outcomes: [{ id: "to-me", type: "success", when: "When pressed", go: "MY-01", from: "src/screens/seats.js:24" }],
     },
     2: {
       name: "Free seat count", kind: "display",
@@ -71,7 +71,7 @@ fermata.screen("S-03", {
       desc: "Press a seat to see its details",
       rules: "Seats in use or closed can be pressed too, to see their details",
       from: "src/screens/seats.js:43",
-      outcomes: [{ id: "open", type: "success", when: "When a seat is pressed", go: "S-04", from: "src/screens/seats.js:43", how: "Press a seat row" }],
+      outcomes: [{ id: "open", type: "success", when: "When a seat is pressed", go: "SEAT-02", from: "src/screens/seats.js:43", how: "Press a seat row" }],
     },
     6: {
       name: "No free seats message", kind: "message",

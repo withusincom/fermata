@@ -188,10 +188,10 @@ describe("the spec page's texts, a sentence a line", { skip: SKIP, timeout: 1200
     for (const example of ["book-club", "book-club-en"]) {
       const dir = join(REPO, "examples", example);
       const url = pathToFileURL(join(dir, "index.html")).href;
-      const files = readFileSync(join(dir, "index.html"), "utf8").match(/screens\/S-\d+\.js/g);
+      const files = readFileSync(join(dir, "index.html"), "utf8").match(/screens\/[A-Z]+-\d+\.js/g);
       for (const file of files) {
         const { def } = loadSpecFile(join(dir, file)).calls.screen[0];
-        const id = file.match(/S-\d+/)[0];
+        const id = file.match(/[A-Z]+-\d+/)[0];
         await open(`#${id}`, url);
         const shown = await tab.eval(`(() => {
           const rows = {};

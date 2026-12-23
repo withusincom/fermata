@@ -1,4 +1,4 @@
-fermata.screen("S-04", {
+fermata.screen("SEAT-02", {
   name: "좌석 상세",
   purpose: "고른 좌석의 구역·콘센트·상태를 보고 예약을 시작하는 화면. 빈자리일 때만 예약하기를 누를 수 있다.",
   version: 3,
@@ -55,7 +55,7 @@ fermata.screen("S-04", {
     5: {
       name: "뒤로 버튼", kind: "button",
       desc: "앞 화면으로 돌아간다",
-      outcomes: [{ id: "back", type: "back", when: "누르면", go: "S-03", from: "src/screens/seat-detail.js:41", how: "뒤로 누르기" }],
+      outcomes: [{ id: "back", type: "back", when: "누르면", go: "SEAT-01", from: "src/screens/seat-detail.js:41", how: "뒤로 누르기" }],
     },
     6: {
       name: "예약하기 버튼", kind: "button",
@@ -70,11 +70,11 @@ fermata.screen("S-04", {
         },
         {
           id: "login", type: "exception", when: "로그인하지 않고 누르면", text: "안내 없이 로그인 화면으로 간다. 로그인하면 이 좌석이 아니라 좌석 목록으로 간다",
-          go: "S-01", from: ["src/screens/seat-detail.js:44", "src/screens/login.js:52"], how: "'로그인 안 함 · 빈자리' 상태 고르고 예약하기 누르기",
+          go: "AUTH-01", from: ["src/screens/seat-detail.js:44", "src/screens/login.js:52"], how: "'로그인 안 함 · 빈자리' 상태 고르고 예약하기 누르기",
         },
         {
           id: "open", type: "success", when: "로그인한 채 누르면", text: "이 좌석의 예약 확인 창이 열린다",
-          go: "S-05", from: "src/screens/seat-detail.js:47", how: "예약하기 누르기",
+          go: "SEAT-03", from: "src/screens/seat-detail.js:47", how: "예약하기 누르기",
         },
       ],
       na: {

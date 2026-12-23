@@ -1,4 +1,4 @@
-fermata.screen("S-02", {
+fermata.screen("AUTH-02", {
   name: "Reset password",
   purpose: "Someone who forgot their password enters their email to ask for a reset link.",
   version: 1,

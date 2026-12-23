@@ -4,13 +4,21 @@ Read this before writing or changing a screen. Every field, value and class belo
 
 ## The screen file
 
-- One file per screen: `fermata/screens/S-NN.js`. Ids are `S-01`, `S-02`, … in the order screens are written. A new screen takes the number after the highest in use; ids never change and are never reused.
+- One file per screen, and per unit with no screen: `fermata/screens/<id>.js`. The id says what the file holds: capital letters (A–Z, whatever the spec's language), `-`, and a number of two digits or more, which starts at `01` for each prefix.
+
+  | The file holds | Its id |
+  | --- | --- |
+  | a screen | two to four letters for its area, the entry page or part of the app it mainly belongs to: `AUTH-01` (log in), `AUTH-02` (reset password), `HOME-01`, `CLUB-01`, `SEAT-01`, `MY-01` (my bookings), `ADM-01` (admin); never `RULE` or `JOB` |
+  | the shared rules (`device: "none"`) | `RULE-01` |
+  | work with no screen (`device: "none"`) | `JOB-01`, `JOB-02`, … |
+
+  A screen that several features or entry pages use has one id, its main area's. A new one takes the number after the highest in use for its prefix (`SEAT-03` → `SEAT-04`); an id never changes, and a number is never reused. A spec whose ids are `S-01`, `S-02`, … keeps them, and goes on with the next `S-NN`.
 - A classic script (no `import`, `export` or modules) with a single call: `fermata.screen(id, def)`.
 - `index.html` loads the runtime, then `flows.js`, then each screen file in order. The first screen loaded is the one the page opens on.
-- The page shows the entry pages as tabs; under the selected one, its features, the selected feature's `goal` in a faint line, and the current screen between cards of the selected feature's screens that lead to it and those it leads to (each with a small preview, and the part that goes there: its `name`, or the outcome's `when` when more than one of its outcomes goes to a screen; back moves left out; a unit with no screen right before or after it in the list gets a card too, without a preview), then the spec; with no `flows.js`, a tab per screen. `#S-NN` at the end of the address opens that screen, so a reload or a shared link keeps it.
+- The page shows the entry pages as tabs; under the selected one, its features, the selected feature's `goal` in a faint line, and the current screen between cards of the selected feature's screens that lead to it and those it leads to (each with a small preview, and the part that goes there: its `name`, or the outcome's `when` when more than one of its outcomes goes to a screen; back moves left out; a unit with no screen right before or after it in the list gets a card too, without a preview), then the spec; with no `flows.js`, a tab per screen. A screen's id at the end of the address, as in `#CLUB-01`, opens that screen, so a reload or a shared link keeps it.
 - The spec: the screen's own block, as a part's (see A number is a row): its id, name and version on the first line; under them its `purpose` (Korean: 기능 설명), its `pre` (사전조건), where it is entered from (들어오는 곳: a line for each other screen with parts that move to it, back moves left out: its id, a link to it, its name, and those parts' numbers and names), its own outcomes case by case, each with its `how` last, and its `unsure`; then the table, a part a block: its number, name and kind on the first line, which stays at the top while the block scrolls past, and under it, as wide as the table, what describes the part, each outcome with its `how` last (Korean: 테스트). A part of one name that moves to the screen from four other screens or more (a sidebar, a tab bar) is a menu they share: it shows once, after the other lines, as its numbers, its name and how many screens (`Sidebar · 24 screens`), the menus together on one line; which screens is in its tooltip, and printed, their ids are under it in small type.
 - The spec's longer texts (the purpose, a part's `desc` and each line of its fields, an outcome's `text`, `want` and `unsure`) show a sentence a line. A sentence ends at `.`, `!` or `?` before a space (or `。`, `！` or `？`), never inside brackets or quotes, a number (`1.5`), an address (`example.com`) or an abbreviation (`e.g.`). Two lines or more show as a list, a dot before each. An aside in round brackets shows faint, and so does a sentence of a `want` or `unsure` that starts with `Today` or `Currently` (Korean: `지금은`, Chinese: `目前` or `现在`): today's behavior. A part shows its fields, its `want`, its outcomes case by case, its `unsure`, and its `example` last (see A number is a row); the screen's own block the same, with no `example`. An outcome shows its type and `when` on a first line, and after `when` what happens when it is one sentence; under them what happens when it is more, a sentence a line, its message, its move, and how to test it last. A `want` and an `unsure` each show in a box, their text under the tag. Names, `when`, messages and memos stay whole, and so does a text while it is changed on the page. The PDF shows the same. The files stay as they are written.
-- Served by `node <skill>/scripts/serve.mjs fermata --app http://localhost:5173`, at the address it prints, each screen the app has today with an address in the app (`url`, or a `route` that starts with `/` and has no parameters) gets Spec | Live buttons above its device; Live shows the running app at that address inside the device. `serve.mjs --show <that address>#S-04 --n 3` moves every page open there to S-04 and points at part 3 (a page opened later starts there), with or without `--app`. Opened by double-click, the page has neither.
+- Served by `node <skill>/scripts/serve.mjs fermata --app http://localhost:5173`, at the address it prints, each screen the app has today with an address in the app (`url`, or a `route` that starts with `/` and has no parameters) gets Spec | Live buttons above its device; Live shows the running app at that address inside the device. `serve.mjs --show <that address>#CLUB-01 --n 3` moves every page open there to CLUB-01 and points at part 3 (a page opened later starts there), with or without `--app`. Opened by double-click, the page has neither.
 - `<html lang>` in `index.html` decides the table labels: `ko` → Korean, `zh` → Chinese, anything else → English. Write the screen's own text in the user's language.
 
 ## flows.js
@@ -22,8 +30,8 @@ fermata.flows([
   {
     name: "Main",
     features: [
-      { name: "Find books", goal: "Find a book to read with a club", status: "detailed", screens: ["S-01"] },
-      { name: "Join a club", goal: "Join the club reading a book you like, and know when it meets next", status: "flow", screens: ["S-01", "S-02", "S-03"] },
+      { name: "Find books", goal: "Find a book to read with a club", status: "detailed", screens: ["CLUB-01"] },
+      { name: "Join a club", goal: "Join the club reading a book you like, and know when it meets next", status: "flow", screens: ["CLUB-01", "CLUB-02", "CLUB-03"] },
     ],
   },
 ]);
@@ -41,14 +49,14 @@ fermata.flows([
 - **Flow screen** (the rough flow): the screen's main blocks and the elements that move between screens, each with its `desc`. Outcomes are mostly `go`, including back moves. Fake content (2–3 rows) only where something must be clickable. No `rules`, `default`, `data` or `process`, no failure, error, empty or loading outcomes, no detailed messages. `setup` only wires the clicks.
 - **Detailed screen** (one feature at a time): the screen's `pre` when something must be true for it, and what happens when it opens while that isn't true (its own `outcomes`); each of the feature's items a row (see A number is a row); messages written once, with `show` slots; a `how` for every case the user can trigger on the page; and `setup` fake data that makes each case reachable.
 
-A screen can be partly detailed: only the items of detailed features carry the full description. The two examples below come from the book-club spec above: S-01 serves both features, and S-02 belongs to `Join a club`, still at flow level.
+A screen can be partly detailed: only the items of detailed features carry the full description. The two examples below come from the book-club spec above: CLUB-01 serves both features, and CLUB-02 belongs to `Join a club`, still at flow level.
 
 ## Example: detailed screen
 
 An English spec, so its `index.html` has `lang="en"`. Searching for 'zzz' is a case the user can cause, so it gets a `how`; loading and failing to load are not, so they are `states`.
 
 ```js
-fermata.screen("S-01", {
+fermata.screen("CLUB-01", {
   name: "Book list",
   purpose: "The first screen you see when you open the app. Pick a book to read with a club.",
   device: "phone",
@@ -89,9 +97,9 @@ fermata.screen("S-01", {
       name: "Join button", kind: "button", desc: "Join the club of the book picked",
       process: "Asks the server to join this book's club",
       outcomes: [
-        { id: "joined", type: "success", when: "When Join is pressed on a row", message: "You joined the club", go: "S-02", how: "Press Join on the '1984' row" },
+        { id: "joined", type: "success", when: "When Join is pressed on a row", message: "You joined the club", go: "CLUB-02", how: "Press Join on the '1984' row" },
         { id: "join-error", type: "error", when: "If the join request fails", message: "Couldn't join. Please press it again in a moment", how: "Pick the 'Couldn't join' state" },
-        { id: "already", type: "exception", when: "If you're in that club already", message: "You're in this club already", go: "S-02", how: "Press Join on the 'Demian' row" },
+        { id: "already", type: "exception", when: "If you're in that club already", message: "You're in this club already", go: "CLUB-02", how: "Press Join on the 'Demian' row" },
       ],
       na: { failure: "Takes no input", back: "Joins at once, with no confirm to cancel" },
       example: "Someone already in the Demian club presses Join again: 'You're in this club already' shows, and the club details open",
@@ -139,16 +147,16 @@ fermata.screen("S-01", {
 
 ## Example: flow screen
 
-Where S-01's join goes. Only the blocks and the moves, and who can be here, with what happens to anyone else; details come when the meeting feature is detailed.
+Where CLUB-01's join goes. Only the blocks and the moves, and who can be here, with what happens to anyone else; details come when the meeting feature is detailed.
 
 ```js
-fermata.screen("S-02", {
+fermata.screen("CLUB-02", {
   name: "Club details",
   purpose: "See when the club you joined meets next, then go write a review.",
   pre: "A member of that club",
   outcomes: [
     {
-      id: "not-member", type: "exception", when: "Opened by someone who isn't in that club", text: "The book list opens instead", go: "S-01",
+      id: "not-member", type: "exception", when: "Opened by someone who isn't in that club", text: "The book list opens instead", go: "CLUB-01",
       unsure: { text: "What should happen when someone who isn't in the club opens its details?", choices: ["Send them to the book list (Recommended)", "Show the club's details and a Join button"], risky: true },
     },
   ],
@@ -164,9 +172,9 @@ fermata.screen("S-02", {
     <button type="button" class="wf-button is-primary" data-n="3" style="margin-top:auto">Write a review</button>
   `,
   items: {
-    1: { name: "Back", kind: "link", desc: "Go back to the book list", outcomes: [{ id: "back", type: "back", when: "When pressed", go: "S-01" }] },
+    1: { name: "Back", kind: "link", desc: "Go back to the book list", outcomes: [{ id: "back", type: "back", when: "When pressed", go: "CLUB-01" }] },
     2: { name: "Club info", kind: "area", desc: "See the next meeting" },
-    3: { name: "Write a review button", kind: "button", desc: "Go write a review", outcomes: [{ id: "write", type: "success", when: "When pressed", go: "S-03" }] },
+    3: { name: "Write a review button", kind: "button", desc: "Go write a review", outcomes: [{ id: "write", type: "success", when: "When pressed", go: "CLUB-03" }] },
   },
   setup(screen) {
     screen.on(1, "click", () => screen.outcome("back"));
@@ -193,12 +201,12 @@ How far a screen is written shows in what it holds; there is no field for it:
 
 A unit with `device: "none"` writes down what has no screen of its own. There are two kinds, and no other:
 
-- **Work with no screen**: what a feature does with no one at a screen, such as a scheduled job, a notification sent or what the server does by itself. In `flows.js`, list it in the feature's `screens` right after the screen whose action starts it, or alone in a feature of its own when no screen starts it, under the entry page of the people the work is for. Where a person runs, sets or sees that work, draw that screen too: the unit is only what happens with no screen.
-- **Shared rules** (Korean: 공통 규칙): what many parts do alike, such as what stays after a failure, a second press counted once, or how dates are written. One unit per app, named `Shared rules` (Korean: `공통 규칙`), alone in a feature of that name under the first entry page in `flows.js`, `Shared` (Korean: `공통`). A number is a rule, written as a part's row (`desc`, `rules`, outcomes; see A number is a row); in an app that exists, each rule with its `from`. A question about a rule is an `unsure` on its number.
+- **Work with no screen** (`JOB-01`, `JOB-02`, …): what a feature does with no one at a screen, such as a scheduled job, a notification sent or what the server does by itself. In `flows.js`, list it in the feature's `screens` right after the screen whose action starts it, or alone in a feature of its own when no screen starts it, under the entry page of the people the work is for. Where a person runs, sets or sees that work, draw that screen too: the unit is only what happens with no screen.
+- **Shared rules** (`RULE-01`; Korean: 공통 규칙): what many parts do alike, such as what stays after a failure, a second press counted once, or how dates are written. One unit per app, named `Shared rules` (Korean: `공통 규칙`), alone in a feature of that name under the first entry page in `flows.js`, `Shared` (Korean: `공통`). A number is a rule, written as a part's row (`desc`, `rules`, outcomes; see A number is a row); in an app that exists, each rule with its `from`. A question about a rule is an `unsure` on its number.
 
 Either kind:
 
-- It lives where screens live: `screens/S-NN.js`, the next id in the same sequence, one script line in `index.html`.
+- It lives where screens live, its id naming its kind, never an area: `screens/JOB-01.js`, `screens/RULE-01.js` (a spec whose ids are `S-NN` goes on with those; see The screen file). One script line in `index.html`.
 - It needs `name`, `purpose`, `version`, `updated` and at least one item: its spec is all it shows. `source`, `route`, `want` and `unsure` work as on a screen.
 - No `html`, `setup`, `states`, `url` or `seen`: there is nothing to draw, press or compare with the running app.
 - Items are keyed 1, 2, 3… in the order a reader should read them; there is no markup to match them against. They take a part's fields (see Item fields); `kind` is optional and usually left out.
@@ -210,10 +218,10 @@ The page shows only its spec: its own block and the table, centred, with no devi
 
 ### Example: unit with no screen
 
-The book club's reminder the night before a meeting: no one is at a screen when it goes out, and no screen starts it, so it is a feature of its own: `{ name: "Meeting reminders", goal: "Get a reminder the night before a club meets", status: "detailed", screens: ["S-04"] }`.
+The book club's reminder the night before a meeting: no one is at a screen when it goes out, and no screen starts it, so it is a feature of its own: `{ name: "Meeting reminders", goal: "Get a reminder the night before a club meets", status: "detailed", screens: ["JOB-01"] }`.
 
 ```js
-fermata.screen("S-04", {
+fermata.screen("JOB-01", {
   name: "Reminder the day before a meeting",
   purpose: "Sends the club's members a reminder on the evening before a meeting. It runs with no one pressing anything.",
   device: "none",
@@ -236,10 +244,10 @@ fermata.screen("S-04", {
 
 ### Example: shared rules
 
-The book club's shared rules, first in `flows.js`: `{ name: "Shared", features: [{ name: "Shared rules", goal: "Every screen does the same thing the same way", status: "detailed", screens: ["S-05"] }] }`. A part that does the same says nothing of it; one that does otherwise says how.
+The book club's shared rules, first in `flows.js`: `{ name: "Shared", features: [{ name: "Shared rules", goal: "Every screen does the same thing the same way", status: "detailed", screens: ["RULE-01"] }] }`. A part that does the same says nothing of it; one that does otherwise says how.
 
 ```js
-fermata.screen("S-05", {
+fermata.screen("RULE-01", {
   name: "Shared rules",
   purpose: "Rules the parts of several screens follow alike.",
   device: "none",
@@ -269,7 +277,7 @@ fermata.screen("S-05", {
 | `device` | `phone` (375px frame, the default), `desktop` (1024px frame) or `none` (no screen: the page shows only the spec; see A unit with no screen). |
 | `version` | A number. Starts at 1; add 1 on every change. |
 | `updated` | Date of the last change, `YYYY-MM-DD`. |
-| `states` | Optional `{ key: "label", … }` for cases a user can't cause on the page: server data, failures, limits, loading. Keys are short identifiers, labels in the user's language. The first key is the default; with two or more, buttons above the device switch between them, and the address keeps the state (`#S-01/loading`). |
+| `states` | Optional `{ key: "label", … }` for cases a user can't cause on the page: server data, failures, limits, loading. Keys are short identifiers, labels in the user's language. The first key is the default; with two or more, buttons above the device switch between them, and the address keeps the state (`#CLUB-01/loading`). |
 | `html` | The wireframe markup, a template literal of wireframe parts (below). Every screen has it; a unit with no screen never does. |
 | `items` | The numbered parts, keyed by number: `{ 1: {…}, 2: {…} }`. The table lists them in number order. Only a skeleton has none (see Rough places), and shows no table. |
 | `setup` | Optional `setup(screen)` function: fake data and behavior. |
@@ -357,7 +365,7 @@ On the page, a part's number is an open dashed circle until its row is whole: a 
 - `screen.outcome(id)`, or `screen.outcome(id, values)`: runs that outcome, a part's or the screen's own:
   1. Hides the `show` elements of the other outcomes in its list (the same item's, or the screen's own). An outcome without `message` still does this; in the example, `found` hides the empty-result message.
   2. With `show`: puts `message` into that element and unhides it. Without `show`: shows `message` as a toast. With `values`, each `{key}` in `message` is replaced by `values.key` first; a key with no value stays as written. With `go` to a registered screen as well, `message` doesn't go into `show`: it shows as a toast on that screen.
-  3. With `go`: switches to that screen. If that screen isn't registered, a toast says `S-NN · not built yet` (Korean: `아직 없는 화면`). Run while `setup` runs, it switches once this screen is drawn.
+  3. With `go`: switches to that screen. If that screen isn't registered, a toast says `CLUB-03 · not built yet` (Korean: `아직 없는 화면`). Run while `setup` runs, it switches once this screen is drawn.
 
 `setup` may run a screen's own outcome under a state, as a part's; one that only sends the user to another screen needs no state, and `setup` needn't run it.
 
@@ -384,10 +392,10 @@ Gray and dashed marks what isn't written exactly or whole yet: a `wf-rough` box;
 On any spec's page the user can also leave notes: change a text of the table (a screen's `name` or `purpose` or a line of its `pre`, a part's `name`, a line of its `desc`, `pre`, `default`, `rules`, `data`, `process` or `example`, an outcome's `when`, `text` or `message`, the screen's own outcomes included), write a memo, a question or request, in the box a part's number or the screen's id opens (a skeleton's included), or in the one an element gets with a new number (+ above the screen; `add`), or answer an `unsure` question, by picking one of its `choices` or writing an answer. A `wf-rough` is no text of the table, so it takes none. The page never changes a screen file. Notes not sent yet stay in the browser. On a page `serve.mjs` serves, Send puts them in `fermata/.serve/notes.json`, as `{ "notes": [...] }`, until `serve.mjs --done`; `serve.mjs --notes fermata` prints them, one line each. Opened as a file, the page copies the same lines instead. While notes wait, `fermata/notes.md` lists them too, with what to do, so they show to anyone looking in the folder; `--done` writes it again with those left, or removes it. `serve.mjs` adds `notes.md` to `fermata/.gitignore`, making that file if there is none, so git leaves it out. `check.mjs` warns while notes wait. Each note:
 
 ```json
-{ "id": 3, "at": "2026-12-08T12:00:00.000Z", "screen": "S-01", "part": "4", "outcome": "to-seats", "field": "message", "from": "Go see the seats", "to": "See seats" }
-{ "id": 4, "at": "2026-12-08T12:00:00.000Z", "screen": "S-01", "part": "4", "memo": "Please take this button out" }
-{ "id": 5, "at": "2026-12-08T12:00:00.000Z", "screen": "S-01", "part": "2", "question": "CLAUDE.md: lock after 5 wrong passwords / code: no lock — which is right?", "answer": "Don't lock, as today (Recommended)" }
-{ "id": 6, "at": "2026-12-08T12:00:00.000Z", "screen": "S-02", "add": { "n": "4", "path": "1", "tag": "h1", "class": "wf-title", "text": "(Book title) reading club", "rect": [16, 68, 341, 28] }, "memo": "It's the club's name. Pressing it should open the club's introduction" }
+{ "id": 3, "at": "2026-12-08T12:00:00.000Z", "screen": "AUTH-01", "part": "4", "outcome": "to-seats", "field": "message", "from": "Go see the seats", "to": "See seats" }
+{ "id": 4, "at": "2026-12-08T12:00:00.000Z", "screen": "AUTH-01", "part": "4", "memo": "Please take this button out" }
+{ "id": 5, "at": "2026-12-08T12:00:00.000Z", "screen": "AUTH-01", "part": "2", "question": "CLAUDE.md: lock after 5 wrong passwords / code: no lock — which is right?", "answer": "Don't lock, as today (Recommended)" }
+{ "id": 6, "at": "2026-12-08T12:00:00.000Z", "screen": "CLUB-02", "add": { "n": "4", "path": "1", "tag": "h1", "class": "wf-title", "text": "(Book title) reading club", "rect": [16, 68, 341, 28] }, "memo": "It's the club's name. Pressing it should open the club's introduction" }
 ```
 
 `from` is the spec's text and `to` the user's; `line`, from 1, says which line of the field; a note on the screen itself, or on one of its own outcomes, has no `part`. `question` is the `unsure`'s text as the spec has it, and `answer` the choice picked or the text written; it has `outcome` when the question is an outcome's. `add` names the element by its place in the screen's `html` (`path`, each element's place among its parent's from 0, `>` between; `setup: true` when setup drew it), with its tag, class, text and box on the screen, and `inside`, the number of the part it is in: it takes its number inside that part's, a number inside a number, as each row's button of a numbered list does; a place pressed on the screen's frame itself has `at`, the point. A memo shows in that box, with the answers `serve.mjs --reply` gives it; they stay in `fermata/.serve/talk.json` after `--done`. Notes aren't in the spec yet, so they show in the page's one color too, dashed: a changed text underlined, a new number ringed. A sent note can't be changed on the page any more, and shows until `--done` reloads the page. Look's images and walks carry none of them.
@@ -407,7 +415,7 @@ The app's code, `src/pages/login.js`:
 and `src/messages.json` line 2: `"login.short": "The password must be at least 8 characters.",`. The screen, compared with the running app on 2026-11-02:
 
 ```js
-fermata.screen("S-01", {
+fermata.screen("AUTH-01", {
   name: "Log in",
   purpose: "The screen you see when you open the app. Log in with an email and password.",
   device: "phone",
@@ -435,7 +443,7 @@ fermata.screen("S-01", {
       outcomes: [
         { id: "bad-email", type: "failure", when: "If the email has no @", message: "Please enter a valid email.", show: 4, from: "src/pages/login.js:15", how: "Type 'abc' as the email, then Log in" },
         { id: "short", type: "failure", when: "If the password is shorter than 8 characters", message: "The password must be at least 8 characters.", show: 4, from: ["src/pages/login.js:19", "src/messages.json:2"], how: "Email 'kim@ex.com', password '123', then Log in" },
-        { id: "ok", type: "success", when: "If both are right", message: "Welcome, {name}", from: "src/pages/login.js:22", go: "S-02" },
+        { id: "ok", type: "success", when: "If both are right", message: "Welcome, {name}", from: "src/pages/login.js:22", go: "SEAT-01" },
       ],
       na: { back: "Logs in at once when pressed", error: "Asks the server nothing", exception: "No lock or limit" },
     },
@@ -452,11 +460,11 @@ fermata.screen("S-01", {
 });
 ```
 
-The check finds `Please enter a valid email.` within 5 lines of line 15, `Welcome,` (the text before `{name}`) near line 22, and S-02's route (`#/seats`) near line 22 too; `short` passes on its second `from`.
+The check finds `Please enter a valid email.` within 5 lines of line 15, `Welcome,` (the text before `{name}`) near line 22, and SEAT-01's route (`#/seats`) near line 22 too; `short` passes on its second `from`.
 
 ### Example: a drafted change
 
-The user asks to lock the login after 5 wrong passwords, and the draft adds it to the same S-01. Only what changes is shown:
+The user asks to lock the login after 5 wrong passwords, and the draft adds it to the same AUTH-01. Only what changes is shown:
 
 ```js
   version: 2,
@@ -520,7 +528,7 @@ The user asks to lock the login after 5 wrong passwords, and the draft adds it t
 - `html` is a template literal: no backticks and no `${` inside it.
 - No colors, images, web fonts, external URLs, modules or libraries. The page must work offline by double-click.
 - `device` is `phone`, `desktop` or `none`; `version` starts at 1; `updated` is today (`YYYY-MM-DD`).
-- `device: "none"` only for the shared rules and for work with no screen (see A unit with no screen). Such a unit has no `html`, `setup`, `states`, `url` or `seen`, no `show`, `how` or `go` on its outcomes, and at least one item, keyed 1, 2, 3… in reading order; no `go` names it.
+- `device: "none"` only for the shared rules (`RULE-01`) and for work with no screen (`JOB-01`, …; see A unit with no screen). Such a unit has no `html`, `setup`, `states`, `url` or `seen`, no `show`, `how` or `go` on its outcomes, and at least one item, keyed 1, 2, 3… in reading order; no `go` names it.
 - A number has its unit and its bound, and a time the event it counts from. In English:
 
   | Write | Means |
@@ -557,7 +565,7 @@ The check script covers:
 - each unit with no screen (`device: "none"`): the same, but no `html`, `setup`, `states`, `url` or `seen`, at least one item, no `show`, `how` or `go` on its outcomes, and no screen's `go` naming it; numbers, `setup`, message slots, markup and moves aren't checked, and it is never reported as unreachable or with no way on or back
 - `flows.js`: structure, `status` values, each `goal` a non-empty string, every screen in a feature
 - existing screens (with `source`): `source` and `from` files exist, from the folder that holds `fermata/`; each `from` is `path:line` with the line in the file; no note (`.md`, `.mdx`, `.markdown`, `.txt`) or spec file cited; every outcome has `from`, `want` or `unsure`, or its part a `want`; every item with `rules`, `default`, `data` or `process` has `from`, `want` or `unsure`; each `message` is in the code within 5 lines of one of its `from`s, word for word between its placeholders (the code read as the screen shows it: escapes, HTML entities, strings joined with `+`, inline tags such as `<b>` and `<br>`, and line breaks undone; text compared in Unicode NFC); `seen` a date, `route` a string, `url` starting with `/`, `want` and `unsure` not empty, the screen's own included
-- warnings: moves or `flows.js` ids to screens not written yet, features that don't start where their entry page starts (a feature that starts at a unit with no screen isn't compared), screens not reachable by clicking or with no way on or back (a screen with `wf-rough` may move from its rough places, so it may go anywhere and is never reported so), outcomes never run (a part's: setup needn't run the screen's own), message slots that don't start hidden, messages written in `setup`, images, external addresses, colors, screens with one state, a message found elsewhere in its file (`message is at line N now`), a message that is only part of a longer text in the code near its `from`, such as `saved` where the code says `Not saved` (`message is only part of what path:line says`, with the whole text), a move whose cited code goes to another screen's `route` instead of the target's, a move whose target's `route` a cited file writes out at another line (`it is at line N`), `seen` without `source`, `seen` on a skeleton (never compared with the app), `want` on a screen without `source`, an `unsure` that asks the same question more than once in one place (an answer from the page names its question by its text); on a detailed feature's screens, a screen with a `pre` and neither an `exception` outcome of its own nor an `na.exception`, a part with no `desc`, a case of a part that processes something in neither its outcomes nor `na`, a list with no `data` or no empty case, a link with no `go` and no `text`, a field with no `rules`, numbers that skip
+- warnings: an id that doesn't fit its unit (`RULE-` or `JOB-` on a screen, or any other but `S-NN` on a unit with no screen), moves or `flows.js` ids to screens not written yet, features that don't start where their entry page starts (a feature that starts at a unit with no screen isn't compared), screens not reachable by clicking or with no way on or back (a screen with `wf-rough` may move from its rough places, so it may go anywhere and is never reported so), outcomes never run (a part's: setup needn't run the screen's own), message slots that don't start hidden, messages written in `setup`, images, external addresses, colors, screens with one state, a message found elsewhere in its file (`message is at line N now`), a message that is only part of a longer text in the code near its `from`, such as `saved` where the code says `Not saved` (`message is only part of what path:line says`, with the whole text), a move whose cited code goes to another screen's `route` instead of the target's, a move whose target's `route` a cited file writes out at another line (`it is at line N`), `seen` without `source`, `seen` on a skeleton (never compared with the app), `want` on a screen without `source`, an `unsure` that asks the same question more than once in one place (an answer from the page names its question by its text); on a detailed feature's screens, a screen with a `pre` and neither an `exception` outcome of its own nor an `na.exception`, a part with no `desc`, a case of a part that processes something in neither its outcomes nor `na`, a list with no `data` or no empty case, a link with no `go` and no `text`, a field with no `rules`, numbers that skip
 - when some moves can't be matched, a line counting the moves that match the cited code and those that can't: the app puts their addresses together, so the cited code doesn't write them out, and they need no fix
 - when some screens have `wf-rough`, a line counting the skeletons and the screens written in part
 - a `detail:` line, a count and never a warning, when it finds any: the buttons, fields, dropdowns and toggles whose outcomes only move (a `go` with no `text` or `message`) and that have no `process`, the screens with items and no `pre`, and the texts the page shows a sentence a line that are longer than 120 characters, each line of a list counted on its own
