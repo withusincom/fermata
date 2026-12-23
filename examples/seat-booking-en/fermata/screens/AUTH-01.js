@@ -1,4 +1,4 @@
-fermata.screen("S-01", {
+fermata.screen("AUTH-01", {
   name: "Log in",
   purpose: "Someone who wants to book logs in with an email and password. Five wrong passwords lock that email for 10 minutes.",
   version: 3,
@@ -45,7 +45,7 @@ fermata.screen("S-01", {
           want: "New: a 10-minute lock showing the minutes left; even the right password fails. Counts in localStorage (jarijapgi. keys)",
         },
         {
-          id: "ok", type: "success", when: "If the email and password match (and it isn't locked)", message: "Welcome, {name}", from: ["src/screens/login.js:51", "src/screens/login.js:52", "src/messages.js:8"], go: "S-03",
+          id: "ok", type: "success", when: "If the email and password match (and it isn't locked)", message: "Welcome, {name}", from: ["src/screens/login.js:51", "src/screens/login.js:52", "src/messages.js:8"], go: "SEAT-01",
           how: "Email 'test@example.com', password 'test1234!', then Log in",
           want: "New: a success sets the email's wrong count back to 0. When a 10-minute lock ends, counting starts again from 0",
         },

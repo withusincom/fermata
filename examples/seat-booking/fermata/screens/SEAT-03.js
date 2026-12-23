@@ -1,4 +1,4 @@
-fermata.screen("S-05", {
+fermata.screen("SEAT-03", {
   name: "예약 확인 다이얼로그",
   purpose: "좌석 상세에서 예약하기를 누르면 뜨는 창. 이용 시간을 고르고 예약을 확정한다. 예약은 확정한 때부터 바로 시작한다.",
   version: 3,
@@ -39,7 +39,7 @@ fermata.screen("S-05", {
     4: {
       name: "취소 버튼", kind: "button",
       desc: "예약을 그만둔다",
-      outcomes: [{ id: "cancel", type: "back", when: "누르면", text: "예약하지 않고 창을 닫는다. 좌석 상세가 그대로 보인다", go: "S-04", from: "src/screens/reserve-dialog.js:41", how: "취소 누르기" }],
+      outcomes: [{ id: "cancel", type: "back", when: "누르면", text: "예약하지 않고 창을 닫는다. 좌석 상세가 그대로 보인다", go: "SEAT-02", from: "src/screens/reserve-dialog.js:41", how: "취소 누르기" }],
     },
     5: {
       name: "확정 버튼", kind: "button",
@@ -57,7 +57,7 @@ fermata.screen("S-05", {
           from: ["src/screens/reserve-dialog.js:44", "src/screens/reserve-dialog.js:45", "src/messages.js:11"], how: "'오늘 이미 3번 예약함' 상태 고르기",
         },
         {
-          id: "ok", type: "success", when: "한도 안이면", message: "{time}까지 이용할 수 있어요", go: "S-06",
+          id: "ok", type: "success", when: "한도 안이면", message: "{time}까지 이용할 수 있어요", go: "MY-01",
           text: "창이 닫히고, 끝나는 시각을 알림으로 보인 뒤 내 예약으로 간다",
           from: ["src/screens/reserve-dialog.js:52", "src/screens/reserve-dialog.js:59", "src/screens/reserve-dialog.js:60", "src/screens/reserve-dialog.js:61"],
           how: "시간을 고르고 확정 누르기",

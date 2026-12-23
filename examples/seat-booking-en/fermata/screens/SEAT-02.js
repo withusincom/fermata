@@ -1,4 +1,4 @@
-fermata.screen("S-04", {
+fermata.screen("SEAT-02", {
   name: "Seat details",
   purpose: "See the chosen seat's zone, outlet and status, and start booking. Book can be pressed only when the seat is free.",
   version: 3,
@@ -55,7 +55,7 @@ fermata.screen("S-04", {
     5: {
       name: "Back button", kind: "button",
       desc: "Go back to the screen before",
-      outcomes: [{ id: "back", type: "back", when: "When pressed", go: "S-03", from: "src/screens/seat-detail.js:41", how: "Press Back" }],
+      outcomes: [{ id: "back", type: "back", when: "When pressed", go: "SEAT-01", from: "src/screens/seat-detail.js:41", how: "Press Back" }],
     },
     6: {
       name: "Book button", kind: "button",
@@ -70,11 +70,11 @@ fermata.screen("S-04", {
         },
         {
           id: "login", type: "exception", when: "If pressed without logging in", text: "Goes to the login screen with no message. After logging in, it goes to the seat list, not this seat",
-          go: "S-01", from: ["src/screens/seat-detail.js:44", "src/screens/login.js:52"], how: "Pick the 'Logged out · Free' state, then press Book",
+          go: "AUTH-01", from: ["src/screens/seat-detail.js:44", "src/screens/login.js:52"], how: "Pick the 'Logged out · Free' state, then press Book",
         },
         {
           id: "open", type: "success", when: "If pressed while logged in", text: "The booking dialog for this seat opens",
-          go: "S-05", from: "src/screens/seat-detail.js:47", how: "Press Book",
+          go: "SEAT-03", from: "src/screens/seat-detail.js:47", how: "Press Book",
         },
       ],
       na: {

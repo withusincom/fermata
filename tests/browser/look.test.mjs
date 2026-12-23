@@ -179,13 +179,13 @@ describe("look.mjs on a state that only changes where a press goes, in the examp
   after(() => rmSync(root, { recursive: true, force: true }));
 
   for (const name of ["seat-booking", "seat-booking-en"]) {
-    test(`examples/${name}: S-04's logged-out state says where Book goes, with no warning`, async () => {
-      const run = await look([name, "--screens", "S-04"], { cwd: root });
+    test(`examples/${name}: SEAT-02's logged-out state says where Book goes, with no warning`, async () => {
+      const run = await look([name, "--screens", "SEAT-02"], { cwd: root });
       assert.equal(run.code, 0, run.out + run.err);
-      assert.equal(run.lines[0], `fermata look: ${name}/ — screens S-04, 5 shots`);
+      assert.equal(run.lines[0], `fermata look: ${name}/ — screens SEAT-02, 5 shots`);
       assert.deepEqual(run.lines.filter((line) => /WARN|FAIL/.test(line)), []);
       const loggedOut = run.lines.find((line) => line.includes("(loggedout)")) || "";
-      assert.ok(loggedOut.endsWith(": 6 goes to S-01, not S-05"), loggedOut);
+      assert.ok(loggedOut.endsWith(": 6 goes to AUTH-01, not SEAT-03"), loggedOut);
       assert.equal(run.browsers, 1);
     });
   }
@@ -204,8 +204,8 @@ describe("look.mjs on the examples", { skip: SKIP, timeout: 2 * RUN_MS }, () => 
       const run = await look([name], { cwd: root });
       assert.equal(run.code, 0, run.out + run.err);
       assert.equal(run.lines[0], `fermata look: ${name}/ — all screens, 6 shots`);
-      // The shared rules (S-04), a unit with no screen, skipped last.
-      assert.equal(run.lines.at(-2), "SKIP  S-04  no screen: nothing to shoot");
+      // The shared rules (RULE-01), a unit with no screen, skipped last.
+      assert.equal(run.lines.at(-2), "SKIP  RULE-01  no screen: nothing to shoot");
       const shots = run.lines.slice(1, -2);
       assert.equal(shots.length, 6);
       assert.deepEqual(shots.filter((line) => /WARN|FAIL/.test(line)), []);

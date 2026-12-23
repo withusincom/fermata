@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://withusincom.github.io/fermata/examples/seat-booking-en/fermata/#S-01/locked">试用这份草稿</a> · <a href="https://withusincom.github.io/fermata/">主页</a> · <a href="README.md">English</a> · <a href="README.ko.md">한국어</a>
+  <a href="https://withusincom.github.io/fermata/examples/seat-booking-en/fermata/#AUTH-01/locked">试用这份草稿</a> · <a href="https://withusincom.github.io/fermata/">主页</a> · <a href="README.md">English</a> · <a href="README.ko.md">한국어</a>
 </p>
 
 ```sh
@@ -172,7 +172,7 @@ fermata/
   index.html   规格说明，双击打开
   context.md   应用整体备注：使用者、语气、术语、决策、待定问题
   flows.js     入口页面、各自的功能、每个功能的页面和进度
-  screens/     每个页面一个文件：S-01.js、S-02.js、…，以及公共规则
+  screens/     每个页面一个文件：AUTH-01.js、CLUB-01.js、…，以及公共规则 RULE-01.js
   runtime/     fermata.js 和 fermata.css，从技能中复制
 ```
 
@@ -187,7 +187,7 @@ fermata/
 - **未完成的部分和未回答的问题**：编号显示在虚线空心圆中，或页面编号显示在虚线框中，说明它还不完整：缺少必要的字段或情况。未回答的问题会加上一个小 `?`，直到你回答为止；如果是必须在开始实现之前回答的问题（涉及金钱、删除、权限、他人能看到的内容、法律），则显示 `!`。
 - **在页面上修改和对话**：点表格中的文字，可以就地修改；“待确认”问题也可以就地回答。点编号或页面编号，窗口底部会打开一个小对话框，可以提问或说明要改什么。要给没有编号的部分加上编号，先打开设备框上方的 `+`，再点那个部分。用 `serve.mjs` 打开时，页面会把你的修改和消息直接发给 AI；作为文件打开时，它会把内容复制下来，供你粘贴。
 
-双击就能打开：不需要服务器，也不需要联网。地址末尾的 `#S-04` 会打开对应的页面，因此刷新或分享链接时会停留在同一页面。`export.mjs --html` 会把规格说明打包成单个自包含的 `.html` 文件，可以发给没有这个仓库或没有安装 fermata 的人。
+双击就能打开：不需要服务器，也不需要联网。地址末尾的 `#CLUB-01` 会打开对应的页面，因此刷新或分享链接时会停留在同一页面。`export.mjs --html` 会把规格说明打包成单个自包含的 `.html` 文件，可以发给没有这个仓库或没有安装 fermata 的人。
 
 ## 实测数据
 
@@ -203,7 +203,7 @@ fermata/
 
 读取量：技能加载时，`SKILL.md` 会进入对话，约 22,000 个 token。需要画页面的请求还会读取 `references/format.md`，再增加约 21,000 个。以上按 v0.2.0 统计。
 
-`examples/seat-booking` 中的规格说明就是由这些请求写成的。此后，测试账号的地址有过更改；已细化功能的页面（S-03 至 S-06）由人工改成了现在的格式：补上每个部分的说明、前置条件和不会出现的情况，另有几种情况是新增或重新归类的；公共规则（S-07）以及未登录时打开 My bookings（我的预订）会怎样，则是根据代码写的。其中的运行时文件与当前发布版保持一致。`examples/seat-booking-en` 是它的译本。这些请求是用韩语提出的。
+`examples/seat-booking` 中的规格说明就是由这些请求写成的。此后，测试账号的地址和页面编号有过更改；已细化功能的页面（SEAT-01 至 SEAT-03 和 MY-01）由人工改成了现在的格式：补上每个部分的说明、前置条件和不会出现的情况，另有几种情况是新增或重新归类的；公共规则（RULE-01）以及未登录时打开 My bookings（我的预订）会怎样，则是根据代码写的。其中的运行时文件与当前发布版保持一致。`examples/seat-booking-en` 是它的译本。这些请求是用韩语提出的。
 
 ### 与直接提问、先要文字计划的对比
 
@@ -253,9 +253,9 @@ node .claude/skills/fermata/scripts/look.mjs fermata --app http://localhost:5173
 路径请换成 fermata 的安装文件夹：装在项目中时是 `.claude/skills/fermata`，用 `-g` 安装时是 `~/.agents/skills/fermata`。作为 Claude Code 插件安装时是 `~/.claude/plugins/cache/fermata/fermata/<版本>/skills/fermata`，作为 Codex 插件安装时是 `~/.codex/plugins/cache/fermata/fermata/<版本>/skills/fermata`。文件夹以版本命名，所以让 AI 来运行这些命令更简单。
 
 - `check.mjs` 检查 `index.html`、运行时版本、每个页面（字段、编号、结果、状态）和 `flows.js`，发现错误时以退出码 1 结束。对于已有的应用，它还会检查引用的每个文件和行是否存在，以及每条提示语是否逐字出现在引用行附近的代码中。
-- `look.mjs` 为每个页面的每个状态生成一张图，保存到 `fermata/.look/`（可用 `--feature "功能名"` 或 `--screens S-01,S-02` 指定，默认是全部页面）。AI 会查看每张图，逐个页面报告看到的情况，由你决定修哪些。`.look/` 可以随时删除。加上 `--walk` 时，它会跨页面和状态依次点击链接和操作，检查跳转。加上 `--app http://localhost:5173` 时，规格说明只截取每个页面的默认状态，同时把运行中应用里已有的每个页面按设备宽度整页截图，保存到 `fermata/.look/app/`，用来与规格说明比对；`--sign-in "/login" --press "…"` 会先用给它的测试账号在应用中登录。
+- `look.mjs` 为每个页面的每个状态生成一张图，保存到 `fermata/.look/`（可用 `--feature "功能名"` 或 `--screens CLUB-01,CLUB-02` 指定，默认是全部页面）。AI 会查看每张图，逐个页面报告看到的情况，由你决定修哪些。`.look/` 可以随时删除。加上 `--walk` 时，它会跨页面和状态依次点击链接和操作，检查跳转。加上 `--app http://localhost:5173` 时，规格说明只截取每个页面的默认状态，同时把运行中应用里已有的每个页面按设备宽度整页截图，保存到 `fermata/.look/app/`，用来与规格说明比对；`--sign-in "/login" --press "…"` 会先用给它的测试账号在应用中登录。
 
-`node .claude/skills/fermata/scripts/export.mjs fermata` 会把规格说明导出为一份 PDF（`fermata/export/<标题>.pdf`）：先是封面，然后是每个页面的图，旁边配有它的表格（桌面端页面的图在表格上方）。它还会把每个页面的每个状态导出为 SVG，保存到 `fermata/export/svg/`；这些 SVG 由图形和文字组成，可以拖进 Figma 或 Penpot 窗口，在那里编辑。加上 `--html` 时，它会把规格说明页本身导出为单个自包含文件 `fermata/export/<标题>.html`，不启动浏览器：团队成员无需安装任何东西，打开文件就能点击查看。`--html`、`--pdf` 和 `--svg` 可以组合使用；都不加时，PDF 和 SVG 都会生成。加上 `--feature "功能名"` 或 `--screens S-01,S-02` 可以只导出部分页面；这时文件名为 `<标题> - <功能或页面>.html` 或 `.pdf`。
+`node .claude/skills/fermata/scripts/export.mjs fermata` 会把规格说明导出为一份 PDF（`fermata/export/<标题>.pdf`）：先是封面，然后是每个页面的图，旁边配有它的表格（桌面端页面的图在表格上方）。它还会把每个页面的每个状态导出为 SVG，保存到 `fermata/export/svg/`；这些 SVG 由图形和文字组成，可以拖进 Figma 或 Penpot 窗口，在那里编辑。加上 `--html` 时，它会把规格说明页本身导出为单个自包含文件 `fermata/export/<标题>.html`，不启动浏览器：团队成员无需安装任何东西，打开文件就能点击查看。`--html`、`--pdf` 和 `--svg` 可以组合使用；都不加时，PDF 和 SVG 都会生成。加上 `--feature "功能名"` 或 `--screens CLUB-01,CLUB-02` 可以只导出部分页面；这时文件名为 `<标题> - <功能或页面>.html` 或 `.pdf`。
 
 运行时文件的第一行写有版本号。AI 处理已有的规格说明时，如果 `fermata/runtime/` 与技能自带的运行时不同，会用技能自带的那份替换它。
 
@@ -279,9 +279,9 @@ node .claude/skills/fermata/scripts/look.mjs fermata --app http://localhost:5173
 
 ## 免安装直接试用
 
-克隆或下载本仓库后，打开 [`examples/book-club-en/index.html`](examples/book-club-en/index.html)（英文）。S-01 已经细化，并有可切换的状态；S-02 是粗略流程阶段的页面，写有未加入读书会的人打开它时会怎样；S-03 还没有写，显示为虚线卡片；S-04 在 Shared（公共）标签页下，存放公共规则。同一示例的韩语原版在 [`examples/book-club`](examples/book-club/index.html)。
+克隆或下载本仓库后，打开 [`examples/book-club-en/index.html`](examples/book-club-en/index.html)（英文）。CLUB-01 已经细化，并有可切换的状态；CLUB-02 是粗略流程阶段的页面，写有未加入读书会的人打开它时会怎样；CLUB-03 还没有写，显示为虚线卡片；RULE-01 在 Shared（公共）标签页下，存放公共规则。同一示例的韩语原版在 [`examples/book-club`](examples/book-club/index.html)。
 
-已有应用加上一项改动草稿的示例：[`examples/seat-booking-en`](examples/seat-booking-en) 中有一个小型座位预订应用，它的 `fermata/` 文件夹中是这个应用的规格说明。打开 [`examples/seat-booking-en/fermata/index.html`](examples/seat-booking-en/fermata/index.html)：S-01 中有“Lock the login after 5 wrong passwords”（密码输错 5 次就锁定登录）的草稿，标为“计划变更”（英文页面上显示为 Planned），并可切换到锁定状态。同一示例的韩语原版在 [`examples/seat-booking`](examples/seat-booking/fermata/index.html)。
+已有应用加上一项改动草稿的示例：[`examples/seat-booking-en`](examples/seat-booking-en) 中有一个小型座位预订应用，它的 `fermata/` 文件夹中是这个应用的规格说明。打开 [`examples/seat-booking-en/fermata/index.html`](examples/seat-booking-en/fermata/index.html)：AUTH-01 中有“Lock the login after 5 wrong passwords”（密码输错 5 次就锁定登录）的草稿，标为“计划变更”（英文页面上显示为 Planned），并可切换到锁定状态。同一示例的韩语原版在 [`examples/seat-booking`](examples/seat-booking/fermata/index.html)。
 
 在线试用：[withusincom.github.io/fermata/examples/book-club-en](https://withusincom.github.io/fermata/examples/book-club-en/) · [withusincom.github.io/fermata/examples/seat-booking-en/fermata](https://withusincom.github.io/fermata/examples/seat-booking-en/fermata/)
 

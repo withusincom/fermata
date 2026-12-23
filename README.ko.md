@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://withusincom.github.io/fermata/examples/seat-booking/fermata/#S-01/locked">이 시안 눌러 보기</a> · <a href="https://withusincom.github.io/fermata/">홈페이지</a> · <a href="README.md">English</a> · <a href="README.zh-CN.md">中文</a>
+  <a href="https://withusincom.github.io/fermata/examples/seat-booking/fermata/#AUTH-01/locked">이 시안 눌러 보기</a> · <a href="https://withusincom.github.io/fermata/">홈페이지</a> · <a href="README.md">English</a> · <a href="README.zh-CN.md">中文</a>
 </p>
 
 ```sh
@@ -172,7 +172,7 @@ fermata/
   index.html   설계서. 더블클릭해서 엽니다
   context.md   앱 전체 메모: 쓰는 사람, 말투, 용어, 결정한 것, 아직 정하지 않은 것
   flows.js     진입페이지, 그 아래 기능, 기능마다 화면 순서와 진행 상태
-  screens/     화면마다 파일 하나: S-01.js, S-02.js, …, 그리고 공통 규칙
+  screens/     화면마다 파일 하나: AUTH-01.js, CLUB-01.js, …, 그리고 공통 규칙 RULE-01.js
   runtime/     fermata.js와 fermata.css (스킬에서 복사)
 ```
 
@@ -187,7 +187,7 @@ fermata/
 - **덜 채운 부분과 남은 질문**: 번호가 점선 원으로 보이거나 화면 번호의 테두리가 점선이면 아직 완성되지 않은 것입니다. 꼭 있어야 할 칸이나 경우가 빠져 있습니다. 답하지 않은 질문이 있으면 작은 `?`가 붙고, 만들기 전에 꼭 답해야 하는 질문(돈, 삭제, 권한, 남에게 보이는 것, 법)이 있으면 `!`가 붙습니다.
 - **페이지에서 고치고 묻기**: 표의 글은 눌러서 그 자리에서 고치고, '확인 필요' 질문에도 그 자리에서 답합니다. 번호나 화면 번호를 누르면 창 아래에 작은 대화창이 열리고, 거기에서 그 부분을 묻거나 바꿀 것을 말합니다. 번호가 없는 부분은 화면 틀 위의 `+`를 켜고 누르면 다음 번호가 붙습니다. `serve.mjs`로 연 페이지는 고친 글과 메시지를 바로 AI에게 보내고, 파일로 연 페이지에서는 복사되니 AI에게 붙여 넣으면 됩니다.
 
-서버도 인터넷도 없이 더블클릭으로 열립니다. 주소 끝에 `#S-04`를 붙이면 그 화면이 열리므로, 새로고침하거나 링크를 보내도 보던 화면이 그대로입니다. `export.mjs --html`은 설계서를 `.html` 파일 하나로 묶으므로, 저장소가 없거나 fermata를 설치하지 않은 사람에게도 보낼 수 있습니다.
+서버도 인터넷도 없이 더블클릭으로 열립니다. 주소 끝에 `#CLUB-01`을 붙이면 그 화면이 열리므로, 새로고침하거나 링크를 보내도 보던 화면이 그대로입니다. `export.mjs --html`은 설계서를 `.html` 파일 하나로 묶으므로, 저장소가 없거나 fermata를 설치하지 않은 사람에게도 보낼 수 있습니다.
 
 ## 잰 값
 
@@ -203,7 +203,7 @@ Claude Sonnet 5.5로 잰 기록입니다. 앞의 네 줄은 2026년 12월 7~9일
 
 읽는 양: 스킬이 불리면 `SKILL.md`가 대화에 들어갑니다(약 22,000토큰). 화면을 그리는 요청은 `references/format.md`도 읽습니다(약 21,000토큰 더). v0.2.0에서 센 값입니다.
 
-`examples/seat-booking`의 설계서는 이 요청들이 쓴 것입니다. 그 뒤 테스트 계정의 주소를 바꿨고, 자세히 채운 기능의 화면(S-03~S-06)은 지금 양식에 맞춰 손으로 고쳤습니다. 부분마다 기능 설명, 사전조건, 생길 수 없는 경우를 더했고, 경우 몇 개를 더하거나 다시 나눴습니다. 공통 규칙(S-07)과, 로그인하지 않고 내 예약을 열 때의 일은 코드를 보고 썼습니다. 그 안의 런타임 파일은 릴리스에 맞춰 갱신합니다. `examples/seat-booking-en`은 그 번역본입니다. 요청은 한국어로 했습니다.
+`examples/seat-booking`의 설계서는 이 요청들이 쓴 것입니다. 그 뒤 테스트 계정의 주소와 화면 번호를 바꿨고, 자세히 채운 기능의 화면(SEAT-01~SEAT-03, MY-01)은 지금 양식에 맞춰 손으로 고쳤습니다. 부분마다 기능 설명, 사전조건, 생길 수 없는 경우를 더했고, 경우 몇 개를 더하거나 다시 나눴습니다. 공통 규칙(RULE-01)과, 로그인하지 않고 내 예약을 열 때의 일은 코드를 보고 썼습니다. 그 안의 런타임 파일은 릴리스에 맞춰 갱신합니다. `examples/seat-booking-en`은 그 번역본입니다. 요청은 한국어로 했습니다.
 
 ### 그대로 요청·계획 먼저와의 비교
 
@@ -253,9 +253,9 @@ node .claude/skills/fermata/scripts/look.mjs fermata --app http://localhost:5173
 fermata를 설치한 폴더를 쓰면 됩니다. 프로젝트에 설치했다면 `.claude/skills/fermata`, `-g`로 설치했다면 `~/.agents/skills/fermata`입니다. Claude Code 플러그인으로 설치했다면 `~/.claude/plugins/cache/fermata/fermata/<버전>/skills/fermata`, Codex 플러그인으로 설치했다면 `~/.codex/plugins/cache/fermata/fermata/<버전>/skills/fermata`입니다. 버전마다 폴더가 달라지므로 AI에게 실행해 달라고 하는 편이 쉽습니다.
 
 - `check.mjs`: `index.html`, 런타임 버전, 화면마다 필드·번호·결과·상태, `flows.js`를 검사하고, 오류가 있으면 종료 코드 1로 끝납니다. 기존 앱이면 적힌 파일과 줄이 있는지, 문구가 적힌 줄 근처 코드에 글자 그대로 있는지도 대조합니다.
-- `look.mjs`: 화면과 상태마다 그림을 한 장씩 `fermata/.look/`에 찍습니다(`--feature "기능 이름"`, `--screens S-01,S-02`, 옵션이 없으면 전체). AI가 그림을 모두 보고 화면별로 찾은 점을 알려 주면, 고칠 것만 고르면 됩니다. `.look/`은 언제 지워도 됩니다. `--walk`를 붙이면 화면과 상태를 넘나드는 링크와 동작을 차례로 눌러 이동을 점검합니다. `--app http://localhost:5173`을 붙이면 설계서는 화면마다 기본 상태만 찍고, 실행 중인 앱의 기존 화면도 기기 폭에 맞춰 끝까지 `fermata/.look/app/`에 찍어 설계서 그림과 견줘 봅니다. `--sign-in "/login" --press "…"`을 더하면 받은 테스트 계정으로 먼저 로그인합니다.
+- `look.mjs`: 화면과 상태마다 그림을 한 장씩 `fermata/.look/`에 찍습니다(`--feature "기능 이름"`, `--screens CLUB-01,CLUB-02`, 옵션이 없으면 전체). AI가 그림을 모두 보고 화면별로 찾은 점을 알려 주면, 고칠 것만 고르면 됩니다. `.look/`은 언제 지워도 됩니다. `--walk`를 붙이면 화면과 상태를 넘나드는 링크와 동작을 차례로 눌러 이동을 점검합니다. `--app http://localhost:5173`을 붙이면 설계서는 화면마다 기본 상태만 찍고, 실행 중인 앱의 기존 화면도 기기 폭에 맞춰 끝까지 `fermata/.look/app/`에 찍어 설계서 그림과 견줘 봅니다. `--sign-in "/login" --press "…"`을 더하면 받은 테스트 계정으로 먼저 로그인합니다.
 
-`node .claude/skills/fermata/scripts/export.mjs fermata`를 실행하면, 표지와 화면별 그림, 설명 표가 담긴 PDF 한 권이 `fermata/export/<설계서 제목>.pdf`로 만들어집니다. 화면 그림은 설명 표 옆에 놓이고, PC 화면은 표 위에 놓입니다. 화면과 상태마다 SVG 파일도 하나씩 `fermata/export/svg/`에 만들어지며, 이 파일은 도형과 글자로 이루어져 있으므로 Figma나 Penpot 창에 끌어 넣은 뒤 그 안에서 고칠 수 있습니다. `--html`을 붙이면 브라우저를 띄우지 않고 설계서 페이지를 파일 하나, `fermata/export/<설계서 제목>.html`로 묶습니다. 받는 사람은 아무것도 설치하지 않고 이 파일을 열어 눌러 볼 수 있습니다. `--html`, `--pdf`, `--svg`는 함께 붙일 수 있고, 하나도 붙이지 않으면 PDF와 SVG를 모두 만듭니다. `--feature "기능 이름"`이나 `--screens S-01,S-02`를 붙이면 그 화면만 내보냅니다. 이때 파일 이름은 `<설계서 제목> - <기능 또는 화면>.html`이나 `.pdf`가 됩니다.
+`node .claude/skills/fermata/scripts/export.mjs fermata`를 실행하면, 표지와 화면별 그림, 설명 표가 담긴 PDF 한 권이 `fermata/export/<설계서 제목>.pdf`로 만들어집니다. 화면 그림은 설명 표 옆에 놓이고, PC 화면은 표 위에 놓입니다. 화면과 상태마다 SVG 파일도 하나씩 `fermata/export/svg/`에 만들어지며, 이 파일은 도형과 글자로 이루어져 있으므로 Figma나 Penpot 창에 끌어 넣은 뒤 그 안에서 고칠 수 있습니다. `--html`을 붙이면 브라우저를 띄우지 않고 설계서 페이지를 파일 하나, `fermata/export/<설계서 제목>.html`로 묶습니다. 받는 사람은 아무것도 설치하지 않고 이 파일을 열어 눌러 볼 수 있습니다. `--html`, `--pdf`, `--svg`는 함께 붙일 수 있고, 하나도 붙이지 않으면 PDF와 SVG를 모두 만듭니다. `--feature "기능 이름"`이나 `--screens CLUB-01,CLUB-02`를 붙이면 그 화면만 내보냅니다. 이때 파일 이름은 `<설계서 제목> - <기능 또는 화면>.html`이나 `.pdf`가 됩니다.
 
 런타임은 첫 줄에 버전이 적혀 있습니다. AI가 기존 설계서를 고칠 때 `fermata/runtime/`이 스킬의 런타임과 다르면 스킬의 런타임으로 바꿉니다.
 
@@ -279,9 +279,9 @@ fermata를 설치한 폴더를 쓰면 됩니다. 프로젝트에 설치했다면
 
 ## 설치 없이 보기
 
-이 저장소를 내려받아 [`examples/book-club/index.html`](examples/book-club/index.html)을 열어 보세요. S-01은 자세히 채운 화면이고 상태 버튼이 있습니다. S-02는 거친 흐름 단계의 화면이고, 가입하지 않은 사람이 열 때의 일이 적혀 있습니다. S-03은 아직 쓰지 않은 화면이라 점선 카드로 보입니다. '공통' 탭의 S-04에는 공통 규칙이 있습니다. 같은 예제의 영어판은 [`examples/book-club-en`](examples/book-club-en/index.html)에 있습니다.
+이 저장소를 내려받아 [`examples/book-club/index.html`](examples/book-club/index.html)을 열어 보세요. CLUB-01은 자세히 채운 화면이고 상태 버튼이 있습니다. CLUB-02는 거친 흐름 단계의 화면이고, 가입하지 않은 사람이 열 때의 일이 적혀 있습니다. CLUB-03은 아직 쓰지 않은 화면이라 점선 카드로 보입니다. '공통' 탭의 RULE-01에는 공통 규칙이 있습니다. 같은 예제의 영어판은 [`examples/book-club-en`](examples/book-club-en/index.html)에 있습니다.
 
-이미 만든 앱과 그 위에 그린 시안도 있습니다. [`examples/seat-booking`](examples/seat-booking)에는 작은 좌석 예약 앱이 있고, 그 안의 `fermata/` 폴더에 설계서가 있습니다. [`examples/seat-booking/fermata/index.html`](examples/seat-booking/fermata/index.html)을 열면 S-01에 "로그인 5번 틀리면 잠가줘"의 시안이 '변경 예정'으로 그려져 있고, 잠김 상태로 바꿔 볼 수 있습니다. 같은 예제의 영어판은 [`examples/seat-booking-en`](examples/seat-booking-en/fermata/index.html)에 있습니다.
+이미 만든 앱과 그 위에 그린 시안도 있습니다. [`examples/seat-booking`](examples/seat-booking)에는 작은 좌석 예약 앱이 있고, 그 안의 `fermata/` 폴더에 설계서가 있습니다. [`examples/seat-booking/fermata/index.html`](examples/seat-booking/fermata/index.html)을 열면 AUTH-01에 "로그인 5번 틀리면 잠가줘"의 시안이 '변경 예정'으로 그려져 있고, 잠김 상태로 바꿔 볼 수 있습니다. 같은 예제의 영어판은 [`examples/seat-booking-en`](examples/seat-booking-en/fermata/index.html)에 있습니다.
 
 온라인: [withusincom.github.io/fermata/examples/book-club](https://withusincom.github.io/fermata/examples/book-club/) · [withusincom.github.io/fermata/examples/seat-booking/fermata](https://withusincom.github.io/fermata/examples/seat-booking/fermata/)
 

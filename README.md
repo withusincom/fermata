@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://withusincom.github.io/fermata/examples/seat-booking-en/fermata/#S-01/locked">Try this draft</a> · <a href="https://withusincom.github.io/fermata/">Homepage</a> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">中文</a>
+  <a href="https://withusincom.github.io/fermata/examples/seat-booking-en/fermata/#AUTH-01/locked">Try this draft</a> · <a href="https://withusincom.github.io/fermata/">Homepage</a> · <a href="README.ko.md">한국어</a> · <a href="README.zh-CN.md">中文</a>
 </p>
 
 ```sh
@@ -172,7 +172,7 @@ fermata/
   index.html   the spec; open it by double-click
   context.md   app-wide notes: who uses it, tone, terms, decisions, open questions
   flows.js     entry pages, their features, each feature's screens and status
-  screens/     one file per screen: S-01.js, S-02.js, …, and the shared rules
+  screens/     one file per screen: AUTH-01.js, CLUB-01.js, …, and RULE-01.js, the shared rules
   runtime/     fermata.js and fermata.css, copied from the skill
 ```
 
@@ -187,7 +187,7 @@ The page shows, from the top:
 - **Incomplete parts and open questions**: a number in a dashed open circle, or a screen id in a dashed box, isn't complete yet: a field or a case it needs is missing. An open question adds a small `?` until you answer it, or a `!` when it must be answered before building (money, deletion, rights, what others see, the law).
 - **Editing and talking on the page**: click a text in the table to change it in place, or answer a To confirm question there. Press a number, or the screen's id, to open a small chat box at the bottom of the window, and ask about it or say what to change. To give a number to a part that has none, turn on `+` above the device and press the part. Served by `serve.mjs`, the page sends your edits and messages straight to your agent; opened as a file, it copies them for you to paste.
 
-It opens by double-click: no server, no internet. `#S-04` at the end of the address opens that screen, so a reload or a shared link keeps it. `export.mjs --html` packs the spec into a single self-contained `.html` file that you can send to someone who doesn't have the repository or fermata installed.
+It opens by double-click: no server, no internet. `#CLUB-01` at the end of the address opens that screen, so a reload or a shared link keeps it. `export.mjs --html` packs the spec into a single self-contained `.html` file that you can send to someone who doesn't have the repository or fermata installed.
 
 ## Measured
 
@@ -203,7 +203,7 @@ Recorded with Claude Sonnet 5.5. The first four rows are from December 7–9, 20
 
 What it reads: when the skill loads, `SKILL.md` enters the conversation, about 22,000 tokens. A request that draws a screen also reads `references/format.md`, about 21,000 more. Counted on v0.2.0.
 
-The spec in `examples/seat-booking` is the one these requests wrote. Since then the test account's address was changed, and the screens of the detailed feature (S-03 to S-06) were brought to the current format by hand: each part's description, preconditions and the cases it can't have, with a few cases added or sorted again; and the shared rules (S-07) and what My bookings does when opened without logging in were written from the code. The runtime files in it are kept at the current release. `examples/seat-booking-en` is its translation. The requests were made in Korean.
+The spec in `examples/seat-booking` is the one these requests wrote. Since then the test account's address and the screens' ids were changed, and the screens of the detailed feature (SEAT-01 to SEAT-03 and MY-01) were brought to the current format by hand: each part's description, preconditions and the cases it can't have, with a few cases added or sorted again; and the shared rules (RULE-01) and what My bookings does when opened without logging in were written from the code. The runtime files in it are kept at the current release. `examples/seat-booking-en` is its translation. The requests were made in Korean.
 
 ### Compared with asking plainly and asking for a plan first
 
@@ -253,9 +253,9 @@ node .claude/skills/fermata/scripts/look.mjs fermata --app http://localhost:5173
 Use the folder fermata was installed in: `.claude/skills/fermata` in a project, or `~/.agents/skills/fermata` after `-g`. As a Claude Code plugin it is `~/.claude/plugins/cache/fermata/fermata/<version>/skills/fermata`, and as a Codex plugin `~/.codex/plugins/cache/fermata/fermata/<version>/skills/fermata`: folders named after the version, so it is simpler to ask the agent to run the command.
 
 - `check.mjs` checks `index.html`, the runtime version, every screen (fields, numbers, outcomes, states) and `flows.js`, and exits with 1 when it finds errors. For an existing app, it also checks that every cited file and line exists and that each message is in the code word for word near the line cited.
-- `look.mjs` takes one image per screen and state into `fermata/.look/` (`--feature "name"` or `--screens S-01,S-02`; all screens by default). The agent looks at every image and reports what it sees, screen by screen; you pick what to fix. `.look/` can be deleted at any time. With `--walk`, it clicks through links and actions across screens and states to check transitions. With `--app http://localhost:5173`, it shoots only each screen's default state from the spec, and also each existing screen in your running app, the whole page at the device's width, into `fermata/.look/app/`, to compare with the spec; `--sign-in "/login" --press "…"` signs in there first, with the test account it is given.
+- `look.mjs` takes one image per screen and state into `fermata/.look/` (`--feature "name"` or `--screens CLUB-01,CLUB-02`; all screens by default). The agent looks at every image and reports what it sees, screen by screen; you pick what to fix. `.look/` can be deleted at any time. With `--walk`, it clicks through links and actions across screens and states to check transitions. With `--app http://localhost:5173`, it shoots only each screen's default state from the spec, and also each existing screen in your running app, the whole page at the device's width, into `fermata/.look/app/`, to compare with the spec; `--sign-in "/login" --press "…"` signs in there first, with the test account it is given.
 
-`node .claude/skills/fermata/scripts/export.mjs fermata` writes the spec as one PDF, `fermata/export/<title>.pdf`: a cover, then each screen's picture beside its table (above it for a desktop screen). It also writes each screen and state as an SVG in `fermata/export/svg/`, made of shapes and text, so you can drag it into a Figma or Penpot window and edit it there. With `--html`, it writes the spec page itself as a single self-contained file, `fermata/export/<title>.html`, without starting a browser: teammates can open it and click through the spec with nothing installed. `--html`, `--pdf` and `--svg` can be combined; with none of them, it makes both the PDF and the SVGs. Add `--feature "name"` or `--screens S-01,S-02` to export some screens; the file is then named `<title> - <the feature or the screens>.html` or `.pdf`.
+`node .claude/skills/fermata/scripts/export.mjs fermata` writes the spec as one PDF, `fermata/export/<title>.pdf`: a cover, then each screen's picture beside its table (above it for a desktop screen). It also writes each screen and state as an SVG in `fermata/export/svg/`, made of shapes and text, so you can drag it into a Figma or Penpot window and edit it there. With `--html`, it writes the spec page itself as a single self-contained file, `fermata/export/<title>.html`, without starting a browser: teammates can open it and click through the spec with nothing installed. `--html`, `--pdf` and `--svg` can be combined; with none of them, it makes both the PDF and the SVGs. Add `--feature "name"` or `--screens CLUB-01,CLUB-02` to export some screens; the file is then named `<title> - <the feature or the screens>.html` or `.pdf`.
 
 The runtime carries its version on its first line. When the agent works on an existing spec, it replaces `fermata/runtime/` with the skill's copy when the two differ.
 
@@ -279,9 +279,9 @@ The runtime carries its version on its first line. When the agent works on an ex
 
 ## Try it without installing
 
-Open [`examples/book-club-en/index.html`](examples/book-club-en/index.html) from a clone or download of this repository. S-01 is detailed and has states; S-02 is a rough flow screen, with what happens when someone not in the club opens it; S-03 is not written yet and shows as a dashed card; S-04, under the Shared tab, holds the shared rules. The same example in Korean is in [`examples/book-club`](examples/book-club/index.html).
+Open [`examples/book-club-en/index.html`](examples/book-club-en/index.html) from a clone or download of this repository. CLUB-01 is detailed and has states; CLUB-02 is a rough flow screen, with what happens when someone not in the club opens it; CLUB-03 is not written yet and shows as a dashed card; RULE-01, under the Shared tab, holds the shared rules. The same example in Korean is in [`examples/book-club`](examples/book-club/index.html).
 
-An app that already exists, with a drafted change: [`examples/seat-booking-en`](examples/seat-booking-en) holds a small seat booking app and, in its `fermata/` folder, the app's spec. Open [`examples/seat-booking-en/fermata/index.html`](examples/seat-booking-en/fermata/index.html): S-01 has the draft of "Lock the login after 5 wrong passwords", marked Planned, with a locked state to switch to. The same example in Korean is in [`examples/seat-booking`](examples/seat-booking/fermata/index.html).
+An app that already exists, with a drafted change: [`examples/seat-booking-en`](examples/seat-booking-en) holds a small seat booking app and, in its `fermata/` folder, the app's spec. Open [`examples/seat-booking-en/fermata/index.html`](examples/seat-booking-en/fermata/index.html): AUTH-01 has the draft of "Lock the login after 5 wrong passwords", marked Planned, with a locked state to switch to. The same example in Korean is in [`examples/seat-booking`](examples/seat-booking/fermata/index.html).
 
 Online: [withusincom.github.io/fermata/examples/book-club-en](https://withusincom.github.io/fermata/examples/book-club-en/) · [withusincom.github.io/fermata/examples/seat-booking-en/fermata](https://withusincom.github.io/fermata/examples/seat-booking-en/fermata/)
 

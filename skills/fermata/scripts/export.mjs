@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // fermata export: the spec as one PDF, each screen in each of its states as an SVG of shapes
 // and text to drag into Figma or Penpot, or one self-contained HTML file to send to someone.
-//   node <skill>/scripts/export.mjs [dir] [--pdf] [--svg] [--html] [--feature "name" | --screens S-01,S-02]
+//   node <skill>/scripts/export.mjs [dir] [--pdf] [--svg] [--html] [--feature "name" | --screens CLUB-01,CLUB-02]
 // dir defaults to ./fermata. With none of --pdf, --svg and --html it makes the PDF and the SVGs;
 // with neither --feature nor --screens, of every screen. Everything goes to <dir>/export/:
 // - the PDF, "<the spec's title>.pdf" (index.html's <title>, made fit for a file name; spec.pdf
@@ -12,22 +12,23 @@
 //   state beside the spec (a desktop's above the table), then its other states, each with its
 //   name. A unit with no screen (device "none") is its spec alone; a skeleton, its device and
 //   purpose. The title and the page's number at the foot of each page.
-// - svg/S-01.svg, and svg/S-01--loading.svg for each other state (named as Look's images are):
+// - svg/CLUB-01.svg, and svg/CLUB-01--loading.svg for each other state (named as Look's images are):
 //   the device alone, as shapes and text a design tool can change, never foreignObject or an image;
 //   each numbered part a group part-N, the page's marks round parts in a group "marks", and its
 //   numbers in a group "numbers" on top. A unit with no screen has none.
 // - "<the spec's title>.html" (or "<title> - <the feature or the screens>.html"), with --html:
 //   the clickable spec page, its runtime, flows and screens in one file, so anyone can open it by
 //   double-click without the folder or a browser at export time.
-// Each picture is what the spec page draws, opened as a file (index.html#S-01/state): its numbers,
+// Each picture is what the spec page draws, opened as a file (index.html#CLUB-01/state): its numbers,
 // what isn't in the app yet in the page's color, what isn't written whole yet gray and dashed, and
 // a "?" on what has a question with no answer. What the user wrote on the page (changed texts,
 // answers, numbers to add) and the page's buttons stay out, and a screen's ways in link to the screens'
 // pages.
 // A run of all screens removes the SVGs of screens and states the spec no longer has, when they are
-// named as screens are (S-07.svg, S-07--empty.svg); a run given some rewrites only theirs. Any other
-// file in svg/ stays. It prints each file it made, from here, then the PDF's pages and the number
-// of files. What it writes while it works goes to the system's temporary folder, and goes.
+// named as screens are (SEAT-03.svg, SEAT-03--empty.svg, or S-07.svg in an older spec); a run given
+// some rewrites only theirs. Any other file in svg/ stays. It prints each file it made, from here,
+// then the PDF's pages and the number of files. What it writes while it works goes to the system's
+// temporary folder, and goes.
 // Exit codes: 0 all made, or nothing to make, 1 some failed, 2 bad arguments, or the folder,
 // index.html, a feature or a screen can't be found, or no screen in scope is written yet,
 // 3 no browser.
@@ -40,7 +41,7 @@ import { basename, delimiter, dirname, join, relative, resolve } from "node:path
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadSpecFile } from "./sandbox.mjs";
 
-const USAGE = 'usage: node <skill>/scripts/export.mjs [dir] [--pdf] [--svg] [--html] [--feature "name" | --screens S-01,S-02]';
+const USAGE = 'usage: node <skill>/scripts/export.mjs [dir] [--pdf] [--svg] [--html] [--feature "name" | --screens CLUB-01,CLUB-02]';
 // What runs inside the spec page: the SVG and the HTML of what it shows.
 const PAGE_CODE = join(dirname(fileURLToPath(import.meta.url)), "export-page.js");
 // The spec page's window: wide enough for a desktop's device at its own size beside the spec, as on
@@ -470,10 +471,11 @@ async function main() {
   else mkdirSync(exportDir, { recursive: true });
   // This run's own files go first, so one that fails leaves no older file in its place: the SVGs
   // of the screens given, or of every screen, and, for the whole spec, those named as a screen
-  // the spec no longer has would be (S- and a number). Any other file there is left as it is.
+  // the spec no longer has would be (capitals, - and a number). Any other file there is left as
+  // it is.
   if (svg) {
     const own = (name) => targets.some((id) => name === `${id}.svg` || name.startsWith(`${id}--`))
-      || (whole && /^S-\d+(\.svg$|--)/.test(name));
+      || (whole && /^[A-Z]{1,6}-\d+(\.svg$|--)/.test(name));
     for (const name of readdirSync(svgDir).filter((n) => n.toLowerCase().endsWith(".svg"))) {
       if (own(name)) unlink(join(svgDir, name));
     }
