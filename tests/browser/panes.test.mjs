@@ -216,14 +216,14 @@ describe("the spec page's panes", { skip: SKIP, timeout: 300000 }, () => {
     assert.match(await tab.eval(`getComputedStyle(document.querySelector(".fm-stage-head")).backgroundColor`), /^rgb\(/);
     // On the toolbar's ground, in a gap between its buttons: nothing of the device over it.
     assert.equal(await tab.eval(`document.elementFromPoint(${(head.left + head.right) / 2}, ${head.bottom - 3}).closest(".fm-stage-head") !== null`), true);
-    // Room for a scrollbar, as one that takes room has.
+    // Room for a scrollbar, as one that takes room has: 11px on macOS, 10px on Linux and Windows.
     for (const [width, height, hash] of [[1280, 640, "#S-15"], [1920, 900, "#S-04"]]) {
       await open(width, height, hash);
       const was = await tab.eval(`[document.querySelector(".fm-device").getBoundingClientRect().width, document.querySelector(".fm-page").style.getPropertyValue("--fm-zoom")]`);
       await tab.eval(`document.head.append(Object.assign(document.createElement("style"), { textContent: ".fm-page .fm-stage { scrollbar-gutter: stable; scrollbar-width: auto; }" })), dispatchEvent(new Event("resize")), true`);
       await frames();
       const got = await tab.eval(`(() => { const s = document.querySelector(".fm-stage"); return { room: s.offsetWidth - s.clientWidth, past: s.scrollWidth - s.clientWidth }; })()`);
-      assert.ok(got.room >= 11 && got.past <= 0, `${width}: ${q(got)}`);
+      assert.ok(got.room > 0 && got.past <= 0, `${width}: ${q(got)}`);
       assert.deepEqual(await tab.eval(`[document.querySelector(".fm-device").getBoundingClientRect().width, document.querySelector(".fm-page").style.getPropertyValue("--fm-zoom")]`), was);
       if (width === 1920) assert.equal(was[1], "1", "at its own size in export.mjs's window");
     }
@@ -417,23 +417,50 @@ describe("the spec page's panes", { skip: SKIP, timeout: 300000 }, () => {
     assert.deepEqual(await at(), ["beside", n], "back");
   });
 
-  test("with nothing in focus, the keys that scroll a page scroll the spec; folded, the device", async () => {
+  test("with nothing in focus, or only the pane the last key scrolled, the keys that scroll a page scroll the spec; folded, the device", async () => {
     const key = async (name, code) => {
-      for (const type of ["keyDown", "keyUp"]) await tab.send("Input.dispatchKeyEvent", { type, key: name, code: name === " " ? "Space" : name, windowsVirtualKeyCode: code, ...(name === " " && type === "keyDown" ? { text: " " } : {}) });
+      for (const type of ["keyDown", "keyUp"]) await tab.send("Input.dispatchKeyEvent", { type, key: name, code: name === " " ? "Space" : name, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code, ...(name === " " && type === "keyDown" ? { text: " " } : {}) });
+    };
+    // Once a key has scrolled a pane (el) there and that scroll is over, a few frames at one place:
+    // the browser scrolls smoothly for a key, less motion asked for or not, and a key pressed
+    // before it is done can be lost.
+    const scrolled = async (selector, there) => {
+      await tab.until(`((el) => ${there})(document.querySelector(${q(selector)}))`);
+      await tab.eval(`new Promise((done) => {
+        const el = document.querySelector(${q(selector)});
+        let at = el.scrollTop;
+        let still = 0;
+        const tick = () => {
+          still = el.scrollTop === at ? still + 1 : 0;
+          at = el.scrollTop;
+          if (still < 6) requestAnimationFrame(tick);
+          else done(true);
+        };
+        requestAnimationFrame(tick);
+      })`);
     };
     await open(1280, 800, "#S-04");
     assert.equal(await tab.eval("document.activeElement === document.body"), true);
     await key("PageDown", 34);
-    await tab.until(`document.querySelector(".fm-spec").scrollTop > 300`);
+    await scrolled(".fm-spec", "el.scrollTop > 300");
     await key("End", 35);
-    await tab.until(`(() => { const s = document.querySelector(".fm-spec"); return s.scrollTop >= s.scrollHeight - s.clientHeight - 1; })()`);
+    await scrolled(".fm-spec", "el.scrollTop >= el.scrollHeight - el.clientHeight - 1");
     await key("Home", 36);
-    await tab.until(`document.querySelector(".fm-spec").scrollTop === 0`);
+    await scrolled(".fm-spec", "el.scrollTop === 0");
     assert.equal(await tab.eval(`getComputedStyle(document.querySelector(".fm-spec")).outlineStyle`), "none");
     await open(600, 900, "#S-15");
     await press(".fm-island-grip");
     await key(" ", 32);
-    await tab.until(`document.querySelector(".fm-stage").scrollTop > 100`);
+    await scrolled(".fm-stage", "el.scrollTop > 100");
+    assert.equal(await top(".fm-spec"), 0);
+    // Unfolded, then folded again, with no reload: the focus stays on the pane last scrolled.
+    await press(".fm-island-grip");
+    await key("PageDown", 34);
+    await scrolled(".fm-spec", "el.scrollTop > 100");
+    await press(".fm-island-grip");
+    await scroll(".fm-stage", 0);
+    await key("PageDown", 34);
+    await scrolled(".fm-stage", "el.scrollTop > 100");
     assert.equal(await top(".fm-spec"), 0);
   });
 

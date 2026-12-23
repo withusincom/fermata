@@ -1718,12 +1718,15 @@
       });
     }, { capture: true, passive: true });
     // In panes the window scrolls nothing: a key that would scroll it goes to the spec, or, while
-    // that is folded, to the stage, which the browser then scrolls. Not with something in focus.
+    // that is folded, to the stage, which the browser then scrolls. Not with something in focus,
+    // except a pane a key went to before (its tabindex): the spec may be folded or unfolded since.
     document.addEventListener("keydown", (event) => {
       const s = current;
-      if (!SCROLL_KEYS.includes(event.key) || document.activeElement !== document.body || !s || !s.spec) return;
+      const at = document.activeElement;
+      if (!SCROLL_KEYS.includes(event.key) || !s || !s.spec) return;
+      if (at !== document.body && !at.matches(".fm-page > [tabindex]")) return;
       const pane = paneOf(s, s.folded ? s.stage : s.spec);
-      if (pane === document.documentElement) return;
+      if (pane === document.documentElement || pane === at) return;
       pane.tabIndex = -1;
       pane.focus({ preventScroll: true });
     });

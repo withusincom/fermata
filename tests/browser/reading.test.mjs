@@ -171,15 +171,21 @@ describe("reading a long desktop spec", { skip: SKIP, timeout: 300000 }, () => {
   }
 
   test("with motion allowed, the stage goes along smoothly; asked for less, at once", async () => {
-    // Where the stage is scrolled to, frame by frame, as the spec is read to its end.
+    // As the spec is read to its end, how the stage is told to scroll and where to, and where it is,
+    // frame by frame. Told smoothly, it goes at once all the same where the system has animations
+    // off, as Windows Server does: so what it is told is checked, and what frames there are between.
     const steps = () => tab.eval(`new Promise((done) => {
       const stage = document.querySelector(".fm-stage");
-      const seen = new Set();
+      const { scrollTo } = stage;
+      const told = [];
+      const seen = [];
+      stage.scrollTo = (to) => { told.push([to.behavior, Math.round(to.top)]); scrollTo.call(stage, to); };
       const end = performance.now() + 1500;
       const tick = () => {
-        seen.add(Math.round(stage.scrollTop));
+        const at = Math.round(stage.scrollTop);
+        if (at !== seen.at(-1)) seen.push(at);
         if (performance.now() < end) requestAnimationFrame(tick);
-        else done([...seen]);
+        else done({ told, seen });
       };
       document.querySelector(".fm-spec").scrollTop = 1e5;
       tick();
@@ -188,8 +194,11 @@ describe("reading a long desktop spec", { skip: SKIP, timeout: 300000 }, () => {
     const smooth = await steps();
     await open(1280, 800, "#S-15");
     const atOnce = await steps();
-    assert.ok(smooth.length > 3, `smoothly: ${q(smooth)}`);
-    assert.deepEqual(atOnce, [0, smooth.at(-1)], "at once, and to the same place");
+    const to = atOnce.seen.at(-1);
+    assert.deepEqual([smooth.told, atOnce.told], [[["smooth", to]], [["instant", to]]]);
+    assert.deepEqual(atOnce.seen, [0, to], "at once");
+    assert.deepEqual([smooth.seen[0], smooth.seen.at(-1)], [0, to], "smoothly, to the same place");
+    assert.ok(smooth.seen.every((at, i) => i === 0 || at > smooth.seen[i - 1]), `smoothly, never back: ${q(smooth.seen)}`);
   });
 
   test("on a phone's window, picking a row from the table, or its badge, leaves it clear of the talk box, and its badge in view above the spec", async () => {
