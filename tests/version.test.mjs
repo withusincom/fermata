@@ -183,7 +183,7 @@ test("--unbuilt records what is left to do about a screen taken out, and --built
     assert.deepEqual(current, { version: 2, updated: today(), note: "No S-05", unbuilt: [{ screen: "S-05", text: "Take it out of the app" }] });
     assert.deepEqual(history.map((entry) => entry.version), [1]);
     assert.equal(snapshots.get(1).screens.size, 5);
-    assert.deepEqual(files(p), { ...before, [VERSIONS]: p.read(VERSIONS) }, "only versions.js is written");
+    assert.deepEqual(files(p), { ...before, [join("fermata", "versions.js")]: p.read(VERSIONS) }, "only versions.js is written");
     assert.match(p.check().out, /unbuilt 1$/m);
 
     assert.equal(version(p, "--unbuilt", "S-05", "Only its button is left").code, 0);

@@ -123,7 +123,7 @@ function main() {
     for (const { screen, text } of marks) {
       const at = unbuilt.findIndex((entry) => entry.screen === screen);
       if (text === undefined) {
-        if (at < 0) wrong(`${screen} isn't recorded as unbuilt in ${display(versionsFile)}`);
+        if (at < 0) wrong(`${screen} isn't recorded as unbuilt in ${shown}versions.js`);
         unbuilt = unbuilt.filter((entry) => entry.screen !== screen);
         continue;
       }
