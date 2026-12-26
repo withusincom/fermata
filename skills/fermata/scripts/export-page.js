@@ -35,6 +35,9 @@ function fermataExport(options) {
     || Array.from(String(value).matchAll(/url\(\s*(['"]?)\s*([^'")\s]*)/gi)).some((m) => !m[2].startsWith("#"));
 
   const frame = document.querySelector(".fm-device");
+  // The page shows on screen only what the state picked has (markStates); the picture numbers all
+  // that shows on the wireframe, and the PDF has all of the spec.
+  for (const el of document.querySelectorAll(".is-state-off")) el.classList.remove("is-state-off");
   const result = { lang: document.documentElement.lang || "" };
   if (options.svg && frame) result.svg = toSvg(frame, options);
   if (options.html) Object.assign(result, toHtml(frame));
@@ -83,7 +86,7 @@ function fermataExport(options) {
     for (const text of copy.querySelectorAll(".fm-edit.is-noted")) {
       if (text.hasAttribute("title")) text.textContent = text.getAttribute("title");
     }
-    for (const gone of copy.querySelectorAll(".fm-undo, .fm-reply, .fm-toast, .fm-live, .fm-views, .fm-states, .fm-bar, .fm-tip, .fm-news, .fm-hover, .fm-picks, .fm-island-grip, .fm-ver-bar, .fm-ver-pick, .fm-diff-btn, script")) gone.remove();
+    for (const gone of copy.querySelectorAll(".fm-undo, .fm-reply, .fm-toast, .fm-live, .fm-views, .fm-states, .fm-bar, .fm-tip, .fm-news, .fm-hover, .fm-picks, .fm-island-grip, .fm-ver-bar, .fm-ver-pick, .fm-diff-btn, .fm-unsure-bar, .fm-del-more, .fm-key, script")) gone.remove();
     // A line's full stop, which the page hides on screen in a span of its own: text again, as the
     // line was written, so paper sets it as before.
     for (const stop of copy.querySelectorAll(".fm-stop")) stop.replaceWith(stop.textContent);
@@ -94,7 +97,7 @@ function fermataExport(options) {
       for (const attr of Array.from(node.attributes)) {
         if (/^on/i.test(attr.name) || attr.name === "contenteditable" || attr.name === "spellcheck" || attr.name === "aria-pressed") node.removeAttribute(attr.name);
       }
-      node.classList.remove("is-noted", "is-sent", "is-hot", "is-picked", "is-folded");
+      node.classList.remove("is-noted", "is-sent", "is-hot", "is-picked", "is-folded", "is-unfolded", "is-state-off");
       if (node.classList.contains("fm-edit")) node.removeAttribute("title");
     }
     return copy;
