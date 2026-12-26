@@ -15,7 +15,7 @@ fermata.screen("CLUB-02", {
     <div class="wf-bar">
       <button type="button" class="wf-link" data-n="1">← 책 목록</button>
     </div>
-    <h1 class="wf-title">(책 제목) 읽기 모임</h1>
+    <h1 class="wf-title"><span class="wf-sample">(책 제목)</span> 읽기 모임</h1>
     <div class="wf-area" data-n="2">다음 모임 날짜, 장소, 읽을 범위</div>
     <button type="button" class="wf-button is-primary" data-n="3" style="margin-top:auto">감상 쓰기</button>
   `,

@@ -4,12 +4,16 @@
    app yet and never goes on a wireframe.
    The user's notes on the page aren't in the app yet either: the same color, dashed, and so are
    the answers to questions.
+   Four more, each with a tint, never on a wireframe either: what the version on the page added
+   (--fm-add), changed (--fm-mod) and took out (--fm-del, struck through), and what is confirmed and
+   still to be built (--fm-unbuilt).
    Gray dashed marks what isn't written exactly, or whole, or settled, yet: a place the spec holds
    (wf-rough), a screen that is a skeleton or not written yet, the number of a part whose row
    isn't whole yet (an open circle), and the To confirm tag and its box's rule. While a question
    (unsure) has no answer, the number of its part and the id of its screen carry a small "?" on
    their top right, a "!" for one to answer before building. No other part of a wireframe is
    dashed.
+   A dotted underline in a wireframe (wf-sample) marks a sample value: made-up data, not the app's.
    The wireframe parts' sizes and grays follow Figma's Simple Design System (github.com/figma/sds,
    MIT). */
 
@@ -24,6 +28,14 @@
   --fm-bg: #f7f7f7;
   --fm-want: #d13d00; /* the logo's orange, darkened so white text on it reads */
   --fm-want-soft: #fcf3ef; /* --fm-want at 6% on paper: a want's box */
+  --fm-add: #137333; /* these four at 4.5:1 or more on paper, the page's ground and their tints */
+  --fm-add-soft: #edf7f0;
+  --fm-mod: #185abc;
+  --fm-mod-soft: #eef4fd;
+  --fm-del: #c5221f;
+  --fm-del-soft: #fcefed;
+  --fm-unbuilt: #7c2d92;
+  --fm-unbuilt-soft: #f7effa;
   --fm-badge: 22px; /* keep in sync with BADGE in fermata.js */
   --fm-font: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR",
     "Malgun Gothic", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
@@ -36,6 +48,13 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+
+/* What a number, a box, a dot, a tag or a line stands for, as its color and its tint. */
+.is-want { --fm-c: var(--fm-want); --fm-c-soft: var(--fm-want-soft); }
+.is-unbuilt { --fm-c: var(--fm-unbuilt); --fm-c-soft: var(--fm-unbuilt-soft); }
+.is-ver-add { --fm-c: var(--fm-add); --fm-c-soft: var(--fm-add-soft); }
+.is-ver-mod { --fm-c: var(--fm-mod); --fm-c-soft: var(--fm-mod-soft); }
+.is-ver-del, .fm-row-del { --fm-c: var(--fm-del); --fm-c-soft: var(--fm-del-soft); }
 
 body {
   margin: 0;
@@ -80,8 +99,9 @@ body {
 :is(.fm-tab, .fm-entry):hover { color: var(--fm-ink); }
 :is(.fm-tab, .fm-entry).is-current { border-bottom-color: var(--fm-ink); color: var(--fm-ink); font-weight: 700; }
 .fm-tab-id { margin-right: 2px; font-family: var(--fm-mono); font-size: 12px; }
-/* On the line, the spec's title first and the current screen last: on screen only (below). */
-.fm-doc, .fm-doc-rule, .fm-here { display: none; }
+/* On the line, the spec's title first, its versions after it, and the current screen last: on
+   screen only (below). */
+.fm-doc, .fm-ver-bar, .fm-doc-rule, .fm-here { display: none; }
 
 /* Entry pages as tabs on a line; the selected one's panel hangs from that line. */
 .fm-entries { padding-top: 4px; box-shadow: inset 0 -1px 0 var(--fm-line); }
@@ -139,17 +159,25 @@ body {
 .fm-card-id { margin-right: 2px; color: var(--fm-muted); font: 500 11px var(--fm-mono); }
 /* A screen with a question of its own not answered yet: a "?" or "!" on its id in its card or tab, as
    in its head (see the badges, below). */
-/* A screen that has a `want` or is new: a dot beside its id, in its card or tab. */
-:is(.fm-card, .fm-now, .fm-tab).is-want :is(.fm-card-id, .fm-tab-id)::after {
+/* A screen that has a `want` or an `unbuilt`, is new, or that the version added or changed: a dot
+   beside its id, in its card or tab. */
+:is(.fm-card, .fm-now, .fm-tab):is(.is-want, .is-unbuilt, .is-ver-add, .is-ver-mod) :is(.fm-card-id, .fm-tab-id)::after {
   content: "";
   display: inline-block;
   width: 7px;
   height: 7px;
   margin-left: 5px;
   border-radius: 50%;
-  background: var(--fm-want);
+  background: var(--fm-c);
   vertical-align: 1px;
 }
+/* One the version took out: its name struck through and its tag after it, whole however long the
+   name, its preview faint. */
+:is(.fm-card, .fm-now).is-ver-del .fm-card-head { display: flex; align-items: baseline; gap: 6px; }
+.fm-card-head > del { overflow: hidden; text-overflow: ellipsis; }
+.fm-card-head > .fm-tag { flex: none; margin: 0; }
+.fm-tab > .fm-tag { margin: 0 0 0 6px; }
+.fm-card.is-ver-del .fm-thumb { opacity: 0.45; }
 .fm-now-purpose,
 .fm-cue {
   display: -webkit-box;
@@ -184,7 +212,7 @@ body {
 }
 .fm-mini.is-desktop { width: 1024px; transform: scale(0.09375); }
 
-:where(.fm-tab, .fm-entry, .fm-feature, .fm-card, .fm-state, .fm-view, .fm-open, .fm-doc, .fm-zoom):focus-visible { outline: 2px solid var(--fm-muted); outline-offset: -2px; }
+:where(.fm-tab, .fm-entry, .fm-feature, .fm-card, .fm-state, .fm-view, .fm-open, .fm-doc, .fm-ver-pick, .fm-diff-btn, .fm-zoom):focus-visible { outline: 2px solid var(--fm-muted); outline-offset: -2px; }
 
 /* ---------- page ---------- */
 
@@ -289,8 +317,9 @@ body {
 .fm-open { display: none; padding: 0 4px; color: var(--fm-muted); font-size: 15px; text-decoration: none; }
 .fm-open:hover { color: var(--fm-ink); }
 /* Adding a number: a round button at the first row's right end, the states wrapping before it, as
-   light as a state's; a "+" in a small dashed circle, as the number it adds is drawn. On, in ink. */
-.fm-tools:has(> .fm-add) { position: relative; min-height: 26px; padding-right: 34px; }
+   light as a state's; a "+" in a small dashed circle, as the number it adds is drawn. On, in ink.
+   Its room is kept on a screen that is to read only, where it isn't, so nothing moves between them. */
+.fm-tools { position: relative; min-height: 26px; padding-right: 34px; }
 .fm-add {
   display: inline-flex;
   position: absolute;
@@ -367,7 +396,8 @@ body {
   --wf-gap: 12px; /* between the screen's blocks */
   --wf-row: 12px 16px; /* a list row's padding */
   --wf-ink: #1e1e1e;
-  --wf-muted: #757575; /* secondary text, a rough place's line */
+  --wf-sample: #555; /* a sample value, between the two: made-up data */
+  --wf-muted: #757575; /* secondary text, a rough place's line, a sample value's */
   --wf-hint: #b3b3b3; /* a field's hint; what is disabled */
   --wf-line: #d9d9d9; /* a part's border; a disabled part's ground; a toggle off */
   --wf-fill: #f5f5f5; /* a button's ground, a picture's place */
@@ -401,6 +431,7 @@ body {
   padding: 24px 32px;
 }
 .fm-screen [hidden] { display: none !important; }
+.fm-device.is-ver-del > .fm-screen { opacity: 0.45; } /* a screen the version took out, as it was */
 
 /* ---------- badges ---------- */
 
@@ -411,6 +442,7 @@ body {
 .fm-badge,
 .fm-num,
 .fm-tip-num,
+.fm-del-num,
 .fm-ref,
 .fm-cue-n {
   display: inline-flex;
@@ -434,18 +466,20 @@ body {
 }
 .fm-badge[hidden] { display: none; }
 .fm-table .fm-num { flex: none; cursor: pointer; }
-/* A part with a `want` on it or an outcome: its badge and its row's number in the page's color. */
+/* A part with a `want` on it or an outcome: its badge and its row's number in the page's color; one
+   with an `unbuilt`, and one the version added, changed or took out, in theirs. */
 .fm-badge.is-want,
 .fm-num.is-want,
 .fm-tip-num.is-want { background: var(--fm-want); }
+:is(.fm-badge, .fm-num, .fm-tip-num):is(.is-unbuilt, .is-ver-add, .is-ver-mod, .is-ver-del) { background: var(--fm-c); }
+/* The number of a part taken out: not on the wireframe, so an open circle. */
+.fm-del-num { flex: none; border: 1.5px solid var(--fm-del); background: none; color: var(--fm-del); text-decoration: line-through; }
 /* A part whose row isn't whole yet (fermata.js, partGaps): its badge and its row's number an open
-   circle, dashed, the number in ink; with a `want` on it, in the page's color. */
+   circle, dashed, the number in ink; in a color of the above, in that. */
 .fm-badge.is-rough,
 .fm-num.is-rough,
 .fm-tip-num.is-rough { border: 1.5px dashed var(--fm-ink); background: var(--fm-paper); color: var(--fm-ink); }
-.fm-badge.is-rough.is-want,
-.fm-num.is-rough.is-want,
-.fm-tip-num.is-rough.is-want { border-color: var(--fm-want); color: var(--fm-want); }
+:is(.fm-badge, .fm-num, .fm-tip-num).is-rough:is(.is-want, .is-unbuilt, .is-ver-add, .is-ver-mod) { border-color: var(--fm-c); color: var(--fm-c); }
 /* A question not answered yet: a small "?", white on ink, on the top right of the number of its
    part (its badge and its row's number) or of the id of its screen (in its head, card and tab),
    ringed in paper. */
@@ -469,14 +503,15 @@ body {
 /* An id in a card or tab is plain text: the mark just past it, the name after it kept clear. */
 :is(.fm-card-id, .fm-tab-id).is-open { padding-right: 15px; }
 :is(.fm-card-id, .fm-tab-id).is-open::before { top: -4px; right: 0; }
-/* A part with a `want` of its own: a border 3px outside each of its elements. fermata.js sizes
-   the box to the element; the badges, later in the layer, sit on top. */
+/* A part with a `want` of its own, or an `unbuilt`, or one the version added or changed: a border 3px
+   outside each of its elements. fermata.js sizes the box to the element; the badges, later in the
+   layer, sit on top. */
 .fm-outline {
   position: absolute;
   box-sizing: content-box;
   margin: -5px 0 0 -5px;
   padding: 3px;
-  border: 2px solid var(--fm-want);
+  border: 2px solid var(--fm-c, var(--fm-want));
   border-radius: 4px;
 }
 /* A part named by serve.mjs --show --n: its badge pulses, and its row's number is ringed. */
@@ -574,7 +609,7 @@ body {
   color: var(--fm-ink);
   font: 600 13px/1.5 var(--fm-mono);
 }
-.fm-head .fm-id { cursor: pointer; } /* it opens the talk box for the screen */
+.fm-head .fm-id[role] { cursor: pointer; } /* it opens the talk box for the screen */
 /* A screen whose own block isn't whole yet (fermata.js, screenGaps): its id dashed, as a part's
    number. */
 .fm-id.is-rough { border-style: dashed; }
@@ -719,9 +754,11 @@ span.fm-lines,
 /* Between success (open) and failure (filled): a gray ground. Not dashed: that is To confirm's. */
 .fm-tag.is-empty, .fm-tag.is-loading { background: var(--fm-soft); }
 .fm-tag.is-info, .fm-tag.is-back { border-color: var(--fm-line); color: var(--fm-muted); }
-/* A planned change and an open question: round, the one filled in the page's color, the other dashed. */
-.fm-tag.is-want, .fm-tag.is-unsure { border-radius: 9px; }
-.fm-tag.is-want { border-color: var(--fm-want); background: var(--fm-want); color: var(--fm-paper); }
+/* A planned change, one confirmed and still to be built, and an open question: round, the first two
+   filled in their colors, the last dashed. */
+.fm-tag.is-want, .fm-tag.is-unbuilt, .fm-tag.is-unsure { border-radius: 9px; }
+.fm-tag.is-want, .fm-tag.is-unbuilt { border-color: var(--fm-c); background: var(--fm-c); color: var(--fm-paper); }
+.fm-tag.is-unbuilt { white-space: nowrap; }
 .fm-tag.is-unsure { border-style: dashed; }
 
 .fm-arrow { margin: 0 6px; color: var(--fm-muted); }
@@ -740,20 +777,21 @@ span.fm-lines,
 .fm-note { margin: 12px 0 0; }
 .fm-desc > .fm-note:first-child { margin-top: 0; }
 .fm-oc .fm-note { margin: 0; }
-/* A planned change and an open question: a light box with a rule down its left, in the page's
-   color or gray and dashed, its tag on the first line and its text under it. */
-.fm-note:is(.is-want, .is-unsure) {
+/* A planned change, one confirmed and still to be built, and an open question: a light box with a
+   rule down its left, in its color or gray and dashed, its tag on the first line and its text under
+   it. */
+.fm-note:is(.is-want, .is-unbuilt, .is-unsure) {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
   padding: 8px 12px;
-  border-left: 2px solid var(--fm-want);
+  border-left: 2px solid var(--fm-c);
   border-radius: 0 4px 4px 0;
-  background: var(--fm-want-soft);
+  background: var(--fm-c-soft);
 }
 .fm-note.is-unsure { border-left: 2px dashed var(--fm-muted); background: var(--fm-fill); }
-.fm-note:is(.is-want, .is-unsure) > .fm-tag { margin-right: 0; }
+.fm-note:is(.is-want, .is-unbuilt, .is-unsure) > .fm-tag { margin-right: 0; }
 .fm-note-text { align-self: stretch; }
 .fm-note.fm-lines > * + * { margin-top: 0; } /* the box's gap */
 /* Under a question: its choices, a row each in a light rule, then a line to write an answer in,
@@ -780,6 +818,38 @@ span.fm-lines,
 
 /* An example, last in a part's description, under a rule as its outcomes are. */
 .fm-desc > .fm-example:not(:first-child) { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--fm-line); }
+
+/* ---------- what the version on the page changed: added in green, changed in blue, taken out in red ---------- */
+
+/* Its tags, ruled and square as an outcome's: after a name, or at the end of an outcome's top line. */
+.fm-tag:is(.is-ver-add, .is-ver-mod, .is-ver-del) { border-color: var(--fm-c); background: var(--fm-paper); color: var(--fm-c); }
+:is(.fm-item, .fm-oc-say) > .fm-tag { margin: 0 0 0 8px; }
+.fm-head-text > .fm-tag { margin: 0; }
+/* A part it added, on its tint, and so one it took out; a line or an outcome it added, changed or
+   took out, on its own. A text on one is as dark as on screen, printed too. */
+.fm-row:is(.is-ver-add, .is-ver-del, .fm-row-del):not(.is-picked),
+.fm-row:is(.is-ver-add, .is-ver-del, .fm-row-del):not(.is-picked) > .fm-row-head { background: var(--fm-c-soft); }
+.fm-split > div:is(.is-ver-add, .is-ver-mod, .is-ver-del) { border-radius: 1px; background: var(--fm-c-soft); box-shadow: 0 0 0 3px var(--fm-c-soft); }
+.fm-row.is-ver-add, .fm-split > .is-ver-mod, .fm-oc:is(.is-ver-add, .is-ver-mod) { --fm-muted: #6b6b6b; }
+.fm-oc:is(.is-ver-add, .is-ver-mod, .is-ver-del) { position: relative; isolation: isolate; }
+.fm-oc:is(.is-ver-add, .is-ver-mod, .is-ver-del)::before { content: ""; position: absolute; inset: -4px -6px; z-index: -1; border-radius: 4px; background: var(--fm-c-soft); }
+.fm-oc + .fm-oc:is(.is-ver-add, .is-ver-mod, .is-ver-del)::before { top: 4px; }
+.fm-lines :is(.is-ver-add, .is-ver-mod) .fm-line::before { background: var(--fm-c); }
+/* What a text said before: small, after a name, or under the line or the outcome it was. */
+.fm-ver-was { display: block; color: var(--fm-muted); font-size: 12px; font-weight: 400; line-height: 18px; }
+.fm-ver-was > .fm-k { margin-right: 2px; color: var(--fm-mod); line-height: inherit; }
+.fm-item > .fm-ver-was { display: inline; margin-left: 8px; }
+.fm-ver-was .fm-go { margin-left: 0; font-size: inherit; }
+/* What it took out: all of it in red, every text struck through but its tags. What is still to be
+   built of a screen taken out is there yet: as ever. */
+.fm-row-del,
+.fm-line.is-ver-del,
+:is(.fm-row, .fm-oc, .fm-tab, .fm-card, .fm-now, .fm-ov-screen, .fm-ov-table tr).is-ver-del,
+.fm-own.is-ver-del > .fm-head,
+.fm-own.is-ver-del > .fm-desc > :not(.fm-note) { --fm-ink: var(--fm-del); --fm-text: var(--fm-del); --fm-muted: var(--fm-del); color: var(--fm-del); }
+.fm-line.is-ver-del,
+:is(.fm-row-del, .fm-row.is-ver-del, .fm-oc.is-ver-del, .fm-own.is-ver-del) :is(h1, strong, dt, .fm-line, .fm-way, .fm-menu, .fm-when, .fm-msg, .fm-where, .fm-go, .fm-go-id, .fm-how) { text-decoration: line-through; }
+.fm-own.is-ver-del .fm-note .fm-line { text-decoration: none; }
 
 /* ---------- notes: texts the user changed, and the bar that sends them ---------- */
 
@@ -1166,6 +1236,17 @@ textarea.wf-input {
   line-height: var(--wf-small-lh);
 }
 
+/* A sample value (a book's title, a date, a count): made-up data where the app shows its own, with
+   a gray dotted underline; pointed at, the page says so. On the same element a part's own gray wins
+   (secondary text's, the main button's, a disabled part's), and inside such a part it takes that. */
+:where(.wf-sample) { color: var(--wf-sample); }
+.wf-sample {
+  text-decoration: underline dotted 1px var(--wf-muted);
+  text-underline-offset: 3px;
+}
+:is(.wf-meta, .wf-empty, .wf-area, .wf-rough, .wf-button.is-primary, :disabled) .wf-sample { color: inherit; }
+.wf-button.is-primary .wf-sample, .wf-button.is-primary.wf-sample { text-decoration-color: currentColor; }
+
 :where(.wf-input, .wf-select, .wf-button, .wf-link, .wf-toggle):focus-visible {
   outline: 2px solid var(--wf-muted);
   outline-offset: 2px;
@@ -1179,9 +1260,10 @@ textarea.wf-input {
 
   /* The line at the window's top: the screens' tabs, or the entry pages, whose line stays there as
      the tabs do; the selected one's panel stays under it, or, where the window scrolls the page,
-     scrolls away under it. On it, the spec's title first, which opens the overview, a short rule
-     after it; last, at its right end, the current screen's id and name once its head has scrolled
-     out of view (fermata.js, markHere). As tall as the line's tabs. */
+     scrolls away under it. On it, the spec's title first, which opens the overview, its versions
+     (with versions.js) and a short rule after it; last, at its right end, the current screen's id
+     and name once its head has scrolled out of view (fermata.js, markHere). As tall as the line's
+     tabs. */
   .fm-entries { position: sticky; top: 0; z-index: 10; margin: 0; padding: 4px max(32px, calc((100% - var(--fm-max)) / 2 + 32px)) 0; background: var(--fm-bg); }
   .fm-doc {
     display: block;
@@ -1195,6 +1277,32 @@ textarea.wf-input {
   .fm-tabs .fm-doc { font-size: 13px; }
   .fm-doc:hover { text-decoration: underline; text-underline-offset: 3px; }
   .fm-doc.is-current { border-bottom-color: var(--fm-ink); text-decoration: none; }
+  /* The version on the page, to pick another, and whether what it changed shows, as the states'
+     buttons over the device. */
+  .fm-ver-bar { display: flex; flex: none; align-items: center; align-self: center; gap: 6px; }
+  .fm-doc + .fm-ver-bar { margin-left: 12px; }
+  .fm-ver-pick,
+  .fm-diff-btn {
+    height: 26px;
+    margin: 0;
+    padding: 0 10px;
+    border: 1px solid var(--fm-line);
+    border-radius: 13px;
+    background: none;
+    color: var(--fm-muted);
+    font: 500 12px var(--fm-font);
+    cursor: pointer;
+  }
+  .fm-ver-pick {
+    appearance: none;
+    padding-right: 24px;
+    background: linear-gradient(45deg, transparent 50%, currentColor 50%) right 14px center / 4px 4px no-repeat,
+      linear-gradient(-45deg, transparent 50%, currentColor 50%) right 10px center / 4px 4px no-repeat;
+    color: var(--fm-ink);
+    font-variant-numeric: tabular-nums;
+  }
+  :is(.fm-ver-pick, .fm-diff-btn):hover { border-color: var(--fm-muted); color: var(--fm-ink); }
+  .fm-diff-btn[aria-pressed="true"] { border-color: var(--fm-ink); background: var(--fm-paper); color: var(--fm-ink); font-weight: 700; }
   .fm-doc-rule { display: block; flex: none; align-self: center; width: 1px; height: 16px; margin: 0 6px 0 12px; background: var(--fm-line); }
   .fm-here {
     display: flex;
@@ -1342,10 +1450,10 @@ textarea.wf-input {
   .fm-go-id { display: inline-block; font-size: 12px; font-weight: 600; }
   .fm-go-id::first-letter { color: var(--fm-muted); font-family: var(--fm-font); font-weight: 400; }
 
-  /* A planned change and a question in a part, or in an outcome: the box's rule in the margin left
-     of the texts, its tag in the names' column and its texts in the values', on the same two lines
-     as the fields. */
-  .fm-desc .fm-note:is(.is-want, .is-unsure) {
+  /* A planned change, one still to be built and a question in a part, or in an outcome: the box's
+     rule in the margin left of the texts, its tag in the names' column and its texts in the values',
+     on the same two lines as the fields. */
+  .fm-desc .fm-note:is(.is-want, .is-unbuilt, .is-unsure) {
     display: grid;
     grid-template-columns: var(--fm-dt, max-content) minmax(0, 1fr);
     gap: 2px 16px;
@@ -1355,9 +1463,9 @@ textarea.wf-input {
   }
   /* In an outcome, out from its column of texts to the tags' (flex's stretch doesn't count a
      negative margin in). */
-  .fm-oc-under > .fm-note:is(.is-want, .is-unsure) { width: calc(100% + 26px + var(--fm-dt, 0px)); max-width: none; margin-left: calc(-26px - var(--fm-dt, 0px)); }
-  .fm-desc .fm-note:is(.is-want, .is-unsure) > .fm-tag { grid-column: 1; justify-self: start; }
-  .fm-desc .fm-note:is(.is-want, .is-unsure) > :not(.fm-tag) { grid-column: 2; }
+  .fm-oc-under > .fm-note:is(.is-want, .is-unbuilt, .is-unsure) { width: calc(100% + 26px + var(--fm-dt, 0px)); max-width: none; margin-left: calc(-26px - var(--fm-dt, 0px)); }
+  .fm-desc .fm-note:is(.is-want, .is-unbuilt, .is-unsure) > .fm-tag { grid-column: 1; justify-self: start; }
+  .fm-desc .fm-note:is(.is-want, .is-unbuilt, .is-unsure) > :not(.fm-tag) { grid-column: 2; }
   .fm-note.fm-lines > * + * { margin-top: 0; }
 
   /* A spec narrower than 420px, on a page that narrow (beside the device it is 440px at least): an
@@ -1367,7 +1475,7 @@ textarea.wf-input {
     .fm-ocs { grid-template-columns: minmax(0, 1fr); }
     .fm-oc-top > .fm-tag, .fm-oc-say, .fm-oc-under { grid-column: 1; }
     .fm-oc-say:not(:first-child), .fm-oc-under { margin-top: 2px; }
-    .fm-oc-under > .fm-note:is(.is-want, .is-unsure) { width: calc(100% + 10px); margin-left: -10px; }
+    .fm-oc-under > .fm-note:is(.is-want, .is-unbuilt, .is-unsure) { width: calc(100% + 10px); margin-left: -10px; }
   }
 }
 
@@ -1378,14 +1486,19 @@ textarea.wf-input {
 .fm-ov-meta { margin: 8px 0 0; color: var(--fm-muted); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
 .fm-ov-section { margin-top: 40px; }
 .fm-ov-section > h2 { margin: 0 0 8px; color: var(--fm-ink); font-size: 15px; font-weight: 700; line-height: 22px; }
-/* What is planned, and what is to confirm: by screen, a rule over each; a line each, its part in
-   a column of its own, its text beside it, a sentence a line. */
+/* What the version changed, under its note, what is still to be built, what is planned, and what is
+   to confirm: by screen, a rule over each; a line each, its part in a column of its own, its text
+   beside it, a sentence a line. */
+.fm-ov-note { margin: -4px 0 12px; font-size: 14px; line-height: 22px; }
 .fm-ov-group { padding: 12px 0 10px; border-top: 1px solid var(--fm-line); }
 .fm-ov-group:last-child { border-bottom: 1px solid var(--fm-line); }
 .fm-ov-screen { display: flex; align-items: baseline; gap: 8px; margin: 0 0 4px; font-size: inherit; line-height: 22px; }
 .fm-ov-id { color: var(--fm-ink); font: 600 12px var(--fm-mono); text-decoration: none; }
 .fm-ov-id:hover { text-decoration: underline; }
 .fm-ov-name { color: var(--fm-ink); font-size: 14px; font-weight: 600; }
+.fm-ov-screen .fm-tag, .fm-ov-name .fm-tag { margin: 0; }
+.fm-ov-name > del, .fm-ov-name > div > del { margin-right: 8px; }
+.fm-ov-screen > :is(.fm-ov-of, .fm-ver-was) { font-size: 13px; font-weight: 400; }
 .fm-ov-list { margin: 0; padding: 0; list-style: none; }
 .fm-ov-item {
   display: grid;
@@ -1399,12 +1512,15 @@ textarea.wf-input {
   line-height: 22px;
   text-decoration: none;
 }
-.fm-ov-item:hover { background: var(--fm-fill); }
+a.fm-ov-item:hover { background: var(--fm-fill); }
 .fm-ov-where { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: baseline; gap: 0 6px; min-width: 0; }
-.fm-ov-where > .fm-num { flex: none; width: 18px; height: 18px; font-size: 10px; vertical-align: 0; }
+.fm-ov-where > :is(.fm-num, .fm-del-num) { flex: none; width: 18px; height: 18px; font-size: 10px; vertical-align: 0; }
 .fm-ov-where > .fm-num.is-open { margin-right: 8px; }
 .fm-ov-where > .fm-num.is-open::before { top: -5px; right: -7px; }
 .fm-ov-part { color: var(--fm-ink); font-weight: 500; }
+del.fm-ov-part { color: var(--fm-del); }
+.fm-ov-texts > .fm-ver-was { display: inline; }
+.fm-ov-of + .fm-ver-was { margin-left: 8px; }
 .fm-ov-when { flex-basis: 100%; color: var(--fm-muted); font-size: 12px; line-height: 18px; }
 .fm-ov-where > .fm-num ~ .fm-ov-when { padding-left: 24px; }
 .fm-ov-where > .fm-num.is-open ~ .fm-ov-when { padding-left: 32px; }
@@ -1431,6 +1547,7 @@ textarea.wf-input {
 .fm-ov-table td.fm-ov-name > div { width: max-content; max-width: 14em; }
 .fm-ov-table td.fm-ov-what > div { min-width: 12em; }
 .fm-ov-table tr.is-rough .fm-ov-name { color: var(--fm-muted); font-weight: 500; }
+.fm-ov-table tr.is-ver-del > :is(.fm-ov-what, .fm-ov-n, .fm-ov-ver) { text-decoration: line-through; } /* its name is a del */
 .fm-ov-what { width: 100%; color: var(--fm-muted); }
 .fm-ov-table .fm-ov-n { padding-left: 16px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .fm-ov-ver { color: var(--fm-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }

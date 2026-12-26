@@ -86,7 +86,7 @@ fermata.screen("MY-01", {
     }
     screen.el(2).innerHTML = rows.map((r) => `
       <li class="wf-row">
-        <div class="wf-text"><strong>${r.seat}</strong><span class="wf-meta">${day(r.start)}, ${t(r.start)}–${t(new Date(r.start.getTime() + r.hours * H))}</span></div>
+        <div class="wf-text"><strong class="wf-sample">${r.seat}</strong><span class="wf-meta wf-sample">${day(r.start)}, ${t(r.start)}–${t(new Date(r.start.getTime() + r.hours * H))}</span></div>
       </li>`).join("");
   },
 });

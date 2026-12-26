@@ -16,7 +16,7 @@ fermata collects, transmits, and sells **no personal data** and **no usage data*
 
 All fermata scripts run on your computer inside your project:
 
-- `init.mjs` and `check.mjs` read and write files inside your project folder only and open no network connections.
+- `init.mjs`, `check.mjs`, and `version.mjs` read and write files inside your project folder only and open no network connections.
 - `serve.mjs` listens on `127.0.0.1` (loopback only, never exposed to other machines on your network) so the spec page in your browser can live-reload and send notes back to your local agent. When run with `--app <address>`, it checks that local app address. When run with `--run "<command>"` and nothing answers at `--app`, it starts your app locally with that command, writes the app's output to `fermata/.serve/app.log`, and stops the process when the server stops.
 - `look.mjs` and `export.mjs` start a local headless browser (Chrome, Chromium, Edge, or Brave) to capture screenshots, SVGs, or a PDF of your local `fermata/index.html` (and of your local `--app` address when `--app` is passed). `export.mjs --html` bundles a single-file HTML spec without starting a browser.
 - When using `look.mjs --app --sign-in` on screens behind a login, use a disposable local test account only — never real user credentials — and never store credentials inside `fermata/`.
@@ -25,7 +25,7 @@ All fermata scripts run on your computer inside your project:
 
 fermata retains nothing outside your computer:
 
-- **Project files**: Screen specs, notes, screenshots, server logs, and exports stay inside your project's `fermata/` folder (`screens/`, `flows.js`, `context.md`, `notes.md`, `.look/`, `.serve/`, `export/`) until you edit or delete them.
+- **Project files**: Screen specs, notes, screenshots, server logs, and exports stay inside your project's `fermata/` folder (`screens/`, `flows.js`, `versions.js`, `context.md`, `notes.md`, `.look/`, `.serve/`, `export/`) until you edit or delete them.
 - **Browser storage**: Draft edits and unsent notes you write on a spec page are stored locally in your browser's `localStorage` (and `sessionStorage` across reloads) under keys beginning with `fermata-` until you send, undo, or clear them in your browser.
 - **Temporary files**: Temporary browser profiles and print files created by `look.mjs` and `export.mjs` in your operating system's temporary folder are automatically deleted when each run finishes.
 

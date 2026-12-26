@@ -1,11 +1,15 @@
-// fermata's spec files (screens/*.js and flows.js) as check.mjs, look.mjs and export.mjs read
-// them: each runs in a context of its own, with a stub `fermata`, and what it registered comes
-// back as plain data. Not a command: those scripts import it.
-//   loadSpecFile(file) → { calls: { screen: [{ id, def, setup }], flows: [list] }, failed, line }
+// fermata's spec files (screens/*.js, flows.js and versions.js) as check.mjs, look.mjs, export.mjs
+// and version.mjs read them: each runs in a context of its own, with a stub `fermata`, and what it
+// registered comes back as plain data. Not a command: those scripts import it.
+//   loadSpecFile(file) → { calls: { screen: [{ id, def, setup }], flows: [list], versions: [entry] }, failed, line }
+//   loadSpecFile(file, text): the same, of this text in place of what the file holds.
 // A screen's id is its first argument as text; def is its definition as JSON keeps it (functions
 // and cycles left out), except that a `setup` function is its source text there too; setup is
 // that source text, or null when def has no setup function. failed says why the file couldn't be
 // read ("ReferenceError: x is not defined"), line the line it names, when it does.
+// An entry of versions is one call of fermata.versions(meta), with the snapshots after it:
+//   { meta, snapshots: [{ version, flows: [list], reuse: [{ from, ids }], screens: [{ id, def, setup }] }] }
+// Snapshots taken before any call are in an entry of their own, with no meta.
 // The context is given nothing from here: no object of this side, so no way back to it (a vm
 // context isn't a wall, but an object from this side is a door through it). Its global object is
 // made with no prototype; fermata, console and window are made by code that runs inside it, and
@@ -44,10 +48,23 @@ const BOOT = (key, fileRe) => `(() => {
   const fileRe = new RegExp(${JSON.stringify(fileRe)});
   const screens = [];
   const flows = [];
+  const versions = [];
   const noop = function () {};
   globalThis.fermata = {
     screen: function (id, def) { screens[screens.length] = { id, def }; },
     flows: function (list) { flows[flows.length] = list; },
+    versions: function (meta) { versions[versions.length] = { called: true, meta, snapshots: [] }; },
+    _snapshot: function (version) {
+      if (!versions.length) versions[0] = { called: false, meta: null, snapshots: [] };
+      const into = versions[versions.length - 1].snapshots;
+      const taken = { version, flows: [], reuse: [], screens: [] };
+      into[into.length] = taken;
+      return {
+        screen: function (id, def) { taken.screens[taken.screens.length] = { id, def }; },
+        flows: function (list) { taken.flows[taken.flows.length] = list; },
+        reuse: function (from, ids) { taken.reuse[taken.reuse.length] = { from, ids }; },
+      };
+    },
   };
   globalThis.console = { log: noop, info: noop, warn: noop, error: noop };
   globalThis.window = globalThis;
@@ -83,26 +100,45 @@ const BOOT = (key, fileRe) => `(() => {
     return out;
   };
   const asText = (value) => { try { return text(value); } catch (e) { return null; } };
+  const orNull = (value) => (value === undefined ? null : value);
+  // The calls of screen(id, def), and values such as the lists of flows, as plain data.
+  const screensOut = (calls) => {
+    const out = [];
+    for (let i = 0; i < calls.length; i++) {
+      const call = calls[i];
+      let setup = null;
+      try {
+        const def = call.def;
+        const fn = def !== null && typeof def === "object" ? def.setup : undefined;
+        if (typeof fn === "function") setup = apply(toSource, fn, []);
+      } catch (e) { /* no setup to read */ }
+      const def = plain(call.def, []);
+      if (setup !== null && def !== null && typeof def === "object" && !isArray(def)) def.setup = setup;
+      out[i] = { id: asText(call.id), def: orNull(def), setup };
+    }
+    return out;
+  };
+  const valuesOut = (values) => {
+    const out = [];
+    for (let i = 0; i < values.length; i++) out[i] = orNull(plain(values[i], []));
+    return out;
+  };
 
   define(globalThis, ${JSON.stringify(key)}, {
     value: freeze({
       finish() {
-        const out = { screen: [], flows: [] };
-        for (let i = 0; i < screens.length; i++) {
-          const call = screens[i];
-          let setup = null;
-          try {
-            const def = call.def;
-            const fn = def !== null && typeof def === "object" ? def.setup : undefined;
-            if (typeof fn === "function") setup = apply(toSource, fn, []);
-          } catch (e) { /* no setup to read */ }
-          const def = plain(call.def, []);
-          if (setup !== null && def !== null && typeof def === "object" && !isArray(def)) def.setup = setup;
-          out.screen[i] = { id: asText(call.id), def: def === undefined ? null : def, setup };
-        }
-        for (let i = 0; i < flows.length; i++) {
-          const list = plain(flows[i], []);
-          out.flows[i] = list === undefined ? null : list;
+        const out = { screen: screensOut(screens), flows: valuesOut(flows), versions: [] };
+        for (let i = 0; i < versions.length; i++) {
+          const entry = versions[i];
+          const snapshots = [];
+          for (let k = 0; k < entry.snapshots.length; k++) {
+            const taken = entry.snapshots[k];
+            snapshots[k] = {
+              version: orNull(plain(taken.version, [])), flows: valuesOut(taken.flows),
+              reuse: valuesOut(taken.reuse), screens: screensOut(taken.screens),
+            };
+          }
+          out.versions[i] = { called: entry.called, meta: orNull(plain(entry.meta, [])), snapshots };
         }
         return stringify(out);
       },
@@ -175,10 +211,16 @@ function guardRejections() {
   });
 }
 
-export function loadSpecFile(file) {
-  const calls = { screen: [], flows: [] };
-  let source = "";
-  try { source = readFileSync(file, "utf8"); } catch { /* read as empty, as before */ }
+// The calls of screen(id, def) the context gave as text, read here.
+const readScreens = (list) => (Array.isArray(list) ? list : []).filter((call) => call && typeof call === "object")
+  .map((call) => ({ id: typeof call.id === "string" ? call.id : null, def: call.def ?? undefined, setup: typeof call.setup === "string" ? call.setup : null }));
+
+export function loadSpecFile(file, text) {
+  const calls = { screen: [], flows: [], versions: [] };
+  let source = text ?? "";
+  if (text === undefined) {
+    try { source = readFileSync(file, "utf8"); } catch { /* read as empty, as before */ }
+  }
 
   // A file that doesn't compile: this side's SyntaxError, read here.
   let script;
@@ -242,11 +284,17 @@ export function loadSpecFile(file) {
   }
   let parsed = null;
   try { parsed = typeof result === "string" ? JSON.parse(result) : null; } catch { /* not JSON */ }
-  if (!parsed || !Array.isArray(parsed.screen) || !Array.isArray(parsed.flows)) {
+  if (!parsed || !Array.isArray(parsed.screen) || !Array.isArray(parsed.flows) || !Array.isArray(parsed.versions)) {
     return { calls, failed: "what it registered can't be read", line: null };
   }
-  calls.screen = parsed.screen.filter((call) => call && typeof call === "object")
-    .map((call) => ({ id: typeof call.id === "string" ? call.id : null, def: call.def ?? undefined, setup: typeof call.setup === "string" ? call.setup : null }));
-  calls.flows = parsed.flows.map((list) => list ?? undefined);
+  const readLists = (lists) => (Array.isArray(lists) ? lists : []).map((list) => list ?? undefined);
+  calls.screen = readScreens(parsed.screen);
+  calls.flows = readLists(parsed.flows);
+  calls.versions = parsed.versions.filter((entry) => entry && Array.isArray(entry.snapshots)).map((entry) => ({
+    ...(entry.called === true && { meta: entry.meta ?? null }),
+    snapshots: entry.snapshots.filter((taken) => taken && typeof taken === "object").map((taken) => ({
+      version: taken.version ?? null, flows: readLists(taken.flows), reuse: readLists(taken.reuse), screens: readScreens(taken.screens),
+    })),
+  }));
   return { calls, failed: null, line: null };
 }

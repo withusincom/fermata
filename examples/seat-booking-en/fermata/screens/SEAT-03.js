@@ -7,7 +7,7 @@ fermata.screen("SEAT-03", {
   route: "(a dialog over the seat details)",
   states: { ok: "Normal", limit: "Already booked 3 times today" },
   html: `<h1 class="wf-title">Confirm booking</h1>
-<p data-n="1">A1 · Quiet room</p>
+<p data-n="1" class="wf-sample">A1 · Quiet room</p>
 <div data-n="2" class="wf-text">
   <span class="wf-meta">Duration</span>
   <div class="wf-bar" style="justify-content:flex-start;gap:16px">

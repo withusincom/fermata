@@ -12,7 +12,7 @@ fermata.screen("SEAT-01", {
   <h1 class="wf-title">좌석</h1>
   <button type="button" class="wf-link" data-n="1">내 예약</button>
 </div>
-<p data-n="2">빈자리 5석 남았어요</p>
+<p data-n="2">빈자리 <span class="wf-sample">5</span>석 남았어요</p>
 <div class="wf-bar" data-n="3">
   <button type="button" class="wf-button is-primary" data-view="all">전체</button>
   <button type="button" class="wf-button" data-view="free">빈자리</button>
@@ -96,14 +96,14 @@ fermata.screen("SEAT-01", {
     if (screen.state === "nofree") seats = seats.map((s) => (s.status === "free" ? { ...s, status: "taken" } : s));
     if (screen.state === "empty") seats = [];
     const freeCount = seats.filter((s) => s.status === "free").length;
-    screen.el(2).textContent = "빈자리 " + freeCount + "석 남았어요";
+    screen.el(2).querySelector(".wf-sample").textContent = freeCount;
 
     let view = "all";
     const draw = (pressed) => {
       const shown = view === "free" ? seats.filter((s) => s.status === "free") : seats;
       screen.el(4).innerHTML = shown.map((s) => `
         <li class="wf-row" data-n="5">
-          <div class="wf-text"><strong>${s.name}</strong><span class="wf-meta">${s.zone}</span></div>
+          <div class="wf-text"><strong class="wf-sample">${s.name}</strong><span class="wf-meta wf-sample">${s.zone}</span></div>
           <span class="wf-meta">${LABEL[s.status]}</span>
         </li>`).join("");
       if (view === "free" && shown.length === 0) screen.outcome("view-free");

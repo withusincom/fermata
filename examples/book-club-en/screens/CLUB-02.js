@@ -15,7 +15,7 @@ fermata.screen("CLUB-02", {
     <div class="wf-bar">
       <button type="button" class="wf-link" data-n="1">← Book list</button>
     </div>
-    <h1 class="wf-title">(Book title) reading club</h1>
+    <h1 class="wf-title"><span class="wf-sample">(Book title)</span> reading club</h1>
     <div class="wf-area" data-n="2">Next meeting date, place, pages to read</div>
     <button type="button" class="wf-button is-primary" data-n="3" style="margin-top:auto">Write a review</button>
   `,

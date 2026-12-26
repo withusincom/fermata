@@ -3,8 +3,10 @@
 // numbers in their groups and its boxes where the page draws them; a scoped run that keeps the
 // other screens' files, a whole run that removes those of screens gone and keeps a file of the
 // user's, units with no screen and skeletons, states a file name can't hold as they are each in a
-// file of its own, the spec's other files as they were and no temporary file left. One browser for each
-// run of export.mjs, and one of the tests' own to read the files and the page.
+// file of its own, a sample value's dotted line under its letters alone, beside a link's own, what a
+// version changed in its colors, a screen it took out and the earlier versions, the spec's other
+// files as they were and no temporary file left. One browser for each run of export.mjs, and one of
+// the tests' own to read the files and the page.
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -12,7 +14,7 @@ import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync } from "no
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { after, before, describe, test } from "node:test";
-import { SKILL, project, removeDir, scriptAsync, tempDir } from "../helpers.mjs";
+import { SKILL, project, removeDir, scriptAsync, tempDir, versionsProject } from "../helpers.mjs";
 import { launch } from "./cdp.mjs";
 import { NAMED_STATES, RUN_MS, SKIP, STATE_FILES, STATES } from "./support.mjs";
 
@@ -88,6 +90,7 @@ async function reader() {
     throw err;
   });
   return {
+    tab,
     close: () => browser.close(),
     async svg(file) {
       await tab.goto(pathToFileURL(file).href);
@@ -410,6 +413,128 @@ describe("export.mjs on rough places and skeletons", { skip: SKIP, timeout: 2 * 
   });
 });
 
+// An SVG's text-decoration draws a plain line, as a link's: a sample value's dotted one (wf-sample)
+// is a line of its own right after each line of its text.
+describe("export.mjs on sample values", { skip: SKIP, timeout: 2 * RUN_MS }, () => {
+  let p;
+  let svg;
+  let read;
+  // The spaces inside each sample's ends are drawn on the page, but those at an end of its line.
+  const HTML = [
+    '<p data-n="1">By<span class="wf-sample">  Hermann Hesse  </span>today</p>',
+    '<p data-n="2" class="wf-sample" style="width:180px">  A sample value long enough to be broken onto a second line  </p>',
+    '<p data-n="3" style="width:180px">By<span class="wf-sample">  someone whose name is long enough to be broken  </span>today</p>',
+    '<p><a data-n="4" class="wf-link">See all of <span class="wf-sample">Jamie</span></a></p>',
+    '<button type="button" data-n="5" class="wf-link">See all of <span class="wf-sample">Jamie</span></button>',
+    '<button type="button" data-n="6" class="wf-button is-primary">Pay <span class="wf-sample">12,000</span> won</button>',
+    '<p data-n="7" class="wf-sample" style="text-decoration-style:dashed">Now <s>12,000</s></p>',
+    '<p data-n="8" class="wf-sample" style="white-space:pre">  Kept  \n   \n  as typed  </p>',
+  ].join("\n");
+  const attrs = (text) => Object.fromEntries([...text.matchAll(/([\w:-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+  // A part's texts in order: the words, the place, the text's own decoration, and the line drawn
+  // right after it, if any.
+  const textsWithLines = (n) => [...group(svg, `part-${n}`).matchAll(/<text\b([^>]*)>([^<]*)<\/text>(?:\s*<line\b([^>]*)\/>)?/g)].map(([, text, words, line]) => {
+    const { x, y, "text-decoration": own = null } = attrs(text);
+    return { words, x: Number(x), y: Number(y), own, line: line ? attrs(line) : null };
+  });
+  // The left and right of some words of a part on the page, from the device's left edge, and those
+  // of the sample value they are in.
+  const onPage = (n, words) => read.tab.eval(`(() => {
+    const texts = document.createTreeWalker(document.querySelector('.fm-screen [data-n="${n}"]'), NodeFilter.SHOW_TEXT);
+    while (!texts.nextNode().data.includes(${JSON.stringify(words)}));
+    const node = texts.currentNode;
+    const range = document.createRange();
+    range.setStart(node, node.data.indexOf(${JSON.stringify(words)}));
+    range.setEnd(node, range.startOffset + ${words.length});
+    const left = document.querySelector(".fm-device").getBoundingClientRect().left;
+    return [range, node.parentElement.closest(".wf-sample")].map((el) => el.getBoundingClientRect()).map((r) => [r.left - left, r.right - left]);
+  })()`);
+  // The line after a text: straight, 3px under its baseline to its top, from the left of the text's
+  // first letter to the right of its last as the page draws them, its dots from a whole pixel on.
+  async function dotted(n, { words, y, line }, { stroke = WF.muted, dash = "1 1" } = {}) {
+    const says = `part ${n}, "${words}": ${JSON.stringify(line)}`;
+    assert.ok(line, says);
+    assert.deepEqual([line.stroke, line["stroke-width"], line["stroke-dasharray"]], [stroke, "1", dash], says);
+    assert.equal(line.y1, line.y2, says);
+    assert.ok(Math.abs(Number(line.y1) - y - 3.5) < 0.02, says);
+    const frame = attrs(group(svg, "device").match(/<rect\b[^>]*>/)[0]);
+    const left = Number(frame.x) - Number(frame["stroke-width"]) / 2;
+    const ends = [Number(line.x1) - left, Number(line.x2) - left];
+    const [[from, to], sample] = await onPage(n, words.trim());
+    assert.ok(Math.abs(ends[0] - from) < 0.1 && Math.abs(ends[1] - to) < 0.1, `${says}, from the frame ${ends}; on the page ${[from, to]}`);
+    const start = Number(line.x1) - Number(line["stroke-dashoffset"] || 0);
+    assert.ok(Math.abs(start - Math.round(start)) < 0.02, says);
+    return { ends, sample };
+  }
+
+  before(async () => {
+    const items = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, { name: `Part ${n}`, kind: "display" }]));
+    const def = { name: "Samples", purpose: "A case for the tests.", device: "phone", version: 1, updated: "2026-12-26", html: HTML, items };
+    p = project(null, {
+      "fermata/index.html": '<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><title>Sample screen spec</title><link rel="stylesheet" href="runtime/fermata.css"></head>\n<body>\n  <script src="runtime/fermata.js"></script>\n  <script src="screens/S-01.js"></script>\n</body>\n</html>\n',
+      "fermata/screens/S-01.js": `fermata.screen("S-01", ${JSON.stringify(def, null, 2)});\n`,
+    });
+    const run = await exporter(["fermata", "--svg"], p.root);
+    assert.equal(run.code, 0, run.out + run.err);
+    svg = readFileSync(p.path("fermata/export/svg/S-01.svg"), "utf8");
+    read = await reader();
+    const file = await read.svg(p.path("fermata/export/svg/S-01.svg"));
+    assert.deepEqual([file.root, file.errors], ["svg", 0]);
+    await read.pageBoxes(pathToFileURL(p.path("fermata/index.html")).href, "S-01", [], []); // the page, for onPage
+  });
+  after(async () => {
+    await read?.close();
+    p?.remove();
+  });
+
+  test("on one line, a dotted line as wide as its letters, with no space at either end; none under the words beside it, and no underline of the text's own", async () => {
+    const [by, name, today, ...more] = textsWithLines(1);
+    assert.deepEqual([by.words, name.words, today.words, more.length], ["By", "Hermann Hesse", "today", 0]);
+    assert.deepEqual([by.line, today.line, by.own, name.own, today.own], [null, null, null, null, null]);
+    const { ends, sample } = await dotted(1, name);
+    assert.equal(Number(name.line.x1), name.x);
+    // The page draws a space on both sides of the name, inside the sample value.
+    assert.ok(ends[0] - sample[0] > 2 && sample[1] - ends[1] > 2, `the line ${ends}, the sample ${sample}`);
+  });
+
+  test("on more than one, a dotted line for each, as wide as that line's letters", async () => {
+    for (const [n, whole] of [[2, "A sample value long enough to be broken onto a second line"], [3, "someone whose name is long enough to be broken"]]) {
+      const lines = textsWithLines(n).filter((text) => text.line);
+      assert.ok(lines.length >= 2, `part ${n}: ${JSON.stringify(lines)}`);
+      assert.equal(lines.map((text) => text.words).join(" "), whole);
+      for (const text of lines) {
+        assert.equal(text.own, null);
+        await dotted(n, text);
+        assert.equal(Number(text.line.x1), text.x);
+      }
+    }
+    assert.deepEqual(textsWithLines(3).filter((text) => !text.line).map((text) => text.words), ["By", "today"]);
+  });
+
+  test("in a link, the link's own plain underline under all its words, and the dotted line under the sample value as well", async () => {
+    for (const n of [4, 5]) {
+      const [all, name, ...more] = textsWithLines(n);
+      assert.deepEqual([all.words, all.own, all.line, name.words, name.own, more.length], ["See all of", "underline", null, "Jamie", "underline", 0], `part ${n}`);
+      await dotted(n, name);
+    }
+  });
+
+  test("in the text's color on the main button; dashed where it is, a line through a word kept; in a text kept as typed, none under a line of spaces", async () => {
+    const pay = textsWithLines(6);
+    assert.deepEqual(pay.map((text) => [text.words, Boolean(text.line)]), [["Pay", false], ["12,000", true], ["won", false]]);
+    await dotted(6, pay[1], { stroke: "#f5f5f5" });
+    const now = textsWithLines(7);
+    assert.deepEqual(now.map((text) => [text.words, text.own]), [["Now", null], ["12,000", "line-through"]]);
+    for (const text of now) await dotted(7, text, { dash: "3 3" });
+    const typed = textsWithLines(8);
+    assert.deepEqual(typed.map((text) => [text.words, Boolean(text.line)]), [["  Kept  ", true], ["   ", false], ["  as typed  ", true]]);
+    for (const text of [typed[0], typed[2]]) {
+      await dotted(8, text);
+      assert.ok(Number(text.line.x1) > text.x + 2, "it starts at the first letter, not at the spaces before it");
+    }
+  });
+});
+
 describe("export.mjs on a wireframe's controls", { skip: SKIP, timeout: 2 * RUN_MS }, () => {
   let p;
   let run;
@@ -651,5 +776,170 @@ describe("export.mjs --html opened alone in another folder", { skip: SKIP, timeo
       return text;
     })()`);
     assert.match(copied, /^fermata notes: 1 from the page \(fermata\/\)\n1 {2}S-01, purpose:/);
+  });
+});
+
+// What a version changed and what is confirmed and not built yet, in their colors, in an SVG and in
+// what the PDF prints; a screen it took out, in the whole spec's PDF; and the earlier versions, in an
+// HTML opened alone in another folder.
+describe("export.mjs on a spec with versions", { skip: SKIP, timeout: 4 * RUN_MS }, () => {
+  const ADD = "#137333"; // --fm-add in fermata.css
+  const MOD = "#185abc"; // --fm-mod
+  const DEL = "rgb(197, 34, 31)"; // --fm-del
+  const UNBUILT = "#7c2d92"; // --fm-unbuilt
+  const INK = "#1b1b1b"; // --fm-ink
+  let p;
+  let alone; // a folder with the HTML files alone
+  let whole;
+  let scoped;
+  let few;
+  let one;
+  let read;
+  const made = (...path) => join("fermata", "export", ...path);
+  const linksIn = (pdf) => ["S-01", "S-02", "S-03", "S-04"].filter((id) => new RegExp(`/Dest /fx-${id}\\b`).test(readFileSync(p.path(pdf)).toString("latin1")));
+  // The colors of an SVG's boxes round parts, in order, and of its numbers: filled, or dashed.
+  const boxesOf = (svg) => [...group(svg, "marks").matchAll(/<rect\b[^>]*stroke="(#\w+)"/g)].map((m) => m[1]);
+  const numbersOf = (svg) => Object.fromEntries([...svg.matchAll(/<g id="number-([^"]+)">([\s\S]*?)<\/g>/g)].map(([, n, number]) => {
+    const [, circle] = number.match(/<circle\b[^>]*>/g); // over its paper ring
+    const [, dashed] = circle.match(/stroke="(#\w+)"[^>]*stroke-dasharray/) || [];
+    return [n, dashed ? `${dashed} dashed` : circle.match(/fill="(#\w+)"/)[1]];
+  }));
+
+  before(async () => {
+    p = versionsProject();
+    whole = await exporter(["fermata", "--pdf", "--svg", "--html"], p.root);
+    scoped = await exporter(["fermata", "--pdf", "--feature", "Save a plan"], p.root);
+    few = await exporter(["fermata", "--html", "--screens", "S-01,S-02"], p.root);
+    one = await exporter(["fermata", "--html", "--screens", "S-04"], p.root);
+    alone = tempDir("fermata-alone-");
+    for (const name of readdirSync(p.path("fermata/export")).filter((file) => file.endsWith(".html"))) copyFileSync(p.path("fermata/export", name), join(alone, name));
+    read = await reader();
+  });
+  after(async () => {
+    await read?.close();
+    if (alone) removeDir(alone);
+    p?.remove();
+  });
+
+  test("a screen the version took out: last in the whole spec's PDF, linked from its cover, in no SVG, and not in a feature's PDF", () => {
+    assert.equal(whole.code, 0, whole.out + whole.err);
+    const pdf = made("Plans screen spec.pdf");
+    const pages = pagesIn(p.path(pdf));
+    assert.deepEqual(whole.lines, [
+      "fermata export: fermata/ — all screens, PDF, SVG and HTML",
+      `${pdf}  ${pages} pages`,
+      made("svg", "S-01.svg"), made("svg", "S-02.svg"), made("svg", "S-04.svg"),
+      made("Plans screen spec.html"),
+      "NOTE  versions.js  the HTML has v1 in it too, with what was taken out since",
+      `5 files: a PDF of ${pages} pages, 3 SVGs and an HTML file`,
+    ]);
+    assert.deepEqual(readdirSync(p.path("fermata/export/svg")).sort(), ["S-01.svg", "S-02.svg", "S-04.svg"]);
+    assert.deepEqual(linksIn(pdf), ["S-01", "S-02", "S-03", "S-04"]);
+
+    assert.equal(scoped.code, 0, scoped.out + scoped.err);
+    assert.deepEqual(linksIn(made("Plans screen spec - Save a plan.pdf")), ["S-01", "S-02", "S-04"]);
+  });
+
+  test("an SVG's boxes and numbers in the color of what the version did: green for added, blue for changed; with no versions.js, in those of a want and of what is to be built", async () => {
+    const svg = readFileSync(p.path("fermata/export/svg/S-01.svg"), "utf8");
+    assert.deepEqual(boxesOf(svg), [MOD, MOD, MOD, ADD]);
+    assert.deepEqual(numbersOf(svg), { 1: MOD, 2: `${MOD} dashed`, 3: `${INK} dashed`, 4: MOD, 5: ADD });
+    // A screen added whole: its numbers alone.
+    const added = readFileSync(p.path("fermata/export/svg/S-04.svg"), "utf8");
+    assert.deepEqual([boxesOf(added), numbersOf(added)], [[], { 1: ADD }]);
+
+    const q = versionsProject();
+    try {
+      q.edit("fermata/index.html", '  <script src="versions.js"></script>\n', "");
+      const run = await exporter(["fermata", "--svg", "--screens", "S-01"], q.root);
+      assert.equal(run.code, 0, run.out + run.err);
+      const plain = readFileSync(q.path("fermata/export/svg/S-01.svg"), "utf8");
+      assert.deepEqual(boxesOf(plain), [UNBUILT, WANT, UNBUILT]);
+      assert.deepEqual(numbersOf(plain), { 1: INK, 2: `${UNBUILT} dashed`, 3: `${INK} dashed`, 4: WANT, 5: UNBUILT });
+    } finally {
+      q.remove();
+    }
+  });
+
+  test("what the PDF prints: a changed line with what it said before, and what was taken out struck through in red, a screen's whole; none of the page's controls", async () => {
+    const page = pathToFileURL(p.path("fermata/index.html")).href;
+    const { tab } = read;
+    // Of the markup export-page.js gives, printed as the PDF's page is.
+    const printed = async (id, expression) => {
+      const { device, head, table } = await read.copies(page, id, []);
+      assert.doesNotMatch(`${device}${head}${table}`, /fm-ver-bar|fm-ver-pick|fm-diff-btn/);
+      p.write("fermata/printed.html", `<!doctype html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="runtime/fermata.css"></head><body>${device}${head}${table}</body></html>`);
+      await tab.send("Emulation.setEmulatedMedia", { media: "print" });
+      try {
+        await tab.goto(pathToFileURL(p.path("fermata/printed.html")).href);
+        return await tab.eval(`(() => {
+          const all = (selector) => [...document.querySelectorAll(selector)];
+          const struck = (el) => getComputedStyle(el).textDecorationLine === "line-through" && getComputedStyle(el).color === "${DEL}";
+          return (${expression});
+        })()`);
+      } finally {
+        await tab.send("Emulation.setEmulatedMedia", { media: "" });
+      }
+    };
+    const s01 = await printed("S-01", `{
+      gone: all(".fm-row-del").map((row) => [row.querySelector("strong").textContent, [...row.querySelectorAll("strong, .fm-line")].every(struck)]),
+      lines: all(".fm-split > .fm-line.is-ver-del").map((line) => [line.textContent, struck(line)]),
+      outcome: all(".fm-oc.is-ver-del").map((o) => [o.querySelector(".fm-when").textContent, struck(o.querySelector(".fm-when"))]),
+      was: all(".fm-ver-was").filter((el) => el.getClientRects().length).map((el) => el.textContent),
+      tags: all(".fm-row-head .fm-tag").map((el) => el.textContent),
+    }`);
+    assert.deepEqual(s01, {
+      gone: [["Invite code", true]],
+      lines: [["Latin letters only.", true]],
+      outcome: [["it takes over a second", true]],
+      was: ["이전 Give the plan a name and save it.", "이전 Save", "이전 “Write a name”", "이전 → S-03 Compare plans"],
+      tags: ["수정", "삭제", "수정", "확정 · 미구현", "수정", "변경 예정", "추가", "확정 · 미구현"],
+    });
+    const s03 = await printed("S-03", `{
+      texts: all(".fm-own :is(h1, .fm-line), .fm-table :is(strong, .fm-line)").filter((el) => !struck(el)).map((el) => el.textContent),
+      tag: document.querySelector(".fm-head .fm-tag").textContent,
+      parts: all(".fm-row.is-ver-del").length,
+      faint: Number(getComputedStyle(document.querySelector(".fm-device.is-ver-del > .fm-screen")).opacity) < 0.6,
+    }`);
+    assert.deepEqual(s03, { texts: [], tag: "삭제", parts: 2, faint: true });
+  });
+
+  test("the HTML opened alone has the version before: it opens as it was, its setup run, and so does the screen taken out", async () => {
+    const { tab } = read;
+    const at = (name, hash) => `${pathToFileURL(join(alone, name)).href}${hash}`;
+    const shows = (id) => tab.until(`document.querySelector(".fm-spec .fm-id")?.textContent === "${id}" && document.querySelector(".fm-badge")`);
+    const versions = () => tab.eval(`[...document.querySelectorAll(".fm-ver-pick option")].map((o) => o.textContent)`);
+    const pick = (version) => tab.eval(`(() => { const el = document.querySelector(".fm-ver-pick"); el.value = "${version}"; el.dispatchEvent(new Event("change")); return true; })()`);
+    const parts = () => tab.eval(`[...document.querySelectorAll(".fm-table .fm-row[data-row] strong")].map((el) => el.textContent)`);
+
+    await tab.goto(at("Plans screen spec.html", "#S-01"));
+    await shows("S-01");
+    assert.deepEqual(await versions(), ["v2 · 2026-12-26", "v1 · 2026-12-20"]);
+    await pick(1);
+    assert.deepEqual(await parts(), ["Name", "Invite code", "Save", "Saved plans", "Compare"]);
+    // v1's own setup draws its list, with a const at the top of its file, and moves on by its numbers.
+    assert.deepEqual(await tab.eval(`[...document.querySelectorAll('.fm-screen [data-n="4"]')].map((el) => el.textContent)`), ["Family", "Solo"]);
+    await tab.eval(`document.querySelector('.fm-screen [data-n="5"]').click(), true`);
+    await shows("S-03");
+    assert.equal(await tab.eval(`document.querySelectorAll(".is-ver-del").length`), 0, "S-03 is one of v1's screens");
+    // In v2 it is one taken out.
+    await pick(2);
+    await tab.until(`document.querySelector(".fm-device.is-ver-del")`);
+    assert.deepEqual(await tab.eval(`[location.hash, document.querySelector(".fm-head .fm-tag").textContent]`), ["#S-03", "삭제"]);
+
+    // Of some screens alone: the version before has them alone.
+    assert.deepEqual([few.code, few.lines.at(-2)], [0, "NOTE  versions.js  the HTML has v1 in it too, with what was taken out since"], few.out + few.err);
+    await tab.goto(at("Plans screen spec - S-01, S-02.html", "#S-01"));
+    await shows("S-01");
+    await pick(1);
+    assert.deepEqual(await tab.eval(`[...document.querySelectorAll(".fm-path [data-screen]:not(.is-missing)")].map((el) => el.getAttribute("data-screen"))`), ["S-01", "S-02"]);
+    assert.deepEqual(await tab.eval(`[...document.querySelectorAll('.fm-screen [data-n="4"]')].map((el) => el.textContent)`), ["Family", "Solo"]);
+
+    // Of one the version before didn't have: no version to pick but this one, in which it is new.
+    assert.deepEqual([one.code, one.lines.slice(1)], [0, [made("Plans screen spec - S-04.html"), "1 file: an HTML file"]], one.out + one.err);
+    await tab.goto(at("Plans screen spec - S-04.html", "#S-04"));
+    await shows("S-04");
+    assert.deepEqual(await versions(), ["v2 · 2026-12-26"]);
+    assert.deepEqual(await tab.eval(`[...document.querySelectorAll(".fm-head .fm-tag")].map((el) => el.textContent)`), ["추가", "확정 · 미구현"]);
   });
 });

@@ -1,0 +1,740 @@
+// The spec's versions on the page, read from its DOM in a browser: what v2 added in green, what it
+// changed in blue with what that said before, and what it took out in red, struck through, in the
+// spec, the screens' tabs and cards and the overview, and none of it on the wireframe; with the
+// changes not shown, none of it, and the colors of what is planned and of what is confirmed and not
+// built. A part that moved up into the number of one taken out is the one its number names: for a
+// badge pressed, its card, serve.mjs --show --n and a line's note; and which part is the same one in
+// both versions goes by what it says, not by its number. A version kept before opens to
+// read only, over a spec of one screen too, and what was written on the spec as it is now stays as
+// it was. What a build writes takes away what was still to be built, and no change of the version.
+// The fixture "versions" (versionsProject); one browser for the whole file.
+
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { rmSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { after, before, describe, test } from "node:test";
+import { SKILL, freePort, httpServer, project, script, scriptAsync, versionsProject } from "../helpers.mjs";
+import { launch } from "./cdp.mjs";
+import { SKIP } from "./support.mjs";
+
+const q = JSON.stringify;
+// The page's colors, in fermata.css.
+const ADD = "rgb(19, 115, 51)"; // --fm-add
+const MOD = "rgb(24, 90, 188)"; // --fm-mod
+const DEL = "rgb(197, 34, 31)"; // --fm-del
+const UNBUILT = "rgb(124, 45, 146)"; // --fm-unbuilt
+const WANT = "rgb(209, 61, 0)"; // --fm-want
+const INK = "rgb(27, 27, 27)"; // --fm-ink
+// Everything the version's changes are drawn with, and everything that takes a note.
+const CHANGES = '[class*="is-ver-"], .fm-row-del, .fm-ver-was, .fm-del-num, del';
+const NOTES = "[contenteditable], .fm-add, .fm-ask, .fm-switch, .fm-reply, .fm-undo, .is-noted, .fm-badge.is-new";
+
+// serve.mjs at a terminal, resolved once it prints its address.
+function startServe(cwd, ...args) {
+  return new Promise((done, fail) => {
+    const child = spawn(process.execPath, [`${SKILL}/scripts/serve.mjs`, "fermata", ...args], { cwd, windowsHide: true });
+    let out = "";
+    let err = "";
+    const stop = () => new Promise((ended) => {
+      if (child.exitCode !== null || child.signalCode !== null) return ended();
+      child.once("exit", () => ended());
+      child.kill();
+    });
+    child.stderr.setEncoding("utf8").on("data", (text) => { err += text; });
+    child.stdout.setEncoding("utf8").on("data", (text) => {
+      out += text;
+      const m = out.match(/^fermata serve: (http:\/\/\S+\/) serves/m);
+      if (m) done({ address: m[1], stop });
+    });
+    child.once("close", (code) => fail(new Error(`serve.mjs ended (${code}): ${out}${err}`)));
+  });
+}
+
+describe("the spec's versions on the page", { skip: SKIP, timeout: 180000 }, () => {
+  let p;
+  let browser;
+  let tab;
+  const pageOf = (it) => pathToFileURL(it.path("fermata/index.html")).href;
+
+  // Once the page shows a screen and its numbers are placed.
+  const placed = (id) => tab.until(`(() => {
+    const badges = [...document.querySelectorAll(".fm-badges > .fm-badge")];
+    return document.querySelector(".fm-head .fm-id")?.textContent === ${q(id)} && (!document.querySelector(".fm-screen [data-n]") || badges.length > 0) && badges.every((b) => b.hidden || b.style.left);
+  })()`);
+  const open = async (hash = "#S-01", page = pageOf(p)) => {
+    await tab.goto(`${page}${hash}`);
+    if (hash === "#/") await tab.until(`document.querySelector(".fm-overview")`);
+    else await placed(hash.slice(1));
+  };
+  // The page with nothing the user wrote kept in the browser.
+  const fresh = async (hash = "#S-01", page = pageOf(p)) => {
+    await open(hash, page);
+    await tab.eval("localStorage.clear(), sessionStorage.clear(), true");
+    await open(hash, page);
+  };
+  const count = (selector) => tab.eval(`document.querySelectorAll(${q(selector)}).length`);
+  const texts = (selector) => tab.eval(`[...document.querySelectorAll(${q(selector)})].map((el) => el.textContent)`);
+  const click = (selector) => tab.eval(`document.querySelector(${q(selector)}).click(), true`);
+  // Another version picked at the top, as a person's pick reaches the page.
+  const pickVersion = async (version) => {
+    await tab.eval(`(() => { const el = document.querySelector(".fm-ver-pick"); el.value = ${q(String(version))}; el.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+    assert.equal(await tab.eval(`document.querySelector(".fm-ver-pick").value`), String(version));
+  };
+  const versions = () => texts(".fm-ver-pick > option");
+  const toggle = () => tab.eval(`(() => { const el = document.querySelector(".fm-diff-btn"); return el && [el.textContent, el.getAttribute("aria-pressed")]; })()`);
+
+  // A press of the mouse in the middle of an element, once it has stood still for ten frames; found
+  // again in each, as the page draws the numbers to add anew.
+  const AT = (find) => `new Promise((done) => {
+    const find = () => ${find};
+    let last = "";
+    let still = 0;
+    const tick = () => {
+      const r = find().getBoundingClientRect();
+      const now = [r.left, r.top, r.width, r.height].join();
+      still = now === last ? still + 1 : 0;
+      last = now;
+      if (still >= 10) done({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+      else requestAnimationFrame(tick);
+    };
+    find().scrollIntoView({ block: "nearest" });
+    tick();
+  })`;
+  const badge = (n) => `[...document.querySelectorAll(".fm-badges > .fm-badge")].find((b) => b.textContent === ${q(String(n))})`;
+  const one = (selector) => `document.querySelector(${q(selector)})`;
+  const press = async (find) => {
+    const at = await tab.eval(AT(find));
+    for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
+      await tab.send("Input.dispatchMouseEvent", { type, ...at, ...(type === "mouseMoved" ? {} : { button: "left", clickCount: 1 }) });
+    }
+  };
+  const away = () => tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+  const key = async (name, code, text) => {
+    for (const type of ["keyDown", "keyUp"]) {
+      await tab.send("Input.dispatchKeyEvent", { type, key: name, code: name, windowsVirtualKeyCode: code, ...(text && type === "keyDown" ? { text } : {}) });
+    }
+  };
+  // A text of the table changed in place, as a person would, ended with Enter.
+  const typeInto = async (find, text) => {
+    await tab.eval(`(() => { const el = ${find}; el.scrollIntoView({ block: "center" }); el.focus(); document.execCommand("selectAll"); return true; })()`);
+    await tab.send("Input.insertText", { text });
+    await key("Enter", 13, "\r");
+  };
+  const kept = () => tab.eval(`Object.keys(localStorage).filter((k) => k.startsWith("fermata-notes:")).flatMap((k) => JSON.parse(localStorage.getItem(k)).notes)`);
+
+  // The table's blocks in order: [the number, whether it is a row of that number, the name, what
+  // its first line says of the version and of what isn't built].
+  const rows = () => tab.eval(`[...document.querySelectorAll(".fm-table > .fm-row")].map((row) => [
+    row.querySelector(".fm-num, .fm-del-num").textContent,
+    row.getAttribute("data-row") === row.querySelector(".fm-num, .fm-del-num").textContent,
+    row.querySelector("strong").textContent,
+    [...row.querySelectorAll(".fm-row-head .fm-tag")].map((tag) => tag.textContent),
+  ])`);
+  // The badges, in the order of their numbers: [the number, its color, whether it is dashed].
+  const badges = () => tab.eval(`[...document.querySelectorAll(".fm-badges > .fm-badge")].map((b) => {
+    const s = getComputedStyle(b);
+    const dashed = s.borderTopStyle === "dashed";
+    return [b.textContent, dashed ? s.borderTopColor : s.backgroundColor, dashed];
+  }).sort((a, b) => a[0] - b[0])`);
+  // The boxes round parts: [the number of the part it is round, its color].
+  const boxes = () => tab.eval(`[...document.querySelectorAll(".fm-outlines > .fm-outline")].map((box) => {
+    const r = box.getBoundingClientRect();
+    const round = [...document.querySelectorAll(".fm-screen [data-n]")].find((el) => {
+      const e = el.getBoundingClientRect();
+      return [e.left - r.left, e.top - r.top, r.right - e.right, r.bottom - e.bottom].every((gap) => Math.abs(gap - 5) <= 1);
+    });
+    return [round && round.getAttribute("data-n"), getComputedStyle(box).borderTopColor];
+  })`);
+  // Whether each text of these is struck through, in the color of what was taken out.
+  const struck = (selector) => tab.eval(`[...document.querySelectorAll(${q(selector)})].map((el) => {
+    const s = getComputedStyle(el);
+    return [el.textContent, s.textDecorationLine === "line-through" && s.color === ${q(DEL)}];
+  })`);
+  // Where the page is: its address, its screen and the version on it.
+  const where = () => tab.eval(`[location.hash, document.querySelector(".fm-head .fm-id")?.textContent, document.querySelector(".fm-ver-pick").value]`);
+
+  before(async () => {
+    p = versionsProject();
+    browser = await launch();
+    tab = await browser.open("about:blank", { width: 1440, height: 900 });
+  });
+  after(async () => {
+    await browser?.close();
+    p?.remove();
+  });
+
+  test("v2's screen: what it added in green, what it changed in blue with what that said before, and what it took out where it was, in red and struck through; the wireframe is v2's alone", async () => {
+    await fresh();
+    assert.deepEqual([await versions(), await toggle()], [["v2 · 2026-12-26", "v1 · 2026-12-20"], ["변경 표시", "true"]]);
+    assert.equal(await tab.eval(`document.querySelector(".fm-ver-pick").title`), "A note on each plan");
+    assert.deepEqual(await rows(), [
+      ["1", true, "Name", ["수정"]],
+      ["2", false, "Invite code", ["삭제"]],
+      ["2", true, "Save it", ["수정", "확정 · 미구현"]],
+      ["3", true, "Saved plans", []],
+      ["4", true, "Compare", ["수정", "변경 예정"]],
+      ["5", true, "Note", ["추가", "확정 · 미구현"]],
+    ]);
+    // Part 3 only moved up from 4: no change. Part 2's row isn't whole yet, nor part 3's: dashed.
+    assert.deepEqual(await badges(), [["1", MOD, false], ["2", MOD, true], ["3", INK, true], ["4", MOD, false], ["5", ADD, false]]);
+    assert.deepEqual(await boxes(), [["1", MOD], ["2", MOD], ["4", MOD], ["5", ADD]]);
+    assert.deepEqual(await tab.eval(`[...document.querySelectorAll('.fm-table .fm-num')].map((n) => { const s = getComputedStyle(n); return s.borderTopStyle === "dashed" ? s.borderTopColor : s.backgroundColor; })`), [MOD, MOD, INK, MOD, ADD]);
+
+    // The lines of part 1's rules: one taken out, two as they were, one added.
+    const lines = (selector) => tab.eval(`[...document.querySelectorAll(${q(selector)})].map((el) => [el.textContent, [...el.classList].find((name) => name.startsWith("is-ver-")) || null])`);
+    assert.deepEqual(await lines('.fm-row[data-row="1"] dt + dd.fm-split:last-child > div'), [
+      ["Latin letters only.", "is-ver-del"], ["Up to 20 characters.", null], ["Spaces at its ends go.", null], ["Not one already used.", "is-ver-add"],
+    ]);
+    // Part 2's outcomes, by case: one as it was, one changed, one added, one taken out.
+    assert.deepEqual(await tab.eval(`[...document.querySelectorAll('.fm-row[data-row="2"] .fm-oc')].map((o) => [
+      o.querySelector(".fm-when").textContent, [...o.querySelectorAll(".fm-oc-say .fm-tag")].map((tag) => tag.textContent), o.querySelector(".fm-ver-was")?.textContent || null,
+    ])`), [
+      ["a name is written", [], null],
+      ["no name is written", ["수정"], "이전 “Write a name”"],
+      ["the name is used already", ["추가", "확정 · 미구현"], null],
+      ["it takes over a second", ["삭제"], null],
+    ]);
+    // What was said before is shown beside, never in the tooltip a note's undo reads.
+    assert.deepEqual(await texts(".fm-own .fm-ver-was, .fm-row-head .fm-ver-was"), ["이전 Give the plan a name and save it.", "이전 Save"]);
+    assert.equal(await count(".fm-edit[title]"), 0);
+
+    // All of what was taken out is struck through, in red; and no text of it can be changed.
+    const gone = await struck(".fm-row-del :is(strong, dt, .fm-line), .fm-line.is-ver-del, .fm-oc.is-ver-del :is(.fm-when, .fm-line)");
+    assert.deepEqual(gone.map(([text]) => text), ["Latin letters only.", "Invite code", "기능 설명", "Fills in who invited you.", "규칙", "Six digits.", "it takes over a second", "The button waits."]);
+    assert.deepEqual(gone.filter(([, on]) => !on), []);
+    assert.equal(await count(".fm-row-del[data-row], .fm-row-del .fm-num, .fm-row-del .fm-edit, .is-ver-del [contenteditable]"), 0);
+
+    // The wireframe: v2's own, with nothing of what was taken out, and no tag or text of the page's.
+    assert.deepEqual(await tab.eval(`[...document.querySelectorAll(".fm-screen [data-n]")].map((el) => el.placeholder || el.textContent)`), ["Name", "Save it", "Family", "Solo", "Compare", "Note"]);
+    assert.equal(await tab.eval(`document.querySelector(".fm-screen").querySelectorAll('[class*="is-ver-"], [class*="fm-"], del').length`), 0);
+    // The head has its date alone: the version is the spec's, at the top.
+    assert.equal(await tab.eval(`document.querySelector(".fm-head .fm-ver").textContent`), "2026-12-26");
+  });
+
+  test("a screen v2 added is so at its head, and one it took out opens as it was, faint, all struck through, to read only; both are in the cards", async () => {
+    await fresh("#S-04");
+    assert.deepEqual(await texts(".fm-head .fm-tag"), ["추가", "확정 · 미구현"]);
+    assert.deepEqual([await badges(), await boxes(), await rows()], [[["1", ADD, false]], [], [["1", true, "Its title", []]]]);
+
+    await open("#S-01");
+    const cards = () => tab.eval(`[...document.querySelectorAll(".fm-path .fm-card")].map((card) => [card.getAttribute("data-screen"), card.querySelector("del")?.textContent || null, card.querySelector(".fm-tag")?.textContent || null, card.title])`);
+    assert.deepEqual(await cards(), [["S-02", null, null, ""], ["S-04", null, null, "추가 · 확정 · 미구현"], ["S-03", "Compare plans", "삭제", "삭제"]]);
+    assert.equal(await tab.eval(`getComputedStyle(document.querySelector('.fm-card[data-screen="S-04"] .fm-card-id'), "::after").backgroundColor`), ADD);
+    assert.deepEqual(await struck(".fm-card del"), [["Compare plans", true]]);
+
+    await press(one('.fm-card[data-screen="S-03"]'));
+    await placed("S-03");
+    assert.deepEqual(await where(), ["#S-03", "S-03", "2"]);
+    assert.deepEqual(await texts(".fm-head .fm-tag"), ["삭제"]);
+    assert.deepEqual(await rows(), [["1", true, "Rows", ["삭제"]], ["2", true, "Pick this one", ["삭제"]]]);
+    assert.deepEqual((await struck(".fm-head h1, .fm-own .fm-fields :is(dt, .fm-line), .fm-own .fm-oc :is(.fm-when, .fm-line), .fm-table :is(strong, dt, .fm-line, .fm-when, .fm-go-id)")).filter(([, on]) => !on), []);
+    assert.deepEqual(await badges(), [["1", DEL, false], ["2", DEL, false]]);
+    // Its wireframe as it was, faint; its question went with it.
+    assert.deepEqual(await tab.eval(`[...document.querySelectorAll(".fm-screen [data-n]")].map((el) => el.textContent)`), ["Price", "Data", "Pick this one"]);
+    assert.ok(Number(await tab.eval(`getComputedStyle(document.querySelector(".fm-screen")).opacity`)) < 0.6);
+    assert.equal(await count(`${NOTES}, .fm-note.is-unsure, .is-open`), 0);
+    // A number still picks its part, and opens nothing to write in; its id does nothing.
+    await press(badge(2));
+    assert.deepEqual([await texts(".fm-row.is-picked strong"), await count(".fm-ask")], [["Pick this one"], 0]);
+    await press(one(".fm-head .fm-id"));
+    assert.equal(await count(".fm-ask, .fm-id.is-picked, .fm-head .fm-id[role]"), 0);
+  });
+
+  test("the overview: what v2 changed, under its note, before what is confirmed and not built and what is planned, by screen, and the screen taken out in the table", async () => {
+    await fresh("#/");
+    assert.equal(await tab.eval(`document.querySelector(".fm-ov-meta").textContent`), "화면 3 · 변경 8 · 미구현 4 · 변경 예정 1 · 2026-12-26");
+    assert.deepEqual(await texts(".fm-ov-section > h2"), ["v2 변경 내역", "확정 · 미구현", "변경 예정", "화면"]);
+    assert.deepEqual(await texts(".fm-ov-note"), ["A note on each plan"]);
+    // A section's lines by screen: [the screen, what its head says after its name, then a line for
+    // each of its parts].
+    const section = (i) => tab.eval(`[...document.querySelectorAll(".fm-ov-section")][${i}].querySelectorAll(".fm-ov-group").length && [...[...document.querySelectorAll(".fm-ov-section")][${i}].querySelectorAll(".fm-ov-group")].map((g) => [
+      g.querySelector(".fm-ov-id").textContent, [...g.querySelectorAll(".fm-ov-screen .fm-tag")].map((tag) => tag.textContent),
+      [...g.querySelectorAll(".fm-ov-item")].map((item) => [item.getAttribute("data-part"), ...[...item.children].map((el) => [...el.children].map((kid) => kid.textContent).join(" | "))]),
+    ])`);
+    assert.deepEqual(await section(0), [
+      ["S-01", ["수정"], [
+        ["1", "1 | Name", "수정 | 규칙"],
+        [null, "2 | Invite code", "삭제"],
+        ["2", "2 | Save it", "수정 | 실패 · 예외 · 로딩 | 이전 Save"],
+        ["4", "4 | Compare", "수정 | 성공"],
+        ["5", "5 | Note", "추가"],
+      ]],
+      ["S-03", ["삭제"], []],
+      ["S-04", ["추가"], []],
+    ]);
+    assert.deepEqual(await section(1), [
+      ["S-01", [], [["2", "2 | Save it", ""], ["2", "2 | Save it | the name is used already", ""], ["5", "5 | Note", "The app has no column for it yet."]]],
+      ["S-04", ["확정 · 미구현"], []],
+    ]);
+    assert.deepEqual(await tab.eval(`[...document.querySelectorAll(".fm-ov-table tr[data-screen]")].map((tr) => [tr.getAttribute("data-screen"), tr.classList.contains("is-ver-del"), tr.querySelector(".fm-ov-name").textContent])`), [
+      ["S-01", false, "Save a plan"], ["S-02", false, "Plan"], ["S-03", true, "Compare plans삭제"], ["S-04", false, "Plans side by side"],
+    ]);
+    assert.deepEqual(await texts(".fm-ov-table th"), ["ID", "화면", "기능 설명", "항목", "확정 · 미구현", "변경 예정", "확인 필요", "수정일"]);
+    assert.ok((await struck(".fm-ov-table tr.is-ver-del :is(del, .fm-ov-what, .fm-ov-n, .fm-ov-ver)")).every(([, on]) => on));
+    // A line opens its screen at its part, and the screen taken out opens too.
+    await click('.fm-ov-item[data-part="5"]');
+    await placed("S-01");
+    await open("#/");
+    await click('.fm-ov-table tr[data-screen="S-03"] a');
+    await placed("S-03");
+  });
+
+  test("the changes not shown: none of them, with what is planned and what is confirmed and not built in their own colors, and the screen taken out gone; shown again, they are back", async () => {
+    await fresh("#S-03");
+    await press(one(".fm-diff-btn"));
+    // The screen taken out was on the page: the first screen in its place.
+    await placed("S-01");
+    assert.deepEqual([await where(), await toggle()], [["#S-01", "S-01", "2"], ["변경 표시", "false"]]);
+    assert.equal(await tab.eval(`document.activeElement.className`), "fm-diff-btn", "the button pressed keeps the focus");
+    assert.equal(await count(CHANGES), 0);
+    assert.deepEqual(await badges(), [["1", INK, false], ["2", UNBUILT, true], ["3", INK, true], ["4", WANT, false], ["5", UNBUILT, false]]);
+    assert.deepEqual(await boxes(), [["2", UNBUILT], ["4", WANT], ["5", UNBUILT]]);
+    assert.deepEqual(await rows(), [
+      ["1", true, "Name", []], ["2", true, "Save it", ["확정 · 미구현"]], ["3", true, "Saved plans", []], ["4", true, "Compare", []], ["5", true, "Note", []],
+    ]);
+    assert.deepEqual(await tab.eval(`[...document.querySelectorAll(".fm-path .fm-card")].map((card) => card.getAttribute("data-screen"))`), ["S-02", "S-04"]);
+    await click(".fm-doc");
+    await tab.until(`document.querySelector(".fm-overview")`);
+    assert.deepEqual([await texts(".fm-ov-section > h2"), await count(CHANGES)], [["확정 · 미구현", "변경 예정", "화면"], 0]);
+    assert.equal(await tab.eval(`document.querySelector(".fm-ov-meta").textContent`), "화면 3 · 미구현 4 · 변경 예정 1 · 2026-12-26");
+    await click(".fm-diff-btn");
+    assert.deepEqual([(await texts(".fm-ov-section > h2"))[0], await count('.fm-ov-table tr[data-screen="S-03"].is-ver-del')], ["v2 변경 내역", 1]);
+  });
+
+  test("the words in the page's language", async () => {
+    const words = {
+      en: [["Changes", "true"], ["Removed", "Changed", "Confirmed · Unbuilt", "Planned", "Added"], "Was Save", ["Changes in v2", "Confirmed · Unbuilt", "Planned", "Screens"], "3 screens · 8 changed · 4 unbuilt · 1 planned · 2026-12-26"],
+      "zh-CN": [["变更标记", "true"], ["删除", "修改", "已确认 · 未实现", "计划变更", "新加"], "原为 Save", ["v2 变更内容", "已确认 · 未实现", "计划变更", "页面"], "页面 3 · 变更 8 · 未实现 4 · 计划变更 1 · 2026-12-26"],
+    };
+    try {
+      for (const [lang, want] of Object.entries(words)) {
+        p.write("fermata/index.html", p.read("fermata/index.html").replace(/lang="[^"]*"/, `lang="${lang}"`));
+        await fresh();
+        const tags = await texts(".fm-row-head .fm-tag");
+        const got = [await toggle(), ["del", "mod", "unbuilt", "want", "add"].map((kind) => tags[["mod", "del", "mod", "unbuilt", "mod", "want", "add", "unbuilt"].indexOf(kind)]), (await texts(".fm-row-head .fm-ver-was"))[0]];
+        await open("#/");
+        assert.deepEqual([...got, await texts(".fm-ov-section > h2"), await tab.eval(`document.querySelector(".fm-ov-meta").textContent`)], want, lang);
+      }
+    } finally {
+      p.write("fermata/index.html", p.read("fermata/index.html").replace(/lang="[^"]*"/, 'lang="ko"'));
+    }
+  });
+
+  test("a number that a part taken out had is the part's that has it now: its badge pressed, its card, and a line's note", async () => {
+    await fresh();
+    await press(badge(2));
+    assert.deepEqual([await texts(".fm-row.is-picked strong"), await texts(".fm-ask-head :is(.fm-num, .fm-ask-name)")], [["Save it"], ["2", "Save it"]]);
+    // Its number in the box as in the table: blue, and dashed.
+    assert.deepEqual(await tab.eval(`(() => { const s = getComputedStyle(document.querySelector(".fm-ask-head .fm-num")); return [s.borderTopStyle, s.borderTopColor]; })()`), ["dashed", MOD]);
+    await key("Escape", 27);
+    await tab.until(`!document.querySelector(".fm-ask")`);
+
+    // Its card, which says what it was called, and what an outcome said, before.
+    await away();
+    const at = await tab.eval(AT(badge(2)));
+    await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
+    await tab.until(`document.querySelector(".fm-tip")`);
+    assert.deepEqual(await texts(".fm-tip :is(.fm-tip-num, .fm-item > strong, .fm-item > .fm-ver-was, .fm-oc .fm-ver-was)"), ["2", "Save it", "이전 Save", "이전 “Write a name”"]);
+    assert.equal(await tab.eval(`getComputedStyle(document.querySelector(".fm-tip-num")).borderTopColor`), MOD);
+    await away();
+    await tab.until(`!document.querySelector(".fm-tip")`);
+
+    // Notes: each with the line it is on now, whatever was taken out over it, and the text it has now.
+    const line = (text) => `[...document.querySelectorAll('.fm-row[data-row="1"] .fm-edit')].find((el) => el.textContent === ${q(text)})`;
+    await typeInto(line("Up to 20 characters."), "Up to 30 characters.");
+    await typeInto(line("Not one already used."), "Not one in use.");
+    await typeInto(one('.fm-row[data-row="2"] .fm-item .fm-edit'), "Save the plan");
+    assert.deepEqual(await kept(), [
+      { screen: "S-01", part: "1", field: "rules", line: 1, from: "Up to 20 characters.", to: "Up to 30 characters." },
+      { screen: "S-01", part: "1", field: "rules", line: 3, from: "Not one already used.", to: "Not one in use." },
+      { screen: "S-01", part: "2", field: "name", from: "Save it", to: "Save the plan" },
+    ]);
+    // The note's undo puts back v2's text, not what v1 said, which stays beside it.
+    const name = () => tab.eval(`(() => { const el = document.querySelector('.fm-row[data-row="2"] .fm-item'); return [el.querySelector(".fm-edit").textContent, el.querySelector(".fm-edit").getAttribute("title"), el.querySelector(".fm-ver-was").textContent]; })()`);
+    assert.deepEqual(await name(), ["Save the plan", "Save it", "이전 Save"]);
+    await click('.fm-row[data-row="2"] .fm-item .fm-undo');
+    assert.deepEqual(await name(), ["Save it", null, "이전 Save"]);
+  });
+
+  test("a part is the same one by its outcome's id, its kind and name, or its number and what it says: one that only moved up is no change, nor the number it shows a message at; another in its number is one taken out and one added", async () => {
+    // A spec of one screen in two versions, a part each by number and an element for it.
+    const file = (items) => `fermata.screen("S-01", ${JSON.stringify({
+      name: "Plans", purpose: "A case for the tests.", device: "phone", version: 1, updated: "2026-12-26",
+      html: `<h1 class="wf-title">Plans</h1>${Object.entries(items).map(([n, { name }]) => `<p class="wf-text" data-n="${n}">${name}</p>`).join("")}`, items,
+    }, null, 2)});\n`;
+    const save = (show) => ({ name: "Save", kind: "button", outcomes: [{ id: "no-name", type: "failure", when: "no name is written", message: "Write a name", show }] });
+    const problem = { name: "Problem", kind: "message", desc: "Says what is wrong." };
+    const done = (words) => [{ id: "ok", type: "success", when: "pressed", text: words }];
+    const it = project(null, {
+      "fermata/index.html": '<!doctype html>\n<html lang="ko"><head><meta charset="utf-8"><title>Twins screen spec</title><link rel="stylesheet" href="runtime/fermata.css"></head>\n<body>\n  <script src="runtime/fermata.js"></script>\n  <script src="screens/S-01.js"></script>\n</body></html>\n',
+      "fermata/screens/S-01.js": file({
+        1: { name: "Name", kind: "input", rules: ["Up to 20 letters.", "Not empty."] },
+        2: { name: "Code", kind: "input", desc: "Says who invited you." },
+        3: save(4),
+        4: problem,
+        5: { name: "Share", kind: "button", desc: "Sends it to someone.", outcomes: done("The share sheet opens.") },
+        6: { name: "Sort", kind: "select", desc: "The order the plans are in." },
+      }),
+    });
+    try {
+      const run = script("version.mjs", ["fermata"], it.root);
+      assert.equal(run.code, 0, run.err);
+      it.write("fermata/screens/S-01.js", file({
+        1: { name: "Name", kind: "input", rules: ["Up to 30 letters.", "Not empty.", "No space at its ends."] },
+        2: save(3),
+        3: problem,
+        4: { name: "Filter", kind: "link", desc: "Shows some of them alone." },
+        5: { name: "Delete", kind: "button", desc: "Takes it away for good.", outcomes: done("Its row goes.") },
+        6: { name: "Order", kind: "select", desc: "The order the plans are in." },
+      }));
+      await fresh("#S-01", pageOf(it));
+      assert.deepEqual(await rows(), [
+        ["1", true, "Name", ["수정"]],
+        ["2", false, "Code", ["삭제"]],
+        ["2", true, "Save", []],
+        ["3", true, "Problem", []],
+        ["5", false, "Share", ["삭제"]],
+        ["4", true, "Filter", ["추가"]],
+        ["5", true, "Delete", ["추가"]],
+        ["6", true, "Order", ["수정"]],
+      ]);
+      assert.deepEqual(await boxes(), [["1", MOD], ["4", ADD], ["5", ADD], ["6", MOD]]);
+      assert.equal(await count('.fm-row[data-row="2"] [class*="is-ver-"], .fm-row[data-row="3"] [class*="is-ver-"]'), 0);
+      // A line changed says what it was; the one after it is still line 2.
+      assert.deepEqual(await texts(".fm-ver-was"), ["이전 Up to 20 letters.", "이전 Sort"]);
+      await typeInto(`[...document.querySelectorAll('.fm-row[data-row="1"] .fm-edit')].find((el) => el.textContent === "Not empty.")`, "Not only spaces.");
+      assert.deepEqual((await kept()).map(({ line, from }) => [line, from]), [[2, "Not empty."]]);
+    } finally {
+      it.remove();
+    }
+  });
+
+  test("a sample value marked so (wf-sample), with its text as it was, is no change of a part or of the screen; one whose text changed too is", async () => {
+    const part = (name) => ({ name, kind: "display", desc: `${name} of the club.` });
+    const file = (id, html, items) => `fermata.screen(${q(id)}, ${JSON.stringify({ name: `Club ${id}`, purpose: "A case for the tests.", device: "phone", version: 1, updated: "2026-12-26", html, items }, null, 2)});\n`;
+    const marked = { 1: part("Book"), 2: part("Author"), 3: part("Seats"), 4: part("Day") };
+    const it = project(null, {
+      "fermata/index.html": '<!doctype html>\n<html lang="ko"><head><meta charset="utf-8"><title>Samples screen spec</title><link rel="stylesheet" href="runtime/fermata.css"></head>\n<body>\n  <script src="runtime/fermata.js"></script>\n  <script src="screens/S-01.js"></script>\n  <script src="screens/S-02.js"></script>\n</body></html>\n',
+      "fermata/screens/S-01.js": file("S-01", `<h1 class="wf-title">Demian reading club</h1>
+        <p data-n="1">Demian</p>
+        <p data-n="2" class="wf-meta">Hermann Hesse</p>
+        <p data-n="3">Only 5 seats left</p>
+        <div data-n="4" class="wf-text"><strong>Nov 4</strong><span class="wf-meta">7 pm</span></div>`, marked),
+      "fermata/screens/S-02.js": file("S-02", '<p data-n="1">Only 5 seats left</p>', { 1: part("Seats") }),
+    });
+    try {
+      const run = script("version.mjs", ["fermata"], it.root);
+      assert.equal(run.code, 0, run.err);
+      // Marked on the screen's own text, on a part, beside its class, round some of its text and within it.
+      it.write("fermata/screens/S-01.js", file("S-01", `<h1 class="wf-title"><span class="wf-sample">Demian</span> reading club</h1>
+        <p data-n="1" class="wf-sample">Demian</p>
+        <p data-n="2" class="wf-meta wf-sample">Hermann Hesse</p>
+        <p data-n="3">Only <span class="wf-sample">5</span> seats left</p>
+        <div data-n="4" class="wf-text"><strong class="wf-sample">Nov 4</strong><span class="wf-meta wf-sample">7 pm</span></div>`, marked));
+      it.write("fermata/screens/S-02.js", file("S-02", '<p data-n="1">Only <span class="wf-sample">6</span> seats left</p>', { 1: part("Seats") }));
+      await fresh("#S-01", pageOf(it));
+      assert.equal(await count(".fm-screen .wf-sample"), 6, "the marks are on the wireframe");
+      assert.deepEqual(await rows(), [["1", true, "Book", []], ["2", true, "Author", []], ["3", true, "Seats", []], ["4", true, "Day", []]]);
+      assert.deepEqual(await boxes(), []);
+      assert.deepEqual(await tab.eval(`[...document.querySelectorAll(".fm-tabs > .fm-tab")].map((el) => [el.getAttribute("data-screen"), el.classList.contains("is-ver-mod")])`), [["S-01", false], ["S-02", true]]);
+      await open("#S-02", pageOf(it));
+      assert.deepEqual([await rows(), await boxes()], [[["1", true, "Seats", ["수정"]]], [["1", MOD]]]);
+    } finally {
+      it.remove();
+    }
+  });
+
+  test("a version kept before is to read only, and what was written on the spec as it is now, sent or not, stays: texts, the talk box's words and a number to add", async () => {
+    const it = versionsProject();
+    try {
+      // A line with no number of its own, to add one to.
+      it.edit("fermata/screens/S-01.js", '<ul class="wf-list"></ul>', '<p class="wf-meta">Two at most</p>\n    <ul class="wf-list"></ul>');
+      await fresh("#S-01", pageOf(it));
+      const rule = '.fm-row[data-row="1"] .fm-desc .fm-split > .is-ver-add .fm-edit'; // v1 has another in its place
+      const note = '.fm-row[data-row="5"] .fm-item .fm-edit'; // and so of part 5's name
+      const write = (words) => tab.eval(`(() => { const field = document.querySelector(".fm-ask-field"); field.value = ${q(words)}; field.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+      const words = () => tab.eval(`document.querySelector(".fm-ask-field").value`);
+      const added = one(".fm-badge.is-new");
+      await typeInto(one(rule), "Not one in use.");
+      // Words in the talk box for part 2, and for a number to add to that line, not sent.
+      await press(badge(2));
+      await write("Say what it saves");
+      await click(".fm-ask-close");
+      await click(".fm-add");
+      await press(one(".fm-screen .wf-meta"));
+      await tab.until(`document.querySelector(".fm-ask")`);
+      await write("Only two?");
+      await click(".fm-ask-close");
+      await click(".fm-add");
+      await tab.until(added);
+      // And a text still being changed as another version is picked.
+      await tab.eval(`(() => { const el = ${one(note)}; el.focus(); document.execCommand("selectAll"); return true; })()`);
+      await tab.send("Input.insertText", { text: "Memo" });
+
+      await pickVersion(1);
+      await placed("S-01");
+      const notes = [
+        { screen: "S-01", part: "1", field: "rules", line: 3, from: "Not one already used.", to: "Not one in use." },
+        { screen: "S-01", part: "5", field: "name", from: "Note", to: "Memo" },
+      ];
+      assert.deepEqual(await kept(), notes);
+      assert.deepEqual([await versions(), await toggle()], [["v2 · 2026-12-26", "v1 · 2026-12-20"], null], "v1 has none before it to show the changes from");
+      assert.deepEqual((await rows()).map(([n, , name]) => [n, name]), [["1", "Name"], ["2", "Invite code"], ["3", "Save"], ["4", "Saved plans"], ["5", "Compare"]]);
+      assert.equal(await count(NOTES), 0, "nothing to change, answer, add or open, and none of the notes over it");
+      assert.equal(await count(CHANGES), 0);
+      assert.equal(await tab.eval(`document.querySelector(".fm-head .fm-ver").textContent`), "2026-12-20");
+      // A number picks its part, on the wireframe, in the table or from the keyboard, with no box to
+      // write in; the screen's id does nothing.
+      const picks = async (name, what) => assert.deepEqual([await texts(".fm-row.is-picked strong"), await count(".fm-ask")], [[name], 0], what);
+      await press(badge(3));
+      await picks("Save", "its badge pressed");
+      await tab.until(`document.querySelector(".fm-pick")`);
+      await press(badge(3));
+      assert.equal(await count(".is-picked"), 0, "pressed again, it is let go");
+      await press(one('.fm-row[data-row="5"] .fm-num'));
+      await picks("Compare", "its number pressed");
+      await key("Escape", 27);
+      assert.equal(await count(".is-picked"), 0, "Esc");
+      await tab.eval(`document.querySelector('.fm-row[data-row="1"] .fm-num').focus(), true`);
+      await key("Enter", 13, "\r");
+      await picks("Name", "Enter");
+      await press(one(".fm-head .fm-id"));
+      assert.equal(await count(".fm-ask"), 0);
+      // Its texts take no typing.
+      await press(one('.fm-row[data-row="1"] strong'));
+      await tab.send("Input.insertText", { text: "typed" });
+      assert.equal((await rows())[0][2], "Name");
+      // Its screens are v1's: S-03 is one of them, and S-04 isn't.
+      assert.deepEqual(await tab.eval(`[...document.querySelectorAll(".fm-path [data-screen]")].map((el) => el.getAttribute("data-screen"))`), ["S-01", "S-02", "S-03"]);
+      // The notes read again there, as when another tab changes them: still the spec's as it is now.
+      await tab.eval(`window.dispatchEvent(new StorageEvent("storage", { key: null })), true`);
+      assert.deepEqual([await count(NOTES), await kept()], [0, notes]);
+
+      // Back on the spec as it is now: all of it as it was, the words in the box too.
+      await pickVersion(2);
+      await placed("S-01");
+      await tab.until(added);
+      assert.deepEqual([await texts(rule), await texts(note), await texts(".fm-badge.is-new"), await kept()], [["Not one in use."], ["Memo"], ["6"], notes]);
+      await press(badge(2));
+      assert.equal(await words(), "Say what it saves");
+      await click(".fm-ask-close");
+      await press(added);
+      assert.equal(await words(), "Only two?");
+
+      // The box open as another version is picked: it closes, and its words stay.
+      await write("Only two, ever?");
+      await pickVersion(1);
+      await placed("S-01");
+      assert.equal(await count(NOTES), 0);
+      await pickVersion(2);
+      await tab.until(`${added}?.style.left`);
+      await press(added);
+      assert.equal(await words(), "Only two, ever?");
+    } finally {
+      it.remove();
+    }
+  });
+
+  test("the version picked stays from screen to screen, and what isn't in it gives the first screen; a screen only it has opens in it", async () => {
+    await fresh();
+    await pickVersion(1);
+    await tab.eval(`location.hash = "#S-03"`);
+    await placed("S-03");
+    assert.deepEqual([await where(), await count(CHANGES)], [["#S-03", "S-03", "1"], 0]);
+    // In v2 it is the one taken out; S-04 is v2's alone.
+    await pickVersion(2);
+    await placed("S-03");
+    assert.equal(await count(".fm-device.is-ver-del"), 1);
+    await tab.eval(`location.hash = "#S-04"`);
+    await placed("S-04");
+    await pickVersion(1);
+    await placed("S-01");
+    assert.deepEqual(await where(), ["#S-01", "S-01", "1"]);
+    // On the overview, v1's; nothing it changed, and nothing still to be built is v1's.
+    await click(".fm-doc");
+    await tab.until(`document.querySelector(".fm-overview")`);
+    assert.equal(await tab.eval(`document.querySelector(".fm-ov-meta").textContent`), "화면 3 · 변경 예정 1 · 확인 필요 1 · 2026-12-20");
+    await pickVersion(2);
+    assert.equal((await texts(".fm-ov-section > h2"))[0], "v2 변경 내역");
+  });
+
+  test("a spec of one screen, with no flows.js: the line at the top stays for its versions, v1 to v2 and back, and the screens' tabs mark what changed", async () => {
+    const it = project("versions");
+    try {
+      // v1 of S-01 alone; v2 adds S-04, and has no flows.js either.
+      const page = it.read("fermata/index.html").replace(/ {2}<script src="(flows|screens\/S-0[23])\.js"><\/script>\n/g, "");
+      it.write("fermata/index.html", page);
+      for (const file of ["flows.js", "screens/S-02.js", "screens/S-03.js"]) rmSync(it.path("fermata", file));
+      const kept = script("version.mjs", ["fermata"], it.root);
+      assert.equal(kept.code, 0, kept.err);
+      // As it is now, still of one screen: the line has the two versions, though nothing changed.
+      await fresh("#S-01", pageOf(it));
+      const tabs = () => tab.eval(`[...document.querySelectorAll(".fm-tabs > .fm-tab")].map((el) => [el.getAttribute("data-screen"), [...el.classList].find((name) => name.startsWith("is-ver-")) || null])`);
+      assert.deepEqual([(await versions()).length, await tabs()], [2, [["S-01", null]]]);
+      await pickVersion(1);
+      assert.deepEqual([await tabs(), await toggle(), await count(NOTES)], [[["S-01", null]], null, 0]);
+      await pickVersion(2);
+      assert.ok(await count("[contenteditable]") > 0);
+
+      for (const id of ["S-01", "S-04"]) it.write(`fermata/screens/${id}.js`, p.read(`fermata/screens/${id}.js`));
+      it.edit("fermata/index.html", '  <script src="screens/S-01.js"></script>\n', '  <script src="screens/S-01.js"></script>\n  <script src="screens/S-04.js"></script>\n');
+      await fresh("#S-04", pageOf(it));
+      assert.deepEqual(await tabs(), [["S-01", "is-ver-mod"], ["S-04", "is-ver-add"]]);
+      await pickVersion(1);
+      await placed("S-01");
+      assert.deepEqual([await tabs(), await where()], [[["S-01", null]], ["#S-01", "S-01", "1"]]);
+      await pickVersion(2);
+      assert.deepEqual((await tabs()).length, 2);
+
+      // And v2 of one screen, the other taken out: its tab stays, struck through, while that shows.
+      assert.equal(script("version.mjs", ["fermata"], it.root).code, 0);
+      it.edit("fermata/index.html", '  <script src="screens/S-04.js"></script>\n', "");
+      rmSync(it.path("fermata/screens/S-04.js"));
+      await fresh("#S-01", pageOf(it));
+      assert.deepEqual([await tabs(), await struck(".fm-tab del")], [[["S-01", null], ["S-04", "is-ver-del"]], [["Plans side by side", true]]]);
+      await click(".fm-diff-btn");
+      assert.deepEqual([await tabs(), await count(".fm-ver-pick")], [[["S-01", null]], 1]);
+    } finally {
+      it.remove();
+    }
+  });
+
+  test("what is confirmed and not built says so, with what is left where it says it; once built, that goes, and v2's changes stay as they were", async () => {
+    await fresh();
+    // Part 5: what is left, in a box of its own, the place in the code in its tooltip; part 2's says
+    // no more than that it is, so its tag alone.
+    assert.deepEqual(await tab.eval(`[...document.querySelectorAll(".fm-desc > .fm-note.is-unbuilt")].map((note) => [note.closest(".fm-row").getAttribute("data-row"), [...note.children].map((el) => el.textContent), note.querySelector("[title]")?.title, getComputedStyle(note).borderLeftColor])`),
+      [["5", ["확정 · 미구현", "The app has no column for it yet."], "src/plan.js:12", UNBUILT]]);
+    const looks = async () => ({
+      badges: await badges(), boxes: await boxes(), was: await texts(".fm-ver-was"), gone: await texts(".fm-row-del strong, .fm-line.is-ver-del, .fm-oc.is-ver-del .fm-when"),
+      ver: await texts('.fm-spec .fm-tag[class*="is-ver-"]'), version: (await where())[2],
+      cards: await tab.eval(`[...document.querySelectorAll(".fm-path [data-screen]")].map((el) => [el.getAttribute("data-screen"), [...el.classList].find((name) => name.startsWith("is-ver-")) || null])`),
+    });
+    const before = await looks();
+
+    // As a build leaves it: where the app has each part, and nothing left to build; no new version.
+    const built = versionsProject();
+    try {
+      const file = "fermata/screens/S-01.js";
+      built.edit(file, "  updated: \"2026-12-26\",\n", "  updated: \"2026-12-26\",\n  source: \"src/plan.js\", route: \"/plan\", seen: \"app\",\n");
+      built.write(file, built.read(file).replace(/, unbuilt: true/g, ', from: "src/plan.js:3"').replace(/unbuilt: "[^"]*"/, 'from: "src/plan.js:12"').replace(/kind: "(input|list|link)", desc/g, 'kind: "$1", from: "src/plan.js:9", desc'));
+      built.edit("fermata/screens/S-04.js", "  unbuilt: true,\n", "  source: \"src/side.js\",\n");
+      built.write("fermata/screens/S-02.js", built.read("fermata/screens/S-02.js").replace("  device:", '  source: "src/one.js",\n  device:').replace(/kind: "(display|button)"/g, 'kind: "$1", from: "src/one.js:2"'));
+      assert.doesNotMatch(built.check().out, /unbuilt/);
+      await fresh("#S-01", pageOf(built));
+      assert.equal(await count(".is-unbuilt"), 0);
+      assert.deepEqual(await looks(), before);
+      await open("#/", pageOf(built));
+      assert.deepEqual((await texts(".fm-ov-section > h2")).slice(0, 2), ["v2 변경 내역", "변경 예정"]);
+    } finally {
+      built.remove();
+    }
+  });
+
+  test("a screen taken out of the spec that the app has yet says so, by versions.js's current.unbuilt, on the screen and on the overview", async () => {
+    const it = versionsProject();
+    try {
+      it.edit("fermata/versions.js", 'note: "A note on each plan" }', 'note: "A note on each plan", unbuilt: [{ screen: "S-03", text: "The menu still opens it (src/menu.js:4)." }] }');
+      await fresh("#S-03", pageOf(it));
+      assert.deepEqual(await texts(".fm-own .fm-note.is-unbuilt > *"), ["확정 · 미구현", "The menu still opens it."]);
+      assert.equal(await tab.eval(`getComputedStyle(document.querySelector(".fm-own .fm-note.is-unbuilt .fm-note-text")).textDecorationLine`), "none", "what is left to do isn't struck through");
+      await open("#/", pageOf(it));
+      assert.match(await tab.eval(`document.querySelector(".fm-ov-meta").textContent`), /미구현 5/);
+      // With the changes not shown, the overview still says it.
+      await click(".fm-diff-btn");
+      assert.ok((await texts(".fm-ov-item")).includes("The menu still opens it."));
+    } finally {
+      it.remove();
+    }
+  });
+
+  test("look mode shows the spec as it is now, with none of it", async () => {
+    await tab.goto(`${pageOf(p)}?look#S-01`);
+    await tab.until(`document.documentElement.getAttribute("data-fm-height")`);
+    assert.equal(await count(`.fm-ver-bar, ${CHANGES}, .fm-outline, .fm-device .is-unbuilt, .fm-device .is-want`), 0);
+    assert.deepEqual((await badges()).map(([n, color]) => [n, color]), [["1", INK], ["2", INK], ["3", INK], ["4", INK], ["5", INK]]);
+  });
+});
+
+// Served: serve.mjs --show, and the app beside the spec (Live). S-01 is in the app, in both versions.
+describe("the spec's versions on the page serve.mjs serves", { skip: SKIP, timeout: 120000 }, () => {
+  let p;
+  let app;
+  let server;
+  let browser;
+  let tab;
+  const placed = (id) => tab.until(`document.querySelector(".fm-head .fm-id")?.textContent === ${q(id)} && document.querySelector(".fm-badges > .fm-badge")?.style.left`);
+  const pickVersion = (version) => tab.eval(`(() => { const el = document.querySelector(".fm-ver-pick"); el.value = ${q(String(version))}; el.dispatchEvent(new Event("change")); return true; })()`);
+  const state = () => tab.eval(`({
+    at: [location.hash, document.querySelector(".fm-head .fm-id")?.textContent, document.querySelector(".fm-ver-pick").value],
+    rows: [...document.querySelectorAll(".fm-row.is-hot")].map((row) => [row.getAttribute("data-row"), row.querySelector("strong").textContent]),
+    badges: [...document.querySelectorAll(".fm-badge.is-hot")].map((b) => b.textContent),
+  })`);
+
+  before(async () => {
+    p = versionsProject();
+    for (const file of ["fermata/screens/S-01.js", "fermata/versions.js"]) p.edit(file, '  name: "Save a plan",\n', '  name: "Save a plan",\n  source: "src/plan.js",\n  url: "/plan",\n');
+    app = await httpServer((req, res) => { res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); res.end("<!doctype html><title>Plans</title><p>The app</p>"); });
+    server = await startServe(p.root, "--port", String(await freePort()), "--app", app.url);
+    browser = await launch();
+    tab = await browser.open("about:blank", { width: 1440, height: 900 });
+  });
+  after(async () => {
+    await browser?.close();
+    await server?.stop();
+    await app?.close();
+    p?.remove();
+  });
+
+  test("Live is of the spec as it is now alone: picked there, a version kept before shows its wireframe, with no switch, and it is Live again after", async () => {
+    const live = () => tab.eval(`[document.querySelectorAll(".fm-switch").length, document.querySelector(".fm-stage").classList.contains("is-live"), document.querySelectorAll("iframe").length]`);
+    await tab.goto(`${server.address}#S-01`);
+    await placed("S-01");
+    assert.deepEqual(await live(), [1, false, 0]);
+    await tab.eval(`document.querySelector('.fm-view[data-view="live"]').click(), true`);
+    assert.deepEqual(await live(), [1, true, 1]);
+    await pickVersion(1);
+    await placed("S-01");
+    assert.deepEqual(await live(), [0, false, 0]);
+    await pickVersion(2);
+    assert.deepEqual(await live(), [1, true, 1]);
+    await tab.eval(`document.querySelector('.fm-view[data-view="spec"]').click(), true`);
+  });
+
+  test("serve.mjs --show --n points at the part that has the number now, not at one taken out; from a version kept before, on the spec as it is now", async () => {
+    const show = async (hash, ...args) => {
+      const run = await scriptAsync("serve.mjs", ["--show", `${server.address}${hash}`, ...args], { cwd: p.root });
+      assert.equal(run.code, 0, run.out + run.err);
+    };
+    await tab.goto(`${server.address}#S-02`);
+    await placed("S-02");
+    await show("#S-01", "--n", "2");
+    await tab.until(`document.querySelector(".fm-badge.is-hot")`);
+    assert.deepEqual(await state(), { at: ["#S-01", "S-01", "2"], rows: [["2", "Save it"]], badges: ["2"] });
+
+    // On v1, at the same screen, where 2 is another part.
+    await pickVersion(1);
+    await placed("S-01");
+    assert.deepEqual((await state()).rows, []);
+    await show("#S-01", "--n", "2");
+    await tab.until(`document.querySelector(".fm-badge.is-hot")`);
+    assert.deepEqual(await state(), { at: ["#S-01", "S-01", "2"], rows: [["2", "Save it"]], badges: ["2"] });
+
+    // On v1, at a screen v2 doesn't have, to one v1 doesn't.
+    await pickVersion(1);
+    await tab.eval(`location.hash = "#S-03"`);
+    await placed("S-03");
+    await show("#S-04", "--n", "1");
+    await tab.until(`document.querySelector(".fm-badge.is-hot")`);
+    assert.deepEqual(await state(), { at: ["#S-04", "S-04", "2"], rows: [["1", "Its title"]], badges: ["1"] });
+
+    // And from v1's overview.
+    await pickVersion(1);
+    await tab.eval(`document.querySelector(".fm-doc").click(), true`);
+    await tab.until(`document.querySelector(".fm-overview")`);
+    await show("#S-01", "--n", "4");
+    await tab.until(`document.querySelector(".fm-badge.is-hot")`);
+    assert.deepEqual(await state(), { at: ["#S-01", "S-01", "2"], rows: [["4", "Compare"]], badges: ["4"] });
+  });
+});
