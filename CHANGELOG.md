@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-26)
 
 - Spec page: the line at the top says what the colors on the page stand for, a dot and a word each (Added, Changed, Removed, Confirmed · Unbuilt, Planned): only those the screen or the overview shows now, and none where it shows none. In the overview, the counts of what is unbuilt and planned have their colors' dots too.
 - Spec page: a part or a screen a version removed shows its name and what it did, and Details under them shows the rest of it, its rules, outcomes and so on. The PDF still prints all of it.
