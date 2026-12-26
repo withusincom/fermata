@@ -15,6 +15,11 @@
 // unreachable.
 // An id that doesn't fit the unit's kind gets a warning: RULE- or JOB- on a screen, or any other on
 // a unit with no screen. S-, which older specs give every unit (S-01), gets none.
+// COMM-01, COMM-02… are the parts many screens share (a sidebar, a top bar), drawn and described once
+// on a screen of their own. Nothing need move to one or start there: the moves it writes count from
+// the start, and stand for a way on or back on every screen it is on. Screens named by area that
+// describe the same part, with the same move, on MANY_SCREENS of them or more get one warning, and a
+// screen with more than MOST_PARTS parts one of its own.
 // A `wf-rough` box holds the place of what a screen has but the spec doesn't write exactly yet. It
 // claims nothing, so it has no number and nothing in it is checked. A screen with no items is a
 // skeleton, and must have one; a skeleton is never compared with the app, so a `seen` on it gets
@@ -35,6 +40,7 @@
 // skip (1, 2, 4). A unit with no screen isn't held to them, and a spec of other features reads as
 // before. The page holds every screen's parts to the same rows (partGaps, the same in fermata.js):
 // the number of a part with one of these left out is an open dashed circle, warned about or not.
+// The `states` a part or an outcome is in must be keys of its screen's `states`.
 // A screen's own `outcomes` (what happens as it opens) and `na` are checked as a part's, its ids
 // apart from its parts' outcome ids; setup needn't run them. On a detailed feature's screens, a
 // screen with a `pre` and neither an outcome of type exception nor an na.exception gets a warning;
@@ -91,6 +97,10 @@ const STATUSES = new Set(["listed", "flow", "detailed"]);
 // an `na` may say can't happen: those, and a list's empty.
 const CASES = ["success", "failure", "back", "error", "exception"];
 const NA_CASES = [...CASES, "empty"];
+// The parts many screens share: COMM-01, COMM-02…
+const COMMON = /^COMM-\d+$/;
+const MANY_SCREENS = 4; // as many as the page counts a menu from (MENU_SCREENS in fermata.js)
+const MOST_PARTS = 12;
 
 // ---------- loading a file in a sandbox ----------
 
@@ -690,6 +700,7 @@ const NO_SCREEN_OUTCOME = {
   show: "has no screen to show it on",
   how: "has no screen to try it on",
   go: "moves nowhere",
+  states: "has no screen to show them",
 };
 
 for (const name of files) {
@@ -782,6 +793,21 @@ for (const name of files) {
     }
   }
 
+  if (!none && keys.length > MOST_PARTS) {
+    warn(id, `has ${keys.length} parts, more than ${MOST_PARTS}: split it by feature or area into screens of their own, each numbering only its own parts, and describe what many screens share once, on COMM-01 (see A screen that holds a lot in references/format.md)`);
+  }
+
+  // The states a part or an outcome is in, of the screen's.
+  const checkStates = (label, value) => {
+    if (value === undefined) return;
+    const known = isObject(def.states) ? Object.keys(def.states) : [];
+    const named = stringsOf(value);
+    if (!named) { error(id, `${label}: states must be a key of the screen's states, or a list of them`); return; }
+    for (const key of named.filter((k) => !known.includes(k))) {
+      error(id, `${label}: state ${quote(key)} isn't one of the screen's states${known.length ? ` (${known.join(", ")})` : ": it has none"}`);
+    }
+  };
+
   // Items and outcomes: the screen's own outcomes (what happens as it opens), then its parts'. An
   // id is the screen's own, whichever list it is in.
   const outcomes = [];
@@ -799,8 +825,9 @@ for (const name of files) {
         for (const [field, why] of Object.entries(NO_SCREEN_OUTCOME)) {
           if (o[field] !== undefined) error(id, `${label} has ${field}, but device "none" ${why}: remove ${field}`);
         }
-      } else if (o.show != null && !keys.includes(String(o.show))) {
-        error(id, `${label}: show ${o.show} isn't an item`);
+      } else {
+        if (o.show != null && !keys.includes(String(o.show))) error(id, `${label}: show ${o.show} isn't an item`);
+        checkStates(label, o.states);
       }
       const cites = o.from === undefined ? [] : checkFrom(id, label, o.from);
       checkNotes(id, label, o);
@@ -834,6 +861,8 @@ for (const name of files) {
     if (item.pre !== undefined && !stringsOf(item.pre)) error(id, `item ${key}: pre must be a non-empty string, or a list of them`);
     if (item.example !== undefined && !stringsOf(item.example)) error(id, `item ${key}: example must be a non-empty string, or a list of them`);
     if (item.na !== undefined) checkNa(id, `item ${key}`, item.na);
+    if (!none) checkStates(`item ${key}`, item.states);
+    else if (item.states !== undefined) error(id, `item ${key} has states, but device "none" has no screen to show them: remove states`);
     checkNotes(id, `item ${key}`, item);
     countNotes(item);
     countTexts(item, ["desc", "pre", "rules", "default", "data", "process", "want", "unbuilt", "unsure", "example"]);
@@ -930,6 +959,30 @@ for (const name of files) {
       if (stateKeys.length === 1) warn(id, `has only one state (${quote(stateKeys[0])}), so no state buttons show`);
       if (stateKeys.length === 0) warn(id, "states is empty, so no state buttons show");
     }
+  }
+}
+
+// A part many screens describe, of one name and kind, moving to the same screen: once is enough, on
+// a COMM screen. Back moves aside, and units with no screen; not in a spec whose ids are S-NN.
+{
+  const parts = new Map(); // a part's name and kind → a target → the screens it moves there from
+  for (const [id, { items }] of specs) {
+    if (/^(RULE|JOB|COMM|S)-\d+$/.test(id)) continue;
+    for (const item of Object.values(items).filter(isObject)) {
+      if (!nonEmpty(item.name)) continue;
+      const key = JSON.stringify([item.name.trim(), item.kind ?? null]);
+      for (const o of Array.isArray(item.outcomes) ? item.outcomes.filter(isObject) : []) {
+        if (o.go == null || o.type === "back") continue;
+        if (!parts.has(key)) parts.set(key, new Map());
+        const targets = parts.get(key);
+        targets.set(String(o.go), (targets.get(String(o.go)) ?? new Set()).add(id));
+      }
+    }
+  }
+  const repeated = [...parts].map(([key, targets]) => ({ name: JSON.parse(key)[0], on: [...targets.values()].sort((a, b) => b.size - a.size)[0] }))
+    .filter(({ on }) => on.size >= MANY_SCREENS);
+  if (repeated.length) {
+    warn("screens", `${repeated.map(({ name, on }) => `${quote(name)} on ${on.size} (${[...on].join(", ")})`).join("; ")}: the same part, with the same move, on ${MANY_SCREENS} screens or more. Describe it once, on COMM-01 under the entry page Shared, and draw it on the others with no number (see Shared parts in references/format.md)`);
   }
 }
 
@@ -1030,10 +1083,11 @@ if (hasFlows) {
         const entryName = nonEmpty(entry.name) ? quote(entry.name) : `${i + 1}`;
         if (!nonEmpty(entry.name)) error("flows.js", `entry page ${i + 1} has no name`);
         if (!Array.isArray(entry.features)) { error("flows.js", `entry page ${entryName} has no features list`); return; }
-        // Where clicking starts: the entry page's first written unit that has a screen.
+        // Where clicking starts: the entry page's first written unit that has a screen of its own.
         let root = null;
         // Where the entry page starts: the first screen of its first feature with screens. A feature
-        // that starts at a unit with no screen starts where nothing is clicked, so it is left out.
+        // that starts at a unit with no screen starts where nothing is clicked, so it is left out; so
+        // is one of the parts many screens share, which are on no page of their own.
         let start = null;
         entry.features.forEach((feature, j) => {
           if (!isObject(feature)) { error("flows.js", `entry page ${entryName}: feature ${j + 1} must be an object`); return; }
@@ -1050,7 +1104,7 @@ if (hasFlows) {
             return;
           }
           const first = feature.screens[0];
-          if (first !== undefined && !unscreened.has(first)) {
+          if (first !== undefined && !unscreened.has(first) && !COMMON.test(first)) {
             if (start === null) start = first;
             else if (first !== start) warn("flows.js", `feature ${featureName} starts at ${first}, not at ${start} where entry page ${entryName} starts`);
           }
@@ -1058,7 +1112,7 @@ if (hasFlows) {
             listed.add(sid);
             if (feature.status === "detailed") detailed.add(sid);
             if (!written.has(sid)) unwritten.add(sid);
-            else if (!root && !unscreened.has(sid)) root = sid;
+            else if (!root && !unscreened.has(sid) && !COMMON.test(sid)) root = sid;
           }
         });
         if (root) roots.push(root);
@@ -1147,10 +1201,13 @@ for (const [id, spec] of specs) if (detailed.has(id)) checkRows(id, spec);
 
 // ---------- reach ----------
 
-// Units with no screen are left out: nothing clicks to them, and they move nowhere.
-const firstInIndex = lines.map((src) => src.slice(8, -3)).find((sid) => written.has(sid) && !unscreened.has(sid));
+// Units with no screen are left out: nothing clicks to them, and they move nowhere. The parts many
+// screens share are on those screens, so their moves can be made from the start.
+const shared = [...written].filter((sid) => COMMON.test(sid) && !unscreened.has(sid));
+const firstInIndex = lines.map((src) => src.slice(8, -3)).find((sid) => written.has(sid) && !unscreened.has(sid) && !COMMON.test(sid));
 const fromWhere = roots ? "an entry page" : "the first screen";
 if (!roots) roots = firstInIndex ? [firstInIndex] : [];
+roots.push(...shared);
 // A screen that couldn't be read may go anywhere: don't blame the screens behind it. Nor may a
 // screen with wf-rough, whose moves may sit in its rough places; and a move into it may sit in
 // another screen's, so it isn't blamed either.
@@ -1164,13 +1221,14 @@ while (queue.length) {
     if (!reached.has(next)) { reached.add(next); queue.push(next); }
   }
 }
-const blamed = (sid) => !broken.has(sid) && !unscreened.has(sid) && !roughly.has(sid);
+const blamed = (sid) => !broken.has(sid) && !unscreened.has(sid) && !roughly.has(sid) && !shared.includes(sid);
 if (roots.length) {
   for (const sid of written) {
     if (!reached.has(sid) && blamed(sid)) warn(sid, `can't be reached by clicking from ${fromWhere}`);
   }
 }
-if (written.size - unscreened.size > 1) {
+// A shared part that moves on is a way on from every screen, which doesn't describe it.
+if (written.size - unscreened.size > 1 && !shared.some((sid) => graph.get(sid)?.size)) {
   for (const sid of written) {
     if (blamed(sid) && graph.has(sid) && graph.get(sid).size === 0) warn(sid, "has no way on or back (no go to another written screen)");
   }

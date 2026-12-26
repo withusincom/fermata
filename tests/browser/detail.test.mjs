@@ -224,7 +224,8 @@ describe("what the spec page says of a screen besides its parts", { skip: SKIP, 
     ]);
     assert.equal(await tab.eval(`document.querySelectorAll(".fm-tick, .fm-spec input[type=checkbox], .fm-checks, .fm-spec > section").length`), 0);
     // What is under the top starts where `when` does, in the column after the tags; printed, set in
-    // a little from its tag.
+    // a little from its tag. The second is in the state its test says, and shows in it.
+    await open("#S-02/failed");
     const setIn = () => tab.eval(`(() => {
       const li = document.querySelectorAll(".fm-table .fm-oc")[1];
       const under = li.querySelector(".fm-oc-under > *").getBoundingClientRect().left;

@@ -247,7 +247,7 @@ describe("the spec page's panes", { skip: SKIP, timeout: 300000 }, () => {
   // ---------- under the device: the island ----------
 
   // The spec's island: its corners, its shadow and its ground, clear of the window's sides and
-  // bottom, at most 880px wide and 360px tall; and nothing of the device's pane under it, which
+  // bottom, as wide as the device or as the window lets it, and at most 360px tall; and nothing of the device's pane under it, which
   // shows all of the device above it, scrolled to its end.
   const islandHolds = async (what) => {
     await bounded(what);
@@ -256,7 +256,8 @@ describe("the spec page's panes", { skip: SKIP, timeout: 300000 }, () => {
     const [width, height] = await tab.eval("[innerWidth, innerHeight]");
     const [spec, stage] = await boxes(".fm-spec", ".fm-stage");
     assert.ok(spec.left >= 8 && spec.right <= width - 8 && spec.bottom <= height - 8, `${what}: the island ${q(spec)}`);
-    assert.ok(Math.abs(spec.left - (width - spec.right)) <= 1 && spec.width <= 880 && spec.height <= Math.min(360, height * 0.38) + 1, `${what}: the island ${q(spec)}`);
+    const { width: wide } = await box(".fm-device");
+    assert.ok(Math.abs(spec.left - (width - spec.right)) <= 1 && Math.abs(spec.width - Math.min(wide, width - 24)) <= 0.5 && spec.height <= Math.min(360, height * 0.38) + 1, `${what}: the island ${q(spec)}`);
     assert.ok(stage.bottom <= spec.top, `${what}: the device's pane to ${stage.bottom}, the island from ${spec.top}`);
     assert.ok(stage.height >= 120, `${what}: the device's pane ${stage.height} tall`);
     await scroll(".fm-stage", 1e5);
