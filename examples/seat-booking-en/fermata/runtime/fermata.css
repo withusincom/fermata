@@ -13,6 +13,7 @@
    (unsure) has no answer, the number of its part and the id of its screen carry a small "?" on
    their top right, a "!" for one to answer before building. No other part of a wireframe is
    dashed.
+   A dotted underline in a wireframe (wf-sample) marks a sample value: made-up data, not the app's.
    The wireframe parts' sizes and grays follow Figma's Simple Design System (github.com/figma/sds,
    MIT). */
 
@@ -395,7 +396,8 @@ body {
   --wf-gap: 12px; /* between the screen's blocks */
   --wf-row: 12px 16px; /* a list row's padding */
   --wf-ink: #1e1e1e;
-  --wf-muted: #757575; /* secondary text, a rough place's line */
+  --wf-sample: #555; /* a sample value, between the two: made-up data */
+  --wf-muted: #757575; /* secondary text, a rough place's line, a sample value's */
   --wf-hint: #b3b3b3; /* a field's hint; what is disabled */
   --wf-line: #d9d9d9; /* a part's border; a disabled part's ground; a toggle off */
   --wf-fill: #f5f5f5; /* a button's ground, a picture's place */
@@ -1233,6 +1235,17 @@ textarea.wf-input {
   font-size: var(--wf-small);
   line-height: var(--wf-small-lh);
 }
+
+/* A sample value (a book's title, a date, a count): made-up data where the app shows its own, with
+   a gray dotted underline; pointed at, the page says so. On the same element a part's own gray wins
+   (secondary text's, the main button's, a disabled part's), and inside such a part it takes that. */
+:where(.wf-sample) { color: var(--wf-sample); }
+.wf-sample {
+  text-decoration: underline dotted 1px var(--wf-muted);
+  text-underline-offset: 3px;
+}
+:is(.wf-meta, .wf-empty, .wf-area, .wf-rough, .wf-button.is-primary, :disabled) .wf-sample { color: inherit; }
+.wf-button.is-primary .wf-sample, .wf-button.is-primary.wf-sample { text-decoration-color: currentColor; }
 
 :where(.wf-input, .wf-select, .wf-button, .wf-link, .wf-toggle):focus-visible {
   outline: 2px solid var(--wf-muted);

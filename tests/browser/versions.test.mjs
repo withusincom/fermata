@@ -410,6 +410,41 @@ describe("the spec's versions on the page", { skip: SKIP, timeout: 180000 }, () 
     }
   });
 
+  test("a sample value marked so (wf-sample), with its text as it was, is no change of a part or of the screen; one whose text changed too is", async () => {
+    const part = (name) => ({ name, kind: "display", desc: `${name} of the club.` });
+    const file = (id, html, items) => `fermata.screen(${q(id)}, ${JSON.stringify({ name: `Club ${id}`, purpose: "A case for the tests.", device: "phone", version: 1, updated: "2026-12-26", html, items }, null, 2)});\n`;
+    const marked = { 1: part("Book"), 2: part("Author"), 3: part("Seats"), 4: part("Day") };
+    const it = project(null, {
+      "fermata/index.html": '<!doctype html>\n<html lang="ko"><head><meta charset="utf-8"><title>Samples screen spec</title><link rel="stylesheet" href="runtime/fermata.css"></head>\n<body>\n  <script src="runtime/fermata.js"></script>\n  <script src="screens/S-01.js"></script>\n  <script src="screens/S-02.js"></script>\n</body></html>\n',
+      "fermata/screens/S-01.js": file("S-01", `<h1 class="wf-title">Demian reading club</h1>
+        <p data-n="1">Demian</p>
+        <p data-n="2" class="wf-meta">Hermann Hesse</p>
+        <p data-n="3">Only 5 seats left</p>
+        <div data-n="4" class="wf-text"><strong>Nov 4</strong><span class="wf-meta">7 pm</span></div>`, marked),
+      "fermata/screens/S-02.js": file("S-02", '<p data-n="1">Only 5 seats left</p>', { 1: part("Seats") }),
+    });
+    try {
+      const run = script("version.mjs", ["fermata"], it.root);
+      assert.equal(run.code, 0, run.err);
+      // Marked on the screen's own text, on a part, beside its class, round some of its text and within it.
+      it.write("fermata/screens/S-01.js", file("S-01", `<h1 class="wf-title"><span class="wf-sample">Demian</span> reading club</h1>
+        <p data-n="1" class="wf-sample">Demian</p>
+        <p data-n="2" class="wf-meta wf-sample">Hermann Hesse</p>
+        <p data-n="3">Only <span class="wf-sample">5</span> seats left</p>
+        <div data-n="4" class="wf-text"><strong class="wf-sample">Nov 4</strong><span class="wf-meta wf-sample">7 pm</span></div>`, marked));
+      it.write("fermata/screens/S-02.js", file("S-02", '<p data-n="1">Only <span class="wf-sample">6</span> seats left</p>', { 1: part("Seats") }));
+      await fresh("#S-01", pageOf(it));
+      assert.equal(await count(".fm-screen .wf-sample"), 6, "the marks are on the wireframe");
+      assert.deepEqual(await rows(), [["1", true, "Book", []], ["2", true, "Author", []], ["3", true, "Seats", []], ["4", true, "Day", []]]);
+      assert.deepEqual(await boxes(), []);
+      assert.deepEqual(await tab.eval(`[...document.querySelectorAll(".fm-tabs > .fm-tab")].map((el) => [el.getAttribute("data-screen"), el.classList.contains("is-ver-mod")])`), [["S-01", false], ["S-02", true]]);
+      await open("#S-02", pageOf(it));
+      assert.deepEqual([await rows(), await boxes()], [[["1", true, "Seats", ["수정"]]], [["1", MOD]]]);
+    } finally {
+      it.remove();
+    }
+  });
+
   test("a version kept before is to read only, and what was written on the spec as it is now, sent or not, stays: texts, the talk box's words and a number to add", async () => {
     const it = versionsProject();
     try {

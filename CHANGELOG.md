@@ -8,6 +8,7 @@
 - Building a draft no longer raises the `version` of its screens, so what the draft changed stays marked once it is built.
 - Export: the PDF and the SVGs carry the marks, and a PDF of the whole spec ends with the removed screens. The file `--html` makes has the earlier versions in it too, removed text included, and the command says so.
 - The check covers `versions.js` and `unbuilt`, and warns when a screen was changed twice with no version kept in between, or has the id of a screen removed earlier.
+- Wireframes now tell sample data from final wording: a made-up value, such as a book's title, a date or a count, is gray with a dotted underline (`wf-sample`) and says "Sample text" when you point at it. The SVGs draw the dotted line too, and the agent builds a place for the real data instead of that text.
 
 ## 0.3.0 (2026-12-23)
 

@@ -158,6 +158,7 @@
       // The button that shows a desktop's wireframe at its own size, or fitted beside the spec again.
       full: "실제 크기로 보기", fit: "설명 옆에 맞춰 보기",
       fold: "설명 접고 펴기", // the grip of the spec under the device
+      sample: "예시 문구", // the tooltip of a sample value in the wireframe (wf-sample)
       // The overview: its line of counts, the title over its table and the table's heads.
       count: {
         screens: (n) => `화면 ${n}`, want: (n) => `변경 예정 ${n}`, unsure: (n) => `확인 필요 ${n}`,
@@ -198,6 +199,7 @@
       spec: "Spec", live: "Live", newTab: "Open in a new tab",
       full: "Show at actual size", fit: "Fit beside the spec",
       fold: "Fold or unfold the spec",
+      sample: "Sample text",
       count: {
         screens: (n) => `${n} screen${n === 1 ? "" : "s"}`, want: (n) => `${n} planned`, unsure: (n) => `${n} to confirm`,
         unbuilt: (n) => `${n} unbuilt`, changes: (n) => `${n} changed`,
@@ -235,6 +237,7 @@
       spec: "设计稿", live: "实时", newTab: "在新标签页打开",
       full: "按实际尺寸显示", fit: "适应说明栏并排显示",
       fold: "折叠或展开说明栏",
+      sample: "示例文本",
       count: {
         screens: (n) => `页面 ${n}`, want: (n) => `计划变更 ${n}`, unsure: (n) => `待确认 ${n}`,
         unbuilt: (n) => `未实现 ${n}`, changes: (n) => `变更 ${n}`,
@@ -807,12 +810,24 @@
   // A screen's html as it is written, to compare: with one space for any, and none beside a tag.
   const tidyHtml = (html) => html.replace(/\s+/g, " ").replace(/ ?(<[^>]*>) ?/g, "$1").trim();
 
+  // Takes the marks of sample values (wf-sample) out of a copy to compare, in place: the class, and a
+  // <span> there for it alone. A mark says whose words they are; the screen is the same without it.
+  function dropSamples(copy) {
+    for (const el of [copy, ...copy.querySelectorAll(".wf-sample")]) {
+      if (!el.classList.contains("wf-sample")) continue;
+      el.classList.remove("wf-sample");
+      if (!el.classList.length) el.removeAttribute("class");
+      if (el !== copy && el.localName === "span" && !el.attributes.length) el.replaceWith(...el.childNodes);
+    }
+  }
+
   // Part n's elements, without their number and without the parts in them, which are their own.
   function partHtml(def, n) {
     return Array.from(htmlOf(def).querySelectorAll(numSelector(n)), (el) => {
       const copy = el.cloneNode(true);
       copy.removeAttribute("data-n");
       for (const inner of copy.querySelectorAll("[data-n]")) inner.remove();
+      dropSamples(copy);
       return tidyHtml(copy.outerHTML);
     }).join("\n");
   }
@@ -827,6 +842,7 @@
       const n = el.getAttribute("data-n");
       if (box.contains(el) && hasKey(def.items || {}, n)) el.replaceWith(numberOf(n) === null ? "" : `[${numberOf(n)}]`);
     }
+    dropSamples(box);
     return tidyHtml(box.innerHTML);
   }
 
@@ -1955,6 +1971,18 @@
         const by = zoomer.getBoundingClientRect().top - was;
         if (by) window.scrollBy({ top: by, behavior: "instant" });
       });
+    }
+
+    if (!LOOK) {
+      // With the pointer on a sample value (wf-sample), the device's tooltip says it is one. Not the
+      // value's own: a change inside root would make the MutationObserver place the badges again.
+      // Heard on the way down, so an event stopped in the screen, as while adding a number, counts.
+      frame.addEventListener("pointerover", (event) => {
+        const el = event.target instanceof Element && root.contains(event.target) ? event.target.closest(".wf-sample") : null;
+        if (el && root.contains(el)) frame.title = T.sample;
+        else frame.removeAttribute("title");
+      }, true);
+      frame.addEventListener("pointerleave", () => frame.removeAttribute("title"));
     }
 
     markPick(s);

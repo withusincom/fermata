@@ -140,7 +140,7 @@ fermata.screen("CLUB-01", {
     ];
     const row = (book) => `
       <li class="wf-row">
-        <div class="wf-text"><strong>${book.title}</strong><span class="wf-meta">${book.author} · ${book.day}</span></div>
+        <div class="wf-text"><strong class="wf-sample">${book.title}</strong><span class="wf-meta wf-sample">${book.author} · ${book.day}</span></div>
         <button type="button" class="wf-button" data-n="4" data-book="${books.indexOf(book)}">Join</button>
       </li>`;
 
@@ -186,7 +186,7 @@ fermata.screen("CLUB-02", {
     <div class="wf-bar">
       <button type="button" class="wf-link" data-n="1">← Book list</button>
     </div>
-    <h1 class="wf-title">(Book title) reading club</h1>
+    <h1 class="wf-title"><span class="wf-sample">(Book title)</span> reading club</h1>
     <div class="wf-area" data-n="2">Next meeting date, place, pages to read</div>
     <button type="button" class="wf-button is-primary" data-n="3" style="margin-top:auto">Write a review</button>
   `,
@@ -518,8 +518,8 @@ Confirmed and left for later, `locked` has `unbuilt: "Today it never locks, howe
 | --- | --- | --- |
 | `wf-bar` | Horizontal row, children spread apart and centered vertically | `<div class="wf-bar"><h1 class="wf-title">Clubs</h1><button type="button" class="wf-button">New</button></div>` |
 | `wf-title` | Screen title | `<h1 class="wf-title">Clubs</h1>` |
-| `wf-text` | Stacked text that fills a row's free width | `<div class="wf-text"><strong>Demian</strong><span class="wf-meta">Hermann Hesse</span></div>` |
-| `wf-meta` | Secondary text, small and gray | `<span class="wf-meta">Nov 4 (Wed)</span>` |
+| `wf-text` | Stacked text that fills a row's free width | `<div class="wf-text"><strong class="wf-sample">Demian</strong><span class="wf-meta wf-sample">Hermann Hesse</span></div>` |
+| `wf-meta` | Secondary text, small and gray | `<span class="wf-meta wf-sample">Nov 4 (Wed)</span>` |
 | `wf-input` | Text field: white, with a light border | `<input class="wf-input" placeholder="Search by title or author">` |
 | `wf-select` | Dropdown: a text field with an arrow | `<select class="wf-select"><option>Soonest first</option><option>Newest first</option></select>` |
 | `wf-button` | Button: filled light gray, as tall as a text field | `<button type="button" class="wf-button">Join</button>` |
@@ -531,12 +531,16 @@ Confirmed and left for later, `locked` has `unbuilt: "Today it never locks, howe
 | `wf-empty` | Ruled box for an empty-state or other message | `<p class="wf-empty" hidden></p>` |
 | `wf-area` | Gray block standing in for an image, map, chart or video | `<div class="wf-area">Map of nearby clubs</div>` |
 | `wf-rough` | Gray dashed box holding the place of what isn't written exactly yet (see Rough places); never numbered | `<div class="wf-rough">Theme table: sources on and off</div>` |
+| `wf-sample` | A made-up value where the app shows its own data (a book's title, a date, a count): gray with a dotted underline; pointing at it says `Sample text` (Korean: `예시 문구`) | `<p><span class="wf-sample">5</span> free seats left</p>` |
 
 - The screen root is a vertical stack, 12px apart on a phone and 16px on a desktop: each top-level element is one block in it.
 - Each part's height, padding, text size and grays are set by the device, after Figma's Simple Design System: on a phone a text field, a dropdown and a button are 40px tall with 16px text, on a desktop 32px with 14px text. A toggle is 40 by 24 on both, a plain checkbox or radio 16px.
 - A text field of more than one line is `<textarea class="wf-input" rows="3"></textarea>`: `rows` sets its height.
 - `wf-bar` makes a horizontal row; nest parts inside it. A `wf-button` placed directly in the stack spans the full width; inside a `wf-bar` or `wf-row` it fits its label.
 - `wf-area` stands in for anything pictorial: write what it is inside it. A `wf-rough` holds a place: write what is there, in a few words.
+- `wf-sample` goes on the element that holds the text, beside its other class, when all of it is made up (`class="wf-meta wf-sample"`), or on a `<span>` around the made-up part alone: `<h1 class="wf-title"><span class="wf-sample">(Book title)</span> reading club</h1>`. It takes the element's own gray where there is one.
+- Directly in a flex container (`wf-bar`, `wf-row`, `wf-text`), words and a `<span>` beside them become separate items and the line splits: put them in one element (`<div class="wf-bar"><span>Total <span class="wf-sample">12,000</span> won</span>…</div>`). Never put `wf-sample` on the container itself: it would mark all it holds, buttons too.
+- No `wf-sample` on a link, whose own underline it would replace, nor on a field, its value or an `option`, where the line may not show. None on settled words either: a label, a button's name, a `placeholder`, an outcome's `message`, what a `wf-area` or a `wf-rough` says. Wording still to be settled is an `unsure` on its part, not a sample.
 - The `hidden` attribute hides an element until an outcome shows it.
 - Plain `<strong>`, `<span>`, `<p>`, `<label>` and `<div>` are fine for text and grouping.
 - A `style` attribute is for layout only: width, margins, `flex:1`, `gap`, `margin-top:auto` (pushes the element to the bottom of the screen). A part's own height, padding, text size, border and corners come from the runtime: never set them with `style`. Never for color.

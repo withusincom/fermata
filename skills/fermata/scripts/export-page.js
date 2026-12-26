@@ -420,7 +420,9 @@ function fermataExport(options) {
 
     // ----- text -----
 
-    // Each line of a text as the browser broke it, at the place it drew it, with its font.
+    // Each line of a text as the browser broke it, at the place it drew it, with its font. Its first
+    // letter's left and its last one's right (from, to), with no space round them, are the ends of a
+    // dotted line under it.
     function text(node, out) {
       const parent = node.parentElement;
       if (!parent || !node.data.trim()) return;
@@ -435,11 +437,15 @@ function fermataExport(options) {
       if (all.length === 1) {
         // One line: it starts at its first character that isn't a space (a space between two
         // inline elements is drawn, and would move the text left).
-        const first = pre ? 0 : node.data.search(/\S/);
+        const letter = node.data.search(/\S/);
+        const first = pre ? 0 : letter;
         range.setStart(node, first);
         range.setEnd(node, first + (node.data.codePointAt(first) > 0xffff ? 2 : 1));
         const start = Array.from(range.getClientRects()).find((rect) => rect.height > 0) || all[0];
-        lines.push({ raw: node.data, left: start.left, top: all[0].top, height: all[0].height });
+        range.setStart(node, letter);
+        range.setEnd(node, node.data.trimEnd().length);
+        const ink = range.getBoundingClientRect();
+        lines.push({ raw: node.data, left: start.left, top: all[0].top, height: all[0].height, from: ink.left, to: ink.right });
       } else {
         // More than one line: which line each character is on.
         const data = node.data;
@@ -456,14 +462,18 @@ function fermataExport(options) {
           const blank = /\s/.test(ch);
           if (!line || Math.abs(rect.top - line.top) > line.height / 2) {
             if (blank && !pre) continue; // a space at a break belongs to no line
-            line = { raw: ch, left: rect.left, top: rect.top, height: rect.height };
+            line = { raw: ch, left: rect.left, top: rect.top, height: rect.height, from: Infinity, to: -Infinity };
             lines.push(line);
           } else {
             line.raw += ch;
           }
+          if (!blank) {
+            line.from = Math.min(line.from, rect.left);
+            line.to = Math.max(line.to, rect.right);
+          }
         }
       }
-      const decorations = decorationsOf(parent);
+      const { solid, dotted } = decorationsOf(parent);
       const font = fontOf(cs);
       const color = parseColor(cs.color);
       if (!color || color.a === 0) return;
@@ -475,21 +485,39 @@ function fermataExport(options) {
         out.leaf("text", {
           x: X(line.left), y: Y(baseline),
           ...font.attrs,
-          "text-decoration": decorations || null,
+          "text-decoration": solid || null,
           "xml:space": / {2}|^ | $/.test(words) ? "preserve" : null,
         }, words, fillOf(color));
+        // The dots start on a whole pixel, wherever the text does: 1px dots each across two pixels
+        // blur into the gaps between them, and the line comes out plain.
+        if (line.to > line.from) for (const d of dotted) {
+          const x = X(line.from);
+          const y = Y(baseline + d.offset + d.width / 2);
+          out.leaf("line", { x1: x, y1: y, x2: X(line.to), y2: y, "stroke-dashoffset": num(x - Math.floor(x)) || null }, null, strokeOf(d.color, d.width, d.style));
+        }
       }
     }
 
-    // A line's decoration, from the element or the inline elements round it, as CSS carries it.
+    // A line's decorations, from the element or the inline elements round it, as CSS carries them:
+    // `solid`, for the text's own attribute, which draws a plain line whatever its style; `dotted`,
+    // each dotted or dashed underline (a sample value's), to draw as a line of its own.
     function decorationsOf(el) {
-      const found = new Set();
+      const solid = new Set();
+      const dotted = [];
       for (let at = el; at && at !== frame; at = at.parentElement) {
         const s = getComputedStyle(at);
-        for (const d of String(s.textDecorationLine).split(/\s+/)) if (d === "underline" || d === "line-through" || d === "overline") found.add(d);
+        const style = s.textDecorationStyle;
+        for (const d of String(s.textDecorationLine).split(/\s+/)) {
+          if (d === "underline" && (style === "dotted" || style === "dashed")) {
+            const color = parseColor(s.textDecorationColor);
+            if (color && color.a > 0) dotted.push({ color, style, width: parseFloat(s.textDecorationThickness) || 1, offset: parseFloat(s.textUnderlineOffset) || 3 });
+          } else if (d === "underline" || d === "line-through" || d === "overline") {
+            solid.add(d);
+          }
+        }
         if (s.display !== "inline") break;
       }
-      return Array.from(found).join(" ");
+      return { solid: Array.from(solid).join(" "), dotted };
     }
 
     function transformed(words, how) {

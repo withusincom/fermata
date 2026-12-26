@@ -15,9 +15,9 @@ fermata.screen("SEAT-02", {
     none: "No such seat number",
   },
   html: `<p data-n="1" class="wf-empty" hidden></p>
-<h1 data-n="2" class="wf-title">A1</h1>
+<h1 data-n="2" class="wf-title wf-sample">A1</h1>
 <div data-n="3" class="wf-text">
-  <span>Zone <strong>Quiet room</strong></span>
+  <span>Zone <strong class="wf-sample">Quiet room</strong></span>
   <span>Outlet <strong>Yes</strong></span>
   <span>Status <strong>Free</strong></span>
 </div>
@@ -104,7 +104,7 @@ fermata.screen("SEAT-02", {
 
     const seat = seats[state];
     screen.el(2).textContent = seat.name;
-    screen.el(3).innerHTML = "<span>Zone <strong>" + seat.zone + "</strong></span>"
+    screen.el(3).innerHTML = '<span>Zone <strong class="wf-sample">' + seat.zone + "</strong></span>"
       + "<span>Outlet <strong>" + seat.outlet + "</strong></span>"
       + "<span>Status <strong>" + seat.status + "</strong></span>";
 

@@ -7,7 +7,7 @@ fermata.screen("SEAT-03", {
   route: "(좌석 상세 위 다이얼로그)",
   states: { ok: "정상", limit: "오늘 이미 3번 예약함" },
   html: `<h1 class="wf-title">예약 확인</h1>
-<p data-n="1">A1 · 조용한 방</p>
+<p data-n="1" class="wf-sample">A1 · 조용한 방</p>
 <div data-n="2" class="wf-text">
   <span class="wf-meta">이용 시간</span>
   <div class="wf-bar" style="justify-content:flex-start;gap:16px">
