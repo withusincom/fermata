@@ -26,7 +26,7 @@ const box = (selector) => `(() => {
 const middle = (r) => r.top + r.height / 2;
 
 // A spec of five units, one per row: [id, name, device, states, parts]. A screen with parts has as
-// many tall numbered blocks and rows in its table; one with `source` and `url` has the app's
+// many tall numbered blocks and rows in its table, the first of a phone's with an outcome; one with `source` and `url` has the app's
 // address, which Live opens.
 const RULE = "A rule long enough to take a line or two in the table, so the table runs past the window.";
 const UNITS = [
@@ -46,7 +46,10 @@ function spec() {
       ...(states ? { states } : {}),
       ...(device === "none" || id === "S-04" ? {} : { source: "app.js", url: `/${id}` }),
       ...(device === "none" ? {} : { html: numbers.map((n) => `<div class="wf-area" data-n="${n}">Part ${n}</div>`).join("") }),
-      items: Object.fromEntries(numbers.map((n) => [n, { name: `Part ${n}`, kind: "area", rules: [RULE, RULE] }])),
+      items: Object.fromEntries(numbers.map((n) => [n, {
+        name: `Part ${n}`, kind: "area", rules: [RULE, RULE],
+        ...(id === "S-03" && n === 1 ? { outcomes: [{ id: "opened", type: "success", when: "When it is pressed", text: "It opens" }] } : {}),
+      }])),
     };
     files[`fermata/screens/${id}.js`] = `fermata.screen(${q(id)}, ${JSON.stringify(def, null, 2)});\n`;
   }
@@ -157,7 +160,7 @@ describe("the spec beside or under the device", { skip: SKIP, timeout: 120000 },
     const stage = await tab.eval(box(".fm-stage"));
     const spec = await tab.eval(box(".fm-spec"));
     assert.ok(spec.top >= stage.bottom, `spec at ${spec.top}, the device's pane to ${stage.bottom}`);
-    assert.ok(spec.width <= 880, `spec ${spec.width} wide`);
+    assert.deepEqual([spec.left, spec.width], [12, 1000 - 24], "as wide as the window lets it, the device being wider");
     assert.deepEqual(await tab.eval(`[document.querySelector(".fm-page").style.getPropertyValue("--fm-zoom"), document.querySelector(".fm-zoom").hidden]`), ["1", true]);
   });
 
@@ -176,6 +179,40 @@ describe("the spec beside or under the device", { skip: SKIP, timeout: 120000 },
       assert.deepEqual(await layout(), [want], `${width} wide`);
       assert.equal((await tab.eval(box(".fm-device"))).width, 375);
       if (want === "beside") assert.ok((await tab.eval(box(".fm-spec"))).width >= 360, `${width} wide`);
+    }
+  });
+
+  test("under the device, the spec is as wide as it, their sides in line, or, where the window is narrower, as wide as that lets it, 12px clear of each side; in a low window too", async () => {
+    // [width, height, screen, whether the spec is as wide as the device]
+    for (const [width, height, hash, same] of [
+      [1440, 900, "#S-01", true], [1000, 900, "#S-01", false], [600, 900, "#S-01", false],
+      [800, 900, "#S-03", true], [600, 900, "#S-03", true], [390, 900, "#S-03", false], [375, 900, "#S-03", false], [360, 900, "#S-03", false],
+      [800, 460, "#S-03", true], [600, 460, "#S-03", true],
+    ]) {
+      const what = `${width}×${height}, ${hash}`;
+      await tab.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      await tab.goto(url("index.html", hash));
+      await settled();
+      // A desktop's in a wide window: at its own size, asked for.
+      if ((await layout())[0] === "beside") {
+        await tab.eval(`document.querySelector(".fm-zoom").click(), true`);
+        await settled();
+      }
+      assert.deepEqual(await layout(), ["under"], what);
+      const device = await tab.eval(box(".fm-device"));
+      const spec = await tab.eval(box(".fm-spec"));
+      const frame = hash === "#S-01" ? 1024 : 375;
+      if (same) assert.deepEqual([spec.left, spec.right, spec.width], [device.left, device.right, frame], what);
+      else assert.deepEqual([spec.left, spec.width], [12, width - 24], what);
+    }
+  });
+
+  test("under a phone, an outcome's texts are under its tag, from where it starts, in a wider window too; beside it, in the column after the tags", async () => {
+    for (const [width, under] of [[800, true], [600, true], [375, true], [1280, false]]) {
+      await open(width, url("index.html", "#S-03"));
+      const [tag, say] = await tab.eval(`[...document.querySelectorAll(".fm-oc .fm-tag, .fm-oc .fm-oc-say")].slice(0, 2).map((el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; })`);
+      if (under) assert.ok(say.left === tag.left && say.top >= tag.bottom, `${width}: ${JSON.stringify([tag, say])}`);
+      else assert.ok(say.left >= tag.right, `${width}: ${JSON.stringify([tag, say])}`);
     }
   });
 

@@ -4,7 +4,9 @@
 // changes not shown, none of it, and the colors of what is planned and of what is confirmed and not
 // built. A part that moved up into the number of one taken out is the one its number names: for a
 // badge pressed, its card, serve.mjs --show --n and a line's note; and which part is the same one in
-// both versions goes by what it says, not by its number. A version kept before opens to
+// both versions goes by what it says, not by its number. The line at the top says what the colors on
+// the page stand for, those it has alone; and of what was taken out, what it does shows, the rest of
+// it on asking. A version kept before opens to
 // read only, over a spec of one screen too, and what was written on the spec as it is now stays as
 // it was. What a build writes takes away what was still to be built, and no change of the version.
 // The fixture "versions" (versionsProject); one browser for the whole file.
@@ -82,6 +84,14 @@ describe("the spec's versions on the page", { skip: SKIP, timeout: 180000 }, () 
     assert.equal(await tab.eval(`document.querySelector(".fm-ver-pick").value`), String(version));
   };
   const versions = () => texts(".fm-ver-pick > option");
+  // What the line at the top says the colors stand for: [the word, its dot's color, whether it is
+  // struck through]; null with no key there.
+  const colorKey = () => tab.eval(`(() => {
+    const key = document.querySelector(":is(.fm-entries, .fm-tabs) > .fm-key");
+    return key && [...key.children].map((el) => [el.textContent, getComputedStyle(el, "::before").backgroundColor, getComputedStyle(el).textDecorationLine === "line-through"]);
+  })()`);
+  // The texts of these that show.
+  const seen = (selector) => tab.eval(`[...document.querySelectorAll(${q(selector)})].filter((el) => el.getClientRects().length).map((el) => el.textContent)`);
   const toggle = () => tab.eval(`(() => { const el = document.querySelector(".fm-diff-btn"); return el && [el.textContent, el.getAttribute("aria-pressed")]; })()`);
 
   // A press of the mouse in the middle of an element, once it has stood still for ten frames; found
@@ -302,17 +312,144 @@ describe("the spec's versions on the page", { skip: SKIP, timeout: 180000 }, () 
     assert.deepEqual([(await texts(".fm-ov-section > h2"))[0], await count('.fm-ov-table tr[data-screen="S-03"].is-ver-del')], ["v2 변경 내역", 1]);
   });
 
+  test("the line at the top says what the colors on the page stand for, in one order: those of the screen and of the cards beside it, or of the overview, and no others; with the changes not shown, none of the version's; and with no color on the page, nothing", async () => {
+    const [added, changed, removed, unbuilt, planned] = [["추가", ADD, false], ["수정", MOD, false], ["삭제", DEL, true], ["확정 · 미구현", UNBUILT, false], ["변경 예정", WANT, false]];
+    const bar = () => tab.eval(`(() => {
+      const line = document.querySelector(".fm-entries");
+      const here = line.querySelector(".fm-here").getBoundingClientRect();
+      return {
+        kids: [...line.children].map((el) => el.className.split(" ")[0]), height: line.getBoundingClientRect().height,
+        right: Math.round(line.getBoundingClientRect().right - parseFloat(getComputedStyle(line).paddingRight) - here.right),
+      };
+    })()`);
+    await fresh();
+    assert.deepEqual(await colorKey(), [added, changed, removed, unbuilt, planned]);
+    const full = await bar();
+    assert.deepEqual([full.kids, full.right], [["fm-doc", "fm-ver-bar", "fm-key", "fm-doc-rule", "fm-entry", "fm-here"], 0]);
+    assert.equal(await tab.eval(`document.querySelector(".fm-key").getAttribute("aria-hidden")`), "true");
+    // S-02 has no color of its own, only its cards; S-03 was taken out, and S-04 added.
+    for (const [id, want] of [["S-02", [added, changed, removed]], ["S-03", [changed, removed]], ["S-04", [added, changed, removed, unbuilt]]]) {
+      await tab.eval(`location.hash = ${q(`#${id}`)}`);
+      await placed(id);
+      assert.deepEqual(await colorKey(), want, id);
+    }
+    await click(".fm-doc");
+    await tab.until(`document.querySelector(".fm-overview")`);
+    assert.deepEqual(await colorKey(), [added, changed, removed, unbuilt, planned], "the overview");
+    await click(".fm-diff-btn");
+    assert.deepEqual([await colorKey(), await count(CHANGES)], [[unbuilt, planned], 0], "the overview, the changes not shown");
+    await open("#S-01");
+    await click(".fm-diff-btn");
+    assert.deepEqual([await colorKey(), await count(CHANGES)], [[unbuilt, planned], 0], "the changes not shown");
+    await click(".fm-diff-btn");
+    assert.deepEqual(await colorKey(), [added, changed, removed, unbuilt, planned], "shown again");
+    await pickVersion(1);
+    assert.deepEqual([await colorKey(), await count(CHANGES)], [[planned], 0], "v1, with none before it");
+    // Printed, no key.
+    await tab.send("Emulation.setEmulatedMedia", { media: "print" });
+    try {
+      assert.equal(await tab.eval(`getComputedStyle(document.querySelector(".fm-key")).display`), "none");
+    } finally {
+      await tab.send("Emulation.setEmulatedMedia", { media: "" });
+    }
+
+    // Nothing planned or to be built: with the changes not shown the page has no color, and no key.
+    const it = versionsProject();
+    try {
+      it.write("fermata/screens/S-01.js", it.read("fermata/screens/S-01.js").replace(/, (?:want|unbuilt): (?:true|"[^"]*")/g, ""));
+      it.edit("fermata/screens/S-04.js", "  unbuilt: true,\n", "");
+      await fresh("#S-01", pageOf(it));
+      assert.deepEqual(await colorKey(), [added, changed, removed]);
+      await click(".fm-diff-btn");
+      assert.equal(await count(".fm-key"), 0);
+      const plain = await bar();
+      assert.deepEqual([plain.kids, plain.height, plain.right], [["fm-doc", "fm-ver-bar", "fm-doc-rule", "fm-entry", "fm-here"], full.height, 0], "the line as high without it");
+      await click(".fm-doc");
+      await tab.until(`document.querySelector(".fm-overview")`);
+      assert.equal(await count(".fm-key, .fm-ov-dot"), 0);
+    } finally {
+      it.remove();
+    }
+  });
+
+  test("the overview's counts of what is not built and what is planned have their colors' dots, the line's words as they were", async () => {
+    const dots = () => tab.eval(`[...document.querySelectorAll(".fm-ov-meta > .fm-ov-dot")].map((el) => { const s = getComputedStyle(el, "::before"); return [el.textContent, s.backgroundColor, s.width, s.height, s.content]; })`);
+    const want = [["미구현 4", UNBUILT, "7px", "7px", '""'], ["변경 예정 1", WANT, "7px", "7px", '""']];
+    await fresh("#/");
+    assert.deepEqual([await dots(), await texts(".fm-ov-meta")], [want, ["화면 3 · 변경 8 · 미구현 4 · 변경 예정 1 · 2026-12-26"]]);
+    await click(".fm-diff-btn");
+    assert.deepEqual([await dots(), await texts(".fm-ov-meta")], [want, ["화면 3 · 미구현 4 · 변경 예정 1 · 2026-12-26"]]);
+  });
+
+  test("of a part or a screen taken out, what it does shows, and the rest of it once asked for, until put away again; a line or an outcome taken out of a part that stays always shows; printed, all of it", async () => {
+    // What a block taken out shows: its fields' names, its outcomes, and its button.
+    const shows = async (block) => [await seen(`${block} dt`), (await seen(`${block} .fm-oc .fm-when`)), await tab.eval(`(() => {
+      const el = document.querySelector(${q(`${block} > .fm-desc > .fm-del-more`)});
+      return el && [el.textContent, el.getAttribute("aria-expanded"), getComputedStyle(el).textDecorationLine, el.closest(".fm-row, .fm-own").classList.contains("is-unfolded")];
+    })()`)];
+    const more = ["상세 보기", "false", "underline", false];
+    const less = ["접기", "true", "underline", true];
+    await fresh();
+    const part = ".fm-row-del";
+    assert.deepEqual(await shows(part), [["기능 설명"], [], more]);
+    assert.deepEqual(await seen(`${part} .fm-row-head strong, ${part} .fm-row-head .fm-tag, ${part} .fm-line`), ["Invite code", "삭제", "Fills in who invited you."]);
+    assert.deepEqual(await seen(".fm-row[data-row] .fm-line.is-ver-del, .fm-row[data-row] .fm-oc.is-ver-del .fm-when"), ["Latin letters only.", "it takes over a second"], "taken out of parts that stay");
+    assert.equal(await count(".fm-del-more"), 1);
+    await press(one(`${part} .fm-del-more`));
+    assert.deepEqual(await shows(part), [["기능 설명", "규칙"], [], less]);
+    await press(one(`${part} .fm-del-more`));
+    assert.deepEqual(await shows(part), [["기능 설명"], [], more]);
+
+    // The screen taken out: its own block and each of its parts, one by one.
+    await open("#S-03");
+    const own = ".fm-own";
+    const row = (n) => `.fm-row[data-row="${n}"]`;
+    assert.deepEqual([await shows(own), await shows(row(1)), await shows(row(2))], [[["기능 설명"], [], more], [["기능 설명"], [], more], [["기능 설명"], [], more]]);
+    // A number's card says what its row says at first, with nothing to press.
+    await away();
+    await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...await tab.eval(AT(badge(1))) });
+    await tab.until(`document.querySelector(".fm-tip")`);
+    assert.deepEqual([await seen(".fm-tip dt"), await count(".fm-tip button")], [["기능 설명"], 0]);
+    await away();
+    await press(one(`${own} .fm-del-more`));
+    assert.deepEqual([await shows(own), await shows(row(1)), await shows(row(2))], [[["기능 설명", "사전조건", "들어오는 곳"], ["fewer than two are saved"], less], [["기능 설명"], [], more], [["기능 설명"], [], more]]);
+    // Its names on one line each, the column as wide as they are now.
+    assert.deepEqual(await tab.eval(`[...document.querySelectorAll(".fm-own dt")].map((el) => el.getBoundingClientRect().height)`), [22, 22, 22]);
+    await press(one(`${row(2)} .fm-del-more`));
+    assert.deepEqual(await shows(row(2)), [["기능 설명"], ["pressed"], less]);
+    // Away and back, as it was left; put away again, both.
+    await tab.eval(`location.hash = "#S-01"`);
+    await placed("S-01");
+    await tab.eval(`location.hash = "#S-03"`);
+    await placed("S-03");
+    assert.deepEqual([(await shows(own))[2], (await shows(row(1)))[2], (await shows(row(2)))[2]], [less, more, less]);
+    for (const block of [own, row(2)]) await press(one(`${block} .fm-del-more`));
+    assert.deepEqual([await shows(own), await shows(row(2))], [[["기능 설명"], [], more], [["기능 설명"], [], more]]);
+
+    await tab.send("Emulation.setEmulatedMedia", { media: "print" });
+    try {
+      assert.deepEqual([await seen(".fm-del-more"), await seen(".fm-own dt"), await seen(".fm-table dt"), await seen(".fm-oc .fm-when")],
+        [[], ["기능 설명", "사전조건", "들어오는 곳"], ["기능 설명", "데이터", "기능 설명"], ["fewer than two are saved", "pressed"]]);
+      // The names of a block's fields in one column, what it does and the rest.
+      assert.equal(await tab.eval(`new Set([...document.querySelectorAll(".fm-own dd")].map((el) => Math.round(el.getBoundingClientRect().left))).size`), 1);
+    } finally {
+      await tab.send("Emulation.setEmulatedMedia", { media: "" });
+    }
+  });
+
   test("the words in the page's language", async () => {
     const words = {
-      en: [["Changes", "true"], ["Removed", "Changed", "Confirmed · Unbuilt", "Planned", "Added"], "Was Save", ["Changes in v2", "Confirmed · Unbuilt", "Planned", "Screens"], "3 screens · 8 changed · 4 unbuilt · 1 planned · 2026-12-26"],
-      "zh-CN": [["变更标记", "true"], ["删除", "修改", "已确认 · 未实现", "计划变更", "新加"], "原为 Save", ["v2 变更内容", "已确认 · 未实现", "计划变更", "页面"], "页面 3 · 变更 8 · 未实现 4 · 计划变更 1 · 2026-12-26"],
+      en: [["Changes", "true"], ["Removed", "Changed", "Confirmed · Unbuilt", "Planned", "Added"], "Was Save", "Details", "Hide", ["Added", "Changed", "Removed", "Confirmed · Unbuilt", "Planned"], ["Changes in v2", "Confirmed · Unbuilt", "Planned", "Screens"], "3 screens · 8 changed · 4 unbuilt · 1 planned · 2026-12-26"],
+      "zh-CN": [["变更标记", "true"], ["删除", "修改", "已确认 · 未实现", "计划变更", "新加"], "原为 Save", "展开详情", "收起", ["新加", "修改", "删除", "已确认 · 未实现", "计划变更"], ["v2 变更内容", "已确认 · 未实现", "计划变更", "页面"], "页面 3 · 变更 8 · 未实现 4 · 计划变更 1 · 2026-12-26"],
     };
     try {
       for (const [lang, want] of Object.entries(words)) {
         p.write("fermata/index.html", p.read("fermata/index.html").replace(/lang="[^"]*"/, `lang="${lang}"`));
         await fresh();
         const tags = await texts(".fm-row-head .fm-tag");
-        const got = [await toggle(), ["del", "mod", "unbuilt", "want", "add"].map((kind) => tags[["mod", "del", "mod", "unbuilt", "mod", "want", "add", "unbuilt"].indexOf(kind)]), (await texts(".fm-row-head .fm-ver-was"))[0]];
+        const got = [await toggle(), ["del", "mod", "unbuilt", "want", "add"].map((kind) => tags[["mod", "del", "mod", "unbuilt", "mod", "want", "add", "unbuilt"].indexOf(kind)]), (await texts(".fm-row-head .fm-ver-was"))[0], (await texts(".fm-del-more"))[0]];
+        await click(".fm-del-more");
+        got.push((await texts(".fm-del-more"))[0], (await colorKey()).map(([word]) => word));
         await open("#/");
         assert.deepEqual([...got, await texts(".fm-ov-section > h2"), await tab.eval(`document.querySelector(".fm-ov-meta").textContent`)], want, lang);
       }
@@ -400,6 +537,8 @@ describe("the spec's versions on the page", { skip: SKIP, timeout: 180000 }, () 
         ["6", true, "Order", ["수정"]],
       ]);
       assert.deepEqual(await boxes(), [["1", MOD], ["4", ADD], ["5", ADD], ["6", MOD]]);
+      // Of those taken out, one with no more to it than what it does has nothing to ask for.
+      assert.deepEqual(await tab.eval(`[...document.querySelectorAll(".fm-row-del")].map((row) => [row.querySelector("strong").textContent, row.querySelectorAll(".fm-del-more, .fm-del-rest").length])`), [["Code", 0], ["Share", 2]]);
       assert.equal(await count('.fm-row[data-row="2"] [class*="is-ver-"], .fm-row[data-row="3"] [class*="is-ver-"]'), 0);
       // A line changed says what it was; the one after it is still line 2.
       assert.deepEqual(await texts(".fm-ver-was"), ["이전 Up to 20 letters.", "이전 Sort"]);
@@ -542,10 +681,14 @@ describe("the spec's versions on the page", { skip: SKIP, timeout: 180000 }, () 
     await tab.eval(`location.hash = "#S-03"`);
     await placed("S-03");
     assert.deepEqual([await where(), await count(CHANGES)], [["#S-03", "S-03", "1"], 0]);
+    // Its question can still be gone to there, though not answered, so with no mark.
+    assert.deepEqual([await texts(".fm-unsure-bar > *"), await count(".is-open, .is-risky")], [["확인 필요", "2"], 0]);
+    await press(one(".fm-unsure-go"));
+    assert.deepEqual([await tab.eval(`document.querySelector(".fm-row.is-hot").getAttribute("data-row")`), await count(".fm-ask")], ["2", 0]);
     // In v2 it is the one taken out; S-04 is v2's alone.
     await pickVersion(2);
     await placed("S-03");
-    assert.equal(await count(".fm-device.is-ver-del"), 1);
+    assert.deepEqual([await count(".fm-device.is-ver-del"), await count(".fm-unsure-bar")], [1, 0]);
     await tab.eval(`location.hash = "#S-04"`);
     await placed("S-04");
     await pickVersion(1);
@@ -581,9 +724,11 @@ describe("the spec's versions on the page", { skip: SKIP, timeout: 180000 }, () 
       it.edit("fermata/index.html", '  <script src="screens/S-01.js"></script>\n', '  <script src="screens/S-01.js"></script>\n  <script src="screens/S-04.js"></script>\n');
       await fresh("#S-04", pageOf(it));
       assert.deepEqual(await tabs(), [["S-01", "is-ver-mod"], ["S-04", "is-ver-add"]]);
+      assert.deepEqual((await colorKey()).map(([word]) => word), ["추가", "수정", "확정 · 미구현"], "the colors of the tabs too");
       await pickVersion(1);
       await placed("S-01");
       assert.deepEqual([await tabs(), await where()], [[["S-01", null]], ["#S-01", "S-01", "1"]]);
+      assert.deepEqual((await colorKey()).map(([word]) => word), ["변경 예정"], "and none left over from the version before");
       await pickVersion(2);
       assert.deepEqual((await tabs()).length, 2);
 
@@ -638,6 +783,7 @@ describe("the spec's versions on the page", { skip: SKIP, timeout: 180000 }, () 
       it.edit("fermata/versions.js", 'note: "A note on each plan" }', 'note: "A note on each plan", unbuilt: [{ screen: "S-03", text: "The menu still opens it (src/menu.js:4)." }] }');
       await fresh("#S-03", pageOf(it));
       assert.deepEqual(await texts(".fm-own .fm-note.is-unbuilt > *"), ["확정 · 미구현", "The menu still opens it."]);
+      assert.deepEqual([await count(".fm-own .fm-del-rest .fm-note"), (await seen(".fm-own .fm-note.is-unbuilt")).length], [0, 1], "it shows with what the screen did");
       assert.equal(await tab.eval(`getComputedStyle(document.querySelector(".fm-own .fm-note.is-unbuilt .fm-note-text")).textDecorationLine`), "none", "what is left to do isn't struck through");
       await open("#/", pageOf(it));
       assert.match(await tab.eval(`document.querySelector(".fm-ov-meta").textContent`), /미구현 5/);
@@ -652,7 +798,7 @@ describe("the spec's versions on the page", { skip: SKIP, timeout: 180000 }, () 
   test("look mode shows the spec as it is now, with none of it", async () => {
     await tab.goto(`${pageOf(p)}?look#S-01`);
     await tab.until(`document.documentElement.getAttribute("data-fm-height")`);
-    assert.equal(await count(`.fm-ver-bar, ${CHANGES}, .fm-outline, .fm-device .is-unbuilt, .fm-device .is-want`), 0);
+    assert.equal(await count(`.fm-ver-bar, .fm-key, ${CHANGES}, .fm-outline, .fm-device .is-unbuilt, .fm-device .is-want`), 0);
     assert.deepEqual((await badges()).map(([n, color]) => [n, color]), [["1", INK], ["2", INK], ["3", INK], ["4", INK], ["5", INK]]);
   });
 });

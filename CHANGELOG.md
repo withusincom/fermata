@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Spec page: the line at the top says what the colors on the page stand for, a dot and a word each (Added, Changed, Removed, Confirmed · Unbuilt, Planned): only those the screen or the overview shows now, and none where it shows none. In the overview, the counts of what is unbuilt and planned have their colors' dots too.
+- Spec page: a part or a screen a version removed shows its name and what it did, and Details under them shows the rest of it, its rules, outcomes and so on. The PDF still prints all of it.
+- Spec page: a screen with questions to confirm lists where they are at the top of its spec, its id for its own and the numbers of its parts, each with the "?" or "!" it has until it is answered. Press one to go to its question, with its part in view on the wireframe.
+- Spec page: a state's button shows only what belongs to that state, on the wireframe, its numbers and the spec: pick Couldn't join and what is left is the Join button and what happens then. The first state has what a user meets and can make happen, and a part that a press opens comes with its row. The page tells it from the screens as they are; `states` on a part or an outcome, and `data-state` on an element of the wireframe, say it where it can't. A question to confirm, and a line of the overview, open the state they are in. The PDF still prints all of the spec, and Look's images and the SVGs still number all that shows.
+- Spec page: where the spec is under the wireframe, it is as wide as the wireframe, their sides in line, or as the window where that is narrower. The box to write to the AI in stays as wide as the spec at most.
+- What many screens share, such as a sidebar, a top bar or a tab bar, is now drawn and described once, on a screen of its own under Shared (`COMM-01`, `COMM-02`…), and the other screens leave it out of their table. A screen that holds a lot (tabs, panels, dialogs, several areas, more than 12 numbered parts) is written as several, by area.
+- The check warns when four screens or more describe the same part with the same move, and when a screen has more than 12 numbered parts, and reports a `states` that isn't one of the screen's. A `COMM-` screen needs no way in or out, and its moves count as a way on from every screen. Specs with `S-01`, `S-02`… get no warning about parts described on several screens.
+
 ## 0.4.0 (2026-12-26)
 
 - The spec now keeps its versions. Before the agent changes a spec, `version.mjs` keeps it as it is in `fermata/versions.js`, and the change is the next version (v2, v3…). Pick an earlier version beside the spec's title to open its screens as they were, clicks included, to read only; it works opened by double-click too. A spec with no versions kept looks and works as before.

@@ -9,8 +9,8 @@
  *      or else a tab per screen (when there are two or more). `#S-01` in the address opens that screen.
  *      It all stays at the window's top, on the line of entry pages, or of tabs, the spec's title
  *      first, which opens the overview (below), after it the spec's versions (with versions.js,
- *      below), and at its right end the current screen's id and name once the screen's head has
- *      scrolled out of view.
+ *      below) and what the colors on the page now stand for (markKey), and at its right end the
+ *      current screen's id and name once the screen's head has scrolled out of view.
  * Left: the screen's wireframe in a device frame, with numbered badges, and a toolbar above it:
  *       Spec | Live (below), then its `states`, and last the button that adds a number (below);
  *       on a desktop's wireframe shown smaller, before that button, how much of its size it shows.
@@ -47,6 +47,12 @@
  * the keyboard's focus too, and Enter or Space presses them. The same number again, Esc, or
  * another screen lets it go; another state of the screen keeps it. None of it on paper or in look
  * mode.
+ * On a screen with two states or more, the spec, the badges and the boxes show only what the state
+ * picked has (markStates): the outcomes that are in it, by the `states` they name, by setup running
+ * them, by their id or by their `how` (statesOfOutcome), and their parts. The wireframe hides what
+ * names other states, by `data-state` on an element or `states` on its part, before setup runs. A
+ * question, a part or an outcome gone to from elsewhere on the page opens in a state that has it
+ * (inStateOf). On paper and in look mode, all of it.
  * A mouse or a pen on a badge, not pressed, shows its part's row in a card beside it, to read only:
  * no undo, choices or line to write in (showTip).
  * What isn't in the app yet shows in the page's color (--fm-want in fermata.css): the `want`
@@ -62,7 +68,8 @@
  * part is the same one by its outcomes' ids, its kind and name, or its number (twinsOf), so a
  * number that only moved up isn't a change, nor is what a build writes (`from`, `want`,
  * `unbuilt`…). A part taken out has a row with none of what the page finds a part's row by; a
- * screen taken out opens as it was, to read only (deletedScreens). Where a number or a box could
+ * screen taken out opens as it was, to read only (deletedScreens). Of either, what it does shows,
+ * and the rest of it on asking (goneRest). Where a number or a box could
  * have more than one color, the version's comes first, then a `want`'s, then an `unbuilt`'s.
  * What isn't written exactly or whole yet is gray and dashed: a `wf-rough` box on the wireframe
  * (fermata.css alone), the card and tab of a skeleton, a screen with `wf-rough` and no items, and
@@ -75,7 +82,8 @@
  * part (one on itself or an outcome), on its badge and in the table, or of the id of its screen
  * (one of its own), in its head, its card and its tab; a "!" in its place while one of them is to
  * be answered before building (`risky: true`). Once each of those questions has an answer, sent
- * or not, the mark goes. Neither in look mode.
+ * or not, the mark goes. First in the spec, those numbers and that id again, each pressed to go to
+ * its question (unsureBar). None of it in look mode.
  * A unit with no screen (`device: "none"`) shows only the right side, centred: no device, badges,
  * states or Spec | Live, and its setup never runs.
  * The overview (`#/`, an address no screen can have): in place of a screen, the spec's title and a
@@ -153,6 +161,7 @@
       unbuilt: "확정 · 미구현",
       // What a version changed: the button that shows it, what a text said before, and its tags.
       verDiff: "변경 표시", verWas: "이전", ver: { add: "추가", mod: "수정", del: "삭제" },
+      delMore: "상세 보기", delLess: "접기", // the rest of what was taken out, shown and put away
       verChanges: (v) => `v${v} 변경 내역`,
       spec: "설계서", live: "라이브", newTab: "새 탭에서 열기",
       // The button that shows a desktop's wireframe at its own size, or fitted beside the spec again.
@@ -195,6 +204,7 @@
       codeOnly: "From code only", checked: "Checked in the app", fresh: "New screen", added: "New", want: "Planned", unsure: "To confirm",
       unbuilt: "Confirmed · Unbuilt",
       verDiff: "Changes", verWas: "Was", ver: { add: "Added", mod: "Changed", del: "Removed" },
+      delMore: "Details", delLess: "Hide",
       verChanges: (v) => `Changes in v${v}`,
       spec: "Spec", live: "Live", newTab: "Open in a new tab",
       full: "Show at actual size", fit: "Fit beside the spec",
@@ -233,6 +243,7 @@
       codeOnly: "仅代码核对", checked: "已核对实际画面", fresh: "新页面", added: "新增", want: "计划变更", unsure: "待确认",
       unbuilt: "已确认 · 未实现",
       verDiff: "变更标记", verWas: "原为", ver: { add: "新加", mod: "修改", del: "删除" },
+      delMore: "展开详情", delLess: "收起",
       verChanges: (v) => `v${v} 变更内容`,
       spec: "设计稿", live: "实时", newTab: "在新标签页打开",
       full: "按实际尺寸显示", fit: "适应说明栏并排显示",
@@ -284,6 +295,7 @@
   let overview = null;  // the overview, while it shows in place of a screen
   let entryBar = null;  // flows.js's entry pages, on the line that stays at the window's top
   const waysOpen = new Set(); // the screens whose ways in show all of them (WAYS)
+  const goneOpen = new Set(); // what the version took out that shows all of it, by goneKey (goneRest)
 
   // ---------- small helpers ----------
 
@@ -889,6 +901,65 @@
   // What the address shows for a state: nothing for the default one.
   const addressState = (def, state) => (state && state !== stateKeys(def)[0] ? state : "");
 
+  // The states a part or an outcome names (`states`, a key or a list of them), of those the screen
+  // has; null when it names none, and so is in whichever state has it.
+  function namedStates(def, value) {
+    const keys = stateKeys(def);
+    const named = listOf(value).filter((key) => keys.includes(key));
+    return named.length ? named : null;
+  }
+
+  // Whether an element of a wireframe is in a state: by its own `data-state` (keys, a space between
+  // them) and by the `states` of the part it is numbered as.
+  function elementIn(def, el, key) {
+    const item = (def.items || {})[el.getAttribute("data-n")] || {};
+    return [(el.getAttribute("data-state") || "").split(/\s+/), item.states]
+      .every((value) => (namedStates(def, value) || [key]).includes(key));
+  }
+
+  // Hides in a wireframe, before its setup runs, what is in other states than this one.
+  function hideOthers(def, root, key) {
+    for (const el of root.querySelectorAll("[data-state], [data-n]")) if (!elementIn(def, el, key)) el.hidden = true;
+  }
+
+  // Whether the screen's html, as it is written, shows part n in a state: setup may change it.
+  function writtenIn(def, n, key) {
+    const shows = (el) => !el || (!el.hidden && elementIn(def, el, key) && shows(el.parentElement));
+    return Array.from(htmlOf(def).querySelectorAll(numSelector(n))).some(shows);
+  }
+
+  // The states whose labels a `how` says ("Pick the 'Loading' state"): the longest label first, each
+  // taken out once found, so "Not saved again" doesn't say "Not saved" too; a label in letters or
+  // digits only as whole words, so "Unsaved" doesn't say "saved".
+  function saidStates(def, how) {
+    const labels = new Map(stateKeys(def).map((key) => [key, String(def.states[key]).trim()]));
+    const inWord = "\\p{Script=Latin}\\p{N}";
+    const edge = new RegExp(`[${inWord}]`, "u");
+    const said = [];
+    let left = listOf(how).join("\n");
+    for (const label of Array.from(new Set(labels.values())).filter(Boolean).sort((a, b) => b.length - a.length)) {
+      const word = label.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
+      const rest = left.replace(new RegExp(`${edge.test(label[0]) ? `(^|[^${inWord}])` : "()"}${word}${edge.test(label[label.length - 1]) ? `(?![${inWord}])` : ""}`, "gu"), "$1\n");
+      if (rest !== left) said.push(...stateKeys(def).filter((key) => labels.get(key) === label));
+      left = rest;
+    }
+    return said;
+  }
+
+  // The states an outcome is in, of its part or its screen (owner): those it names (`states`); else
+  // the one its setup ran it in (ran, or null), a state other than the first whose key is its id,
+  // and those its `how` says. With none of these it is what a user can make happen, so it is in the
+  // states its part names, or in the first, the default one. The screen's own that moves to another
+  // screen is in the first too: the state that runs it leaves the screen before it can be read.
+  function statesOfOutcome(def, owner, o, ran) {
+    const keys = stateKeys(def);
+    const named = namedStates(def, o.states);
+    if (named) return new Set(named);
+    const found = [ran, keys.indexOf(o.id) > 0 && o.id, ...saidStates(def, o.how)].filter(Boolean);
+    if (owner === def && o.go) found.push(keys[0]);
+    return new Set(found.length ? found : namedStates(def, owner.states) || keys.slice(0, 1));
+  }
+
   // ---------- navigation: entry pages, features and screens (flows.js), or one tab per screen ----------
 
   function syncNav() {
@@ -913,7 +984,8 @@
   const topLine = () => tabBar || entryBar;
 
   // First on that line, the spec's title, which opens the overview, its versions (versionBar), and a
-  // rule after them; none for a page with neither. Last, the current screen's id and name, shown
+  // rule after them, before which markKey puts what the colors stand for; none for a page with
+  // neither. Last, the current screen's id and name, shown
   // once its head has scrolled out of view (markHere): for the eye only, as the screen's head says
   // them.
   function titleLink() {
@@ -927,6 +999,25 @@
   function markTitle() {
     const link = topLine() && topLine().querySelector(".fm-doc");
     if (link) setCurrent(link, Boolean(overview), "page");
+  }
+
+  // Before the rule on that line, what each color on the page now stands for, in the words its tag
+  // has: those in the spec, or the overview, and on the tabs or the selected feature's cards, but
+  // not on what the state picked doesn't have (markStates); none of them, no key. For the eye only,
+  // as every place with a color says it in words too.
+  function markKey() {
+    const line = topLine();
+    if (LOOK || !line) return;
+    const old = line.querySelector(".fm-key");
+    if (old) old.remove(); // first: on the line of tabs, its own colors would count
+    const drawn = [overview || (current && current.spec), tabBar || flowBox.querySelector(".fm-path")].filter(Boolean);
+    const items = [["is-ver-add", T.ver.add], ["is-ver-mod", T.ver.mod], ["is-ver-del", T.ver.del], ["is-unbuilt", T.unbuilt], ["is-want", T.want]]
+      .filter(([color]) => drawn.some((el) => Array.from(el.querySelectorAll(`.${color}`)).some((node) => !node.closest(`.${STATE_OFF}`))));
+    if (!items.length) return;
+    const key = h("span", { class: "fm-key", "aria-hidden": "true" }, items.map(([color, text]) => h("span", { class: `fm-key-item ${color}`, text })));
+    const rule = line.querySelector(".fm-doc-rule");
+    if (rule) rule.before(key);
+    else line.prepend(key);
   }
 
   // The screen's id and name at the line's right end while the screen's head is above what shows of
@@ -998,6 +1089,7 @@
       if (isCurrent) on = tab;
     }
     markTitle();
+    markKey();
     if (on) keepInView(tabBar, on);
   }
 
@@ -1112,6 +1204,9 @@
     const path = flowBox.querySelector(".fm-path");
     const key = current ? [entryIndex, featureIndex, ...(versionsData ? [atVersion, diffOn] : []), current.id].join(" ") : "";
     if (path.getAttribute("data-for") !== key) path.replaceWith(pathFor(key));
+    markKey();
+    const entry = entryBar.querySelector(".fm-entry.is-current");
+    if (entry) keepInView(entryBar, entry); // the key before it may be longer now
   }
 
   // A screen's moves to other screens, back moves left out: { go, n, when } by item number,
@@ -1231,6 +1326,7 @@
     const box = h("span", { class: `fm-thumb is-${device}`, inert: true, "aria-hidden": "true" });
     const screen = h("div", { class: "fm-screen" });
     screen.innerHTML = def.html || "";
+    hideOthers(def, screen, stateOf(def));
     const mini = h("div", { class: `fm-mini is-${device}` }, screen);
     const styles = Array.from(document.head.querySelectorAll('link[rel~="stylesheet"], style'), (el) => el.cloneNode(true));
     let loading = 0;
@@ -1420,6 +1516,21 @@
     return el;
   });
 
+  // What the version took out, a part or a screen, shows its first line and what it does alone: the
+  // rest of its description (kids) is behind a line that shows it there and puts it away again
+  // (showGone), and stays shown for as long as the page is open. Printed, all of it (fermata.css).
+  // Nothing when there is no more to it.
+  const goneKey = (id, n) => (n == null ? id : `${id} ${n}`);
+  const goneClass = (key) => (goneOpen.has(key) ? " is-unfolded" : "");
+  function goneRest(key, ...kids) {
+    const rest = kids.filter(Boolean);
+    const open = goneOpen.has(key);
+    return rest.length > 0 && [
+      h("button", { type: "button", class: "fm-del-more", "data-gone": key, "aria-expanded": String(open), text: open ? T.delLess : T.delMore }),
+      h("div", { class: "fm-del-rest" }, rest),
+    ];
+  }
+
   // On a first line, after the name: what the version did, and beside it, as the number's color
   // says only that then, that a change is planned or still to be built. One confirmed and not built
   // that says no more than so (`true`) is said here always.
@@ -1451,13 +1562,14 @@
     // Its id: dashed while its own block isn't whole (roughHead); a "?" or "!" while a question of
     // its own, or of one of its outcomes, has no answer (screenMark).
     const idClass = ["fm-id", !taken && roughHead(def) && "is-rough", ...markClasses(screenMark(id))].filter(Boolean).join(" ");
-    const goneAfter = (n) => ((diff && diff.gone) || []).filter((part) => part.after === n).map((part) => goneRow(part, none));
+    const goneAfter = (n) => ((diff && diff.gone) || []).filter((part) => part.after === n).map((part) => goneRow(id, part, none));
     const rows = goneAfter(null).concat(keys.flatMap((n) => [itemRow(id, n, items[n] || {}, none, rough.has(n), verOf(diff, n)), ...goneAfter(n)]));
 
     return h("section", { class: "fm-spec" },
       // Under the device, what folds it (fermata.css shows it there alone).
       !LOOK && !none && h("button", { type: "button", class: "fm-island-grip", "aria-label": T.fold }),
-      h("div", { class: taken ? "fm-own is-ver-del" : "fm-own" },
+      !LOOK && !taken && unsureBar(id, def),
+      h("div", { class: taken ? `fm-own is-ver-del${goneClass(goneKey(id))}` : "fm-own" },
         h("header", { class: "fm-head" },
           h("span", Object.assign({ class: idClass, text: id }, canNote(id) && opensTalk(id, def.name, true))),
           h("span", { class: "fm-head-text" },
@@ -1471,13 +1583,31 @@
       rows.length > 0 && h("div", { class: taken ? "fm-table is-ver-del" : "fm-table" }, rows));
   }
 
+  // First in the spec, the questions (`unsure`) of the screen by place: its id, when it has one of
+  // its own or on an outcome of its own, then the numbers of the parts with one on themselves or an
+  // outcome, each a button that brings its question into view (showQuestion), with a "?" or "!"
+  // while one there has no answer, as on the number itself. Nothing on a screen with none.
+  function unsureBar(id, def) {
+    const items = def.items || {};
+    const asks = (owner) => [owner, ...outcomesOf(owner)].some((o) => questionsOf(o.unsure).length > 0);
+    const button = (props, text, name, kind, mark) => h("button", Object.assign({
+      type: "button", class: ["fm-unsure-go", kind, ...markClasses(mark)].filter(Boolean).join(" "), "aria-label": [text, name].filter(Boolean).join(" "), text,
+    }, props));
+    const list = [
+      asks(def) && button({ "data-unsure-screen": "1" }, id, def.name, "is-screen", screenMark(id)),
+      ...sortedKeys(items).filter((n) => asks(items[n] || {})).map((n) => button({ "data-unsure-part": n }, n, items[n].name, null, partMark(id, n))),
+    ].filter(Boolean);
+    return list.length > 0 && h("div", { class: "fm-unsure-bar" }, h("span", { class: "fm-tag is-unsure", text: T.unsure }), list);
+  }
+
   // Under the screen's first line, as under a part's: its fields, a sentence a line (what it does,
   // its `purpose`; what must be true for it to show or work, `pre`, whose lines take notes as the
   // table's do; and where it is entered from: a line per screen, then the menus on one line);
   // whether the app has it today; its planned change, and what is still to be built of it; its own
   // outcomes by case (byCase), each with how to test it last; and its questions. at: the screen's
   // places, giving null where no note goes, or null for a screen the version took out, whose plans
-  // and questions went with it. own: what the version changed of it (ownDiff), or null.
+  // and questions went with it, and of which only what it does, and what is still to be built, show
+  // at first (goneRest). own: what the version changed of it (ownDiff), or null.
   function screenDesc(id, def, none, at, own) {
     const changed = own ? own.fields : {};
     const purpose = changed.purpose
@@ -1486,8 +1616,9 @@
     const pre = fieldLines(def.pre, changed.pre, at && ((line) => at({ field: "pre", line })));
     const { ways, menus } = enteredFrom(id, at ? screens : prior.screens);
     const entered = ways.length > 0 || menus.length > 0;
-    const fields = (purpose || pre.length > 0 || entered) && h("dl", { class: "fm-fields fm-facts" },
-      purpose && [h("dt", { text: T.what }), purpose],
+    const facts = (...fields) => fields.some(Boolean) && h("dl", { class: "fm-fields fm-facts" }, fields);
+    const what = purpose && [h("dt", { text: T.what }), purpose];
+    const more = [
       pre.length > 0 && [h("dt", { text: T.pre }), markLines(h("dd", { class: "fm-split" }, pre))],
       entered && [
         h("dt", { text: T.entered }),
@@ -1497,16 +1628,19 @@
           ways.map((way, i) => wayIn(way, i >= WAYS)),
           ways.length > WAYS && h("button", { type: "button", class: "fm-more", "aria-expanded": String(waysOpen.has(id)), text: T.more(ways.length - WAYS) }),
           menus.length > 0 && h("div", { class: "fm-menus" }, menus.map(menuIn))),
-      ]);
+      ],
+    ];
     const [want, unbuilt, unsure] = notes({
       want: at && def.want, unbuilt: (at ? listOf(def.unbuilt) : []).concat(leftOver(id)), unsure: at && def.unsure,
     }, at);
+    const outcomes = outcomeList(def, own && own.outcomes, none, at);
+    if (!at) return h("div", { class: "fm-desc" }, facts(what), origin(def), unbuilt, goneRest(goneKey(id), facts(...more), outcomes));
     return h("div", { class: "fm-desc" },
-      fields,
+      facts(what, ...more),
       origin(def),
       want,
       unbuilt,
-      outcomeList(def, own && own.outcomes, none, at),
+      outcomes,
       unsure);
   }
 
@@ -1702,19 +1836,20 @@
     // of an `unbuilt` (colorOf), as its badge; its row not whole yet (rough), an open dashed circle;
     // a question not answered yet, a "?" or "!" on it (partMark), as on its badge.
     const numClass = ["fm-num", colorOf(item, ver), rough && "is-rough", ...markClasses(partMark(id, n))].filter(Boolean).join(" ");
-    return h("div", { class: ver && ver !== ADDED ? `fm-row is-ver-${ver.ver}` : "fm-row", "data-row": n },
+    const gone = ver === TAKEN_OUT ? goneKey(id, n) : null;
+    return h("div", { class: ver && ver !== ADDED ? `fm-row is-ver-${ver.ver}${goneClass(gone)}` : "fm-row", "data-row": n },
       h("div", { class: "fm-row-head" },
         h("span", Object.assign({ class: numClass, text: n }, opensTalk(n, item.name, canNote(id)))),
         itemHead(item, at, ver)),
-      itemDesc(item, none, at, ver));
+      itemDesc(item, none, at, ver, gone));
   }
 
   // A part the version took out, where it was, struck through: nothing on it to press or change, and
   // neither its number nor its row by what the page finds a part by (rowOf), for a part that moved
   // up may have that number now.
-  const goneRow = ({ n, item }, none) => h("div", { class: "fm-row fm-row-del" },
+  const goneRow = (id, { n, item }, none) => drawnOf(item, null, h("div", { class: `fm-row fm-row-del${goneClass(goneKey(id, n))}` },
     h("div", { class: "fm-row-head" }, h("span", { class: "fm-del-num", text: n }), itemHead(item, null, TAKEN_OUT)),
-    itemDesc(item, none, null, TAKEN_OUT));
+    itemDesc(item, none, null, TAKEN_OUT, goneKey(id, n))));
 
   // A part's name and kind, what the version did to it, and what it was called before. Where the
   // code sets its fields (`from`): in its tooltip. In a screen the version added, the screen's head
@@ -1731,8 +1866,9 @@
 
   // Under a part's first line: its fields, its planned change and what is still to be built of it,
   // its outcomes, its questions, then an example last. With none of them, nothing (fermata.css).
-  // at: null for a part the version took out, whose plans and questions went with it.
-  function itemDesc(item, none, at, ver) {
+  // at: null for a part the version took out, whose plans and questions went with it, and of which
+  // only what it does shows at first (goneRest, by gone, its goneKey).
+  function itemDesc(item, none, at, ver, gone) {
     const changed = (ver && ver.fields) || {};
     // Fields a name and its lines each, in a list of them (a dl).
     const fieldsOf = (keys, className) => {
@@ -1744,13 +1880,16 @@
       return dl.childElementCount > 0 && dl;
     };
     const [want, unbuilt, unsure] = notes(at ? item : {}, at);
+    const outcomes = outcomeList(item, ver && ver.outcomes, none, at);
+    const example = fieldsOf(["example"], "fm-fields fm-example");
+    if (gone) return h("div", { class: "fm-desc" }, fieldsOf(["desc"], "fm-fields"), goneRest(gone, fieldsOf(LINES.filter((key) => key !== "desc"), "fm-fields"), outcomes, example));
     return h("div", { class: "fm-desc" },
       fieldsOf(LINES, "fm-fields"),
       want,
       unbuilt,
-      outcomeList(item, ver && ver.outcomes, none, at),
+      outcomes,
       unsure,
-      fieldsOf(["example"], "fm-fields fm-example"));
+      example);
   }
 
   // An outcome on a top line and under it: on top, its type's tag and, beside it, `when`, and what
@@ -1774,11 +1913,16 @@
   const caseRank = (o) => { const i = CASES.indexOf(o && o.type); return i < 0 ? CASES.length : i; };
   const byCase = (list) => list.map((o, i) => ({ o, i })).sort((a, b) => caseRank(a.o) - caseRank(b.o) || a.i - b.i).map(({ o }) => o);
 
+  // What a part taken out (its row) or an outcome (its line, o) is drawn from, for the states it is
+  // in (markStates): the part or the screen it is of (owner).
+  const drawn = new WeakMap();
+  const drawnOf = (owner, o, el) => { drawn.set(el, { owner, o }); return el; };
+
   // The outcomes of a part, or of a screen's own (owner), as a list, those the version took out of
   // it each after the others of its case; changed: outcomeDiff's, or null.
   function outcomeList(owner, changed, none, at) {
     const gone = changed ? changed.gone : [];
-    const lines = byCase(outcomesOf(owner).concat(gone)).map((o) => (gone.includes(o) ? outcomeLine(o, none, null, { ver: "del" })
+    const lines = byCase(outcomesOf(owner).concat(gone)).map((o) => drawnOf(owner, o, gone.includes(o) ? outcomeLine(o, none, null, { ver: "del" })
       : outcomeLine(o, none, at, changed && changed.of.get(o))));
     return lines.length > 0 && h("ul", { class: "fm-ocs" }, lines);
   }
@@ -1848,6 +1992,7 @@
     if (device === "none") { renderSpecOnly(id, def, opening, sameScreen); return; }
     const root = h("div", { class: "fm-screen" });
     root.innerHTML = def.html || "";
+    hideOthers(def, root, state);
     const taken = isDeletedScreen(id); // the version took it out: as it was, faint (fermata.css)
     const colors = partColors(id, def);
     // The boxes around parts the version added or changed, or with a `want` or an `unbuilt` of
@@ -1900,6 +2045,10 @@
       rough: taken ? new Set() : roughParts(def), // the numbers of the parts whose row isn't whole yet
       outlines, // the boxes around those with one, or null
       outcomes: indexOutcomes(id, def),
+      ran: new Set(), // the outcomes setup ran as the screen was drawn (runOutcome)
+      states: null,   // each outcome → the states it is in, once setup has run (markStates)
+      off: new Set(), // the numbers of the parts the state picked doesn't have (markStates)
+      kept: null,     // the one of them asked for, which shows all the same (inStateOf)
       raf: 0,
       toastTimer: 0,
       liveFrame: null, // the app, once Live is picked on this screen
@@ -1993,6 +2142,7 @@
       try { def.setup(s.api); } catch (err) { console.error(err); }
       s.setting = false;
     }
+    if (showStates(s)) readOn(s);
 
     // Badges follow the content: DOM changes, size changes (window resize, fonts).
     const mo = new MutationObserver(s.schedule);
@@ -2015,7 +2165,7 @@
     const toastBox = h("div", { class: "fm-toast", role: "status" });
     const spec = renderSpec(id, def);
     const page = h("main", { class: "fm-page is-none" }, spec, toastBox);
-    const s = { id, def, state: null, version: atVersion, root: null, toastBox, page, spec, colors: partColors(id, def), going: new Map(), raf: 0, toastTimer: 0, hot: null, hotTimer: 0 };
+    const s = { id, def, state: null, version: atVersion, root: null, toastBox, page, spec, colors: partColors(id, def), going: new Map(), off: new Set(), raf: 0, toastTimer: 0, hot: null, hotTimer: 0 };
     s.schedule = () => { if (!s.raf) s.raf = nextFrame(() => placeBadges(s)); };
     s.stop = () => {
       cancelFrame(s.raf);
@@ -2031,9 +2181,9 @@
   // A screen's planned changes (`want`: its own, its outcomes', its parts' and their outcomes'), what
   // is confirmed and still to be built of it (`unbuilt`, on the same, and versions.js's: leftOver)
   // and its questions (`unsure`), in the spec's order, as check.mjs counts them: a want or an unbuilt
-  // once for the screen, part or outcome it is on, a question each. Each { n, name, when,
+  // once for the screen, part or outcome it is on, a question each. Each { n, name, when, oid,
   // texts | text, risky }: n, the part's number (null for the screen's own), its name, and the
-  // outcome's `when`; an unbuilt of `true` has no texts. Of a screen the version doesn't have, only
+  // outcome's `when` and id; an unbuilt of `true` has no texts. Of a screen the version doesn't have, only
   // what is still to be built.
   function notesOf(sid) {
     const def = screens.get(sid) || {};
@@ -2041,13 +2191,13 @@
     const unbuilts = [];
     const asks = [];
     const take = (owner, n, name) => {
-      const add = (o, when) => {
-        if (hasWant(o)) wants.push({ n, name, when, texts: listOf(o.want) });
-        if (hasUnbuilt(o)) unbuilts.push({ n, name, when, texts: listOf(o.unbuilt) });
-        for (const q of questionsOf(o.unsure)) asks.push({ n, name, when, text: q.text, risky: q.risky });
+      const add = (o, when, oid) => {
+        if (hasWant(o)) wants.push({ n, name, when, oid, texts: listOf(o.want) });
+        if (hasUnbuilt(o)) unbuilts.push({ n, name, when, oid, texts: listOf(o.unbuilt) });
+        for (const q of questionsOf(o.unsure)) asks.push({ n, name, when, oid, text: q.text, risky: q.risky });
       };
-      add(owner, null);
-      for (const o of byCase(outcomesOf(owner))) add(o, o.when || null);
+      add(owner, null, null);
+      for (const o of byCase(outcomesOf(owner))) add(o, o.when || null, o.id);
     };
     take(def, null, null);
     for (const text of leftOver(sid)) unbuilts.push({ n: null, name: null, when: null, texts: [text] });
@@ -2099,10 +2249,11 @@
     const wantCount = sum(wanted, (x) => x.wants.length);
     const askCount = sum(asked, (x) => x.asks.length);
     const latest = version ? version.updated : latestOf(all.map((x) => x.def.updated));
+    const dot = (color, text) => h("span", { class: `fm-ov-dot ${color}`, text }); // a count with its color's dot
     const meta = [
-      T.count.screens(screens.size), changeCount && T.count.changes(changeCount), undoneCount && T.count.unbuilt(undoneCount),
-      wantCount && T.count.want(wantCount), askCount && T.count.unsure(askCount), latest,
-    ].filter(Boolean).join(" · ");
+      T.count.screens(screens.size), changeCount && T.count.changes(changeCount), undoneCount && dot("is-unbuilt", T.count.unbuilt(undoneCount)),
+      wantCount && dot("is-want", T.count.want(wantCount)), askCount && T.count.unsure(askCount), latest,
+    ].filter(Boolean).flatMap((said, i) => (i ? [" · ", said] : [said]));
     const idLink = (sid, def) => (def ? h("a", { class: "fm-ov-id", href: hashFor(sid), "data-screen": sid, "aria-label": [sid, def.name].filter(Boolean).join(" ") || null, text: sid })
       : h("span", { class: "fm-ov-id", text: sid }));
     // A screen's name; one the version took out, struck through, and its tag.
@@ -2113,8 +2264,8 @@
         def && (def.name || isDeletedScreen(sid)) ? h("span", { class: "fm-ov-name" }, nameOf(sid, def)) : null, more),
       lines.length > 0 && h("ul", { class: "fm-ov-list" }, lines));
     // A line of a screen's: on the left what it is about, and beside it what there is to say. n: the
-    // part to bring into view there.
-    const line = (sid, n, where, texts) => h("li", null, h(defOf(sid) ? "a" : "div", { class: "fm-ov-item", href: defOf(sid) && hashFor(sid), "data-screen": sid, "data-part": n },
+    // part to bring into view there; oid: the outcome of it, or of the screen's own, it is about.
+    const line = (sid, n, where, texts, oid) => h("li", null, h(defOf(sid) ? "a" : "div", { class: "fm-ov-item", href: defOf(sid) && hashFor(sid), "data-screen": sid, "data-part": n, "data-outcome": oid },
       h("span", { class: "fm-ov-where" }, where), texts));
     // A part the version changed: its number and name, then its tag and what changed of it. One it
     // took out has no row by its number (goneRow).
@@ -2129,7 +2280,7 @@
       x.n != null && h("span", { class: ["fm-num", NUMS[kind], x.risky && "is-risky"].filter(Boolean).join(" "), text: x.n }),
       x.name && h("span", { class: "fm-ov-part", text: x.name }),
       x.when && h("span", { class: "fm-ov-when", text: x.when }),
-    ], kind === "unsure" ? said(x.text, true) : h("span", { class: "fm-ov-texts" }, x.texts.map((t) => said(t, true))));
+    ], kind === "unsure" ? said(x.text, true) : h("span", { class: "fm-ov-texts" }, x.texts.map((t) => said(t, true))), x.oid);
     // A screen that is itself still to be built, with no more to say of it: its tag after its name.
     const isBare = (x, kind) => kind === "unbuilt" && x.n == null && !x.when && !x.texts.length;
     const part = (title, groups, kind) => groups.length > 0 && h("section", { class: "fm-ov-section" },
@@ -2157,7 +2308,7 @@
     return h("main", { class: "fm-overview" },
       h("header", { class: "fm-ov-head" },
         h("h1", { text: document.title.trim() || T.screenList }),
-        h("p", { class: "fm-ov-meta", text: meta })),
+        h("p", { class: "fm-ov-meta" }, meta)),
       changed.length > 0 && h("section", { class: "fm-ov-section" },
         h("h2", { text: T.verChanges(atVersion) }),
         version.note && h("p", { class: "fm-ov-note", text: version.note }),
@@ -2201,8 +2352,9 @@
     document.documentElement.classList.remove("fm-at-overview");
   }
 
-  // A press on the overview: a line opens its screen and brings its part's row into view, as
-  // serve.mjs --show --n does; a row of the table, its screen. A link pressed with a key held
+  // A press on the overview: a line opens its screen, in the state that has the outcome it is about
+  // (inStateOf), and brings its part's row into view, as serve.mjs --show --n does; a row of the
+  // table, its screen. A link pressed with a key held
   // (a new tab, a new window) is the browser's.
   function listenForOverview() {
     document.addEventListener("click", (event) => {
@@ -2214,8 +2366,13 @@
       if (!sid || !defOf(sid)) return;
       event.preventDefault();
       const n = line.getAttribute("data-part");
+      const oid = line.getAttribute("data-outcome");
       go(sid);
-      if (n != null && current && current.id === sid) spotlight(current, n);
+      if (!current || current.id !== sid) return;
+      const block = n == null ? current.spec.querySelector(".fm-own") : rowOf(current, n);
+      const about = oid != null && Array.from(block.querySelectorAll(".fm-oc")).find((el) => drawn.get(el).o.id === oid);
+      if (about) inStateOf(current, n, about);
+      if (n != null) spotlight(current, n);
     });
   }
 
@@ -2478,16 +2635,22 @@
 
   const rowOf = (s, n) => s.spec.querySelector(`.fm-table > .fm-row[data-row="${CSS.escape(n)}"]`);
 
-  // Part n's row in view: to the middle of what shows of the spec (middle), or as far as it takes.
-  function showRow(s, n, middle) {
-    const row = rowOf(s, n);
-    if (!row || s.folded) return;
+  // Part n's row in view, or a question's box in it (note), clear of the row's first line, which
+  // stays over its block: to the middle of what shows of the spec (middle), or as far as it takes.
+  function showRow(s, n, middle, note) {
+    const row = !s.off.has(n) && rowOf(s, n);
+    if (row) showBlock(s, note || row, middle, note ? row.firstElementChild.getBoundingClientRect().height : 0);
+  }
+
+  // The same of any block of the spec; over: how much of its pane's top something else covers there.
+  function showBlock(s, el, middle, over) {
+    if (s.folded) return;
     const pane = paneOf(s, s.spec);
     const view = shownIn(pane);
     const at = goingTo(s, pane);
     const down = at.top - pane.scrollTop;
-    const r = row.getBoundingClientRect();
-    movePane(s, pane, at.top + shiftFor(r.top - down, r.bottom - down, view.top, view.bottom, middle), at.left);
+    const r = el.getBoundingClientRect();
+    movePane(s, pane, at.top + shiftFor(r.top - down, r.bottom - down, view.top + over, view.bottom, middle), at.left);
   }
 
   // Part n on the wireframe in view: the stage scrolled only as far as it takes, sideways too where
@@ -2528,10 +2691,10 @@
 
   // Part n's row and its part on the wireframe in view, the row to the middle unless it is what was
   // pressed (row); the part once its badge is placed (placeBadges). Where the window scrolls both,
-  // the one that wasn't pressed.
-  function showBoth(s, n, row) {
+  // the one that wasn't pressed. note: a question's box in the row, to show in its place.
+  function showBoth(s, n, row, note) {
     const panes = paneOf(s, s.spec) !== document.documentElement;
-    if (panes || !row) showRow(s, n, !row);
+    if (panes || !row) showRow(s, n, !row, note);
     if (s.stage && (panes || row)) s.due = n;
   }
 
@@ -2542,7 +2705,7 @@
   function trackPart(s) {
     if (!s.stage || s.folded || s.spec.scrollTop === s.readTo) return;
     s.readTo = s.spec.scrollTop;
-    const n = s.pick != null ? s.pick : s.hot != null ? s.hot : readPart(s);
+    const n = [s.pick, s.hot].find((at) => at != null && !s.off.has(at)) || readPart(s);
     if (n != null) showPart(s, n);
     else movePane(s, s.stage, 0, s.stage.scrollLeft);
   }
@@ -2562,7 +2725,7 @@
       if (row.getBoundingClientRect().top > line) break;
       const at = row.getAttribute("data-row");
       const badge = s.badges.get(at);
-      if (badge && !badge.hidden) n = at;
+      if (badge && !badge.hidden && !s.off.has(at)) n = at;
     }
     return n;
   }
@@ -2604,8 +2767,8 @@
     }, 200);
   }
 
-  // The spec read on where it was (readAt), its lines broken otherwise or not. A folded one, as it
-  // unfolds.
+  // The spec read on where it was (readAt), its lines broken otherwise or not; from its top, when
+  // the state picked doesn't have that part. A folded one, as it unfolds.
   function readOn(s) {
     const at = s.readAt;
     const pane = paneOf(s, s.spec);
@@ -2614,7 +2777,8 @@
     if (!el) return;
     const r = el.getBoundingClientRect();
     s.going.delete(pane);
-    pane.scrollTop += r.top + at.above * r.height - shownIn(pane).top;
+    if (s.off.has(at.n)) pane.scrollTop = 0;
+    else pane.scrollTop += r.top + at.above * r.height - shownIn(pane).top;
     s.readTo = pane.scrollTop;
     markStuck(s);
   }
@@ -2633,6 +2797,103 @@
       }
     }
     return index;
+  }
+
+  // ---------- the state picked: what the screen has in it, in the spec and on the badges ----------
+
+  // On what the state picked doesn't have: a row, an outcome's line, a list or the table with none
+  // left, a badge, a box. Hidden on screen only (fermata.css): paper has all of the spec.
+  const STATE_OFF = "is-state-off";
+
+  // The outcomes that show their message in part n (`show`).
+  const saysIn = (s, n) => Array.from(s.states.keys()).filter((o) => o.show != null && String(o.show) === n);
+
+  // Marks what the state picked doesn't have, on a screen with two states or more, as the wireframe
+  // stands now: a part a press brings up comes back with it. Whether that changed anything. Not in
+  // look mode, whose images number all that shows.
+  // An outcome is in the states statesOfOutcome says. The first state, the default one, has the
+  // parts that show, those with an outcome in it, and those such an outcome says its message in.
+  // Another has only what is its own: the parts with an outcome in it, or that such an outcome says
+  // its message in, and those that show only in it. A state with nothing of its own is the default
+  // one drawn otherwise, and has what that has. A part that names its states is in those.
+  function markStates(s) {
+    const { def, state } = s;
+    const keys = stateKeys(def);
+    if (LOOK || !s.root || keys.length < 2) return false;
+    const items = def.items || {};
+    if (!s.states) {
+      s.states = new Map([def, ...Object.values(items)].flatMap((owner) => outcomesOf(owner).map((o) => [o, statesOfOutcome(def, owner, o, s.ran.has(o) ? state : null)])));
+    }
+    const named = (item) => namedStates(def, item && item.states);
+    const own = Array.from(s.states.values()).some((of) => of.has(state)) || Object.values(items).some((item) => (named(item) || []).includes(state));
+    const as = own ? state : keys[0];
+    const first = as === keys[0];
+    // One that names its states isn't in another with nothing of its own.
+    const has = (o, owner) => (s.states.get(o) || statesOfOutcome(def, owner, o, null)).has(as) && (as === state || !named(o));
+    const live = s.stage.classList.contains("is-live"); // the app in place of the wireframe
+    const shows = (n) => s.api.els(n).some((el) => (live ? !el.closest("[hidden]") : el.getClientRects().length > 0));
+    const inState = (n) => {
+      const item = items[n] || {};
+      const its = named(item);
+      if (n === s.kept || (its && its.includes(state))) return true;
+      if (its && first) return false;
+      return outcomesOf(item).some((o) => has(o, item)) || saysIn(s, n).some((o) => has(o, def))
+        || (shows(n) && (first || (!writtenIn(def, n, keys[0]) && htmlOf(def).querySelector(numSelector(n)) !== null)));
+    };
+    // A part the version took out: with its outcomes, or, with none, with the default state.
+    const goneIn = ({ owner }) => (named(owner) ? named(owner).includes(state) : outcomesOf(owner).length ? outcomesOf(owner).some((o) => has(o, owner)) : first);
+
+    let changed = false;
+    const mark = (el, on) => {
+      if (el.classList.contains(STATE_OFF) !== on) return;
+      el.classList.toggle(STATE_OFF, !on);
+      changed = true;
+    };
+    const anyIn = (box) => Array.from(box.children).some((el) => !el.classList.contains(STATE_OFF));
+    for (const line of s.spec.querySelectorAll(".fm-oc")) { const { o, owner } = drawn.get(line); mark(line, has(o, owner)); }
+    for (const list of s.spec.querySelectorAll(".fm-ocs")) mark(list, anyIn(list));
+    s.off = new Set(s.keys.filter((n) => !inState(n)));
+    for (const row of s.spec.querySelectorAll(".fm-table > .fm-row")) {
+      const n = row.getAttribute("data-row");
+      mark(row, n === null ? goneIn(drawn.get(row)) : !s.off.has(n));
+    }
+    for (const table of s.spec.querySelectorAll(":scope > .fm-table")) mark(table, anyIn(table));
+    return changed;
+  }
+
+  // The same, and, when that changed what shows, what goes by it: the names' column, the lines that
+  // stay at the top, and what the colors stand for.
+  function showStates(s) {
+    if (!markStates(s)) return false;
+    fitLabels(s);
+    markStuck(s);
+    markKey();
+    return true;
+  }
+
+  // Part n in the spec and on the wireframe, though the state picked doesn't have it.
+  function keepPart(s, n) {
+    s.kept = n;
+    showStates(s);
+    s.schedule();
+  }
+
+  // The screen with an outcome (line, its line in the spec) showing, or, with none, part n: as it is,
+  // when it does; else drawn again in the first state that has it, the address with it. A part no
+  // state is known to have shows in the one picked (keepPart).
+  function inStateOf(s, n, line) {
+    if (line ? !line.classList.contains(STATE_OFF) : !s.off.has(n)) return s;
+    const { def } = s;
+    const item = (def.items || {})[n] || {};
+    const its = line ? [drawn.get(line).o] : outcomesOf(item).concat(saysIn(s, n));
+    const key = stateKeys(def).find((k) => its.some((o) => s.states.get(o).has(k))
+      || (!line && ((namedStates(def, item.states) || []).includes(k) || writtenIn(def, n, k))));
+    if (key && key !== s.state) {
+      setAddress(hashFor(s.id, addressState(def, key)), false);
+      render(s.id, key);
+    }
+    if (current.off.has(n)) keepPart(current, n);
+    return current;
   }
 
   // ---------- badges ----------
@@ -2658,6 +2919,7 @@
     s.raf = 0;
     if (s !== current) return;
     layOut(s); // the window, or the room the page has, may have changed since
+    showStates(s); // so may what shows on the wireframe
     // A unit with no screen has no badges; look mode still wants the page's height.
     if (!s.root) {
       if (LOOK) document.documentElement.setAttribute("data-fm-height", String(pageHeight(s)));
@@ -2679,8 +2941,8 @@
       numbers.add(n);
       const visible = el.getClientRects().length > 0;
       if (!first.has(n) && visible) first.set(n, el);
-      if (visible && color(n).box) owned.push({ r: local(el.getBoundingClientRect()), kind: color(n).box });
-      if (visible && n === s.pick) picked.push({ r: local(el.getBoundingClientRect()), kind: "fm-pick" });
+      if (visible && color(n).box) owned.push({ r: local(el.getBoundingClientRect()), kind: s.off.has(n) ? `${color(n).box} ${STATE_OFF}` : color(n).box });
+      if (visible && n === s.pick && !s.off.has(n)) picked.push({ r: local(el.getBoundingClientRect()), kind: "fm-pick" });
     }
     const screen = local(s.root.getBoundingClientRect());
     const pad = getComputedStyle(s.root);
@@ -2775,6 +3037,7 @@
         s.layer.append(badge);
       }
       badge.hidden = spot.x == null;
+      badge.classList.toggle(STATE_OFF, s.off.has(spot.n));
       showMark(badge, partMark(s.id, spot.n));
       badge.classList.toggle("is-hot", spot.n === s.hot);
       badge.classList.toggle("is-picked", spot.n === s.pick);
@@ -2858,6 +3121,10 @@
       if (!s || !s.spec || !target) return;
       const more = target.closest(".fm-more");
       if (more && s.spec.contains(more)) { showWays(s, more); return; }
+      const rest = target.closest(".fm-del-more");
+      if (rest && s.spec.contains(rest)) { showGone(s, rest); return; }
+      const ask = target.closest(".fm-unsure-go");
+      if (ask && s.spec.contains(ask)) { showQuestion(s, ask.getAttribute("data-unsure-part")); return; }
       const grip = target.closest(".fm-island-grip");
       if (grip && s.spec.contains(grip)) { fold(s, !s.folded); return; }
       const fresh = s.layer ? target.closest(".fm-badge.is-new") : null;
@@ -2905,6 +3172,40 @@
     s.schedule();
   }
 
+  // The rest of what the version took out (goneRest) shown where it is, or put away again.
+  function showGone(s, more) {
+    const key = more.getAttribute("data-gone");
+    const open = !goneOpen.has(key);
+    if (open) goneOpen.add(key);
+    else goneOpen.delete(key);
+    more.closest(".fm-row, .fm-own").classList.toggle("is-unfolded", open);
+    more.setAttribute("aria-expanded", String(open));
+    more.textContent = open ? T.delLess : T.delMore;
+    s.spec.style.removeProperty("--fm-dt"); // a name broken at the column's old width measures short
+    fitLabels(s);
+    markStuck(s);
+  }
+
+  // A press on a place of unsureBar: the box of its first question with no answer yet, or else of
+  // its first, in view: the screen's own (n null), or part n's, which stands out for a while and
+  // shows on the wireframe, another part picked let go. One the state picked doesn't have shows in
+  // the state that does (inStateOf). No talk box opens: the question is answered there.
+  function showQuestion(s, n) {
+    if (s.folded) fold(s, false);
+    const block = n == null ? s.spec.querySelector(".fm-own") : rowOf(s, n);
+    const boxes = Array.from(block.querySelectorAll(".fm-note.is-unsure"));
+    const open = (group) => places.has(group) && unanswered(places.get(group));
+    const box = boxes.find((el) => Array.from(el.querySelectorAll(".fm-choices")).some(open)) || boxes[0];
+    const there = inStateOf(s, n, box.closest(".fm-oc"));
+    if (there !== s) { showQuestion(there, n); return; }
+    if (n == null) { showBlock(s, box, true, 0); return; }
+    if (s.pick != null && s.pick !== n) {
+      if (island) closeIsland();
+      else pick(s, null);
+    }
+    spotlight(s, n, box);
+  }
+
   // Part n pressed: its badge, its number in the table (row), or, adding a number, its element.
   // Picks it, opens the talk box for it, where the screen takes notes, and shows its row, of a spec
   // folded too; picked already, lets it go.
@@ -2915,6 +3216,7 @@
       return;
     }
     if (s.folded) fold(s, false);
+    if (s.off.has(n)) keepPart(s, n); // its element pressed, adding a number
     pick(s, n);
     if (canNote(s.id)) openIsland({ screen: s.id, part: n });
     showBoth(s, n, row);
@@ -2954,14 +3256,15 @@
   }
 
   // The card of a badge: its part's row as the page has it now, the user's changes included, to
-  // read only, so with no undo, choices or line to write in, and of its attributes the classes
-  // alone; none for a number with no row. It is on the window, not on the wireframe: a desktop's
+  // read only, so with no undo, choices or line to write in, nor the line that shows the rest of one
+  // taken out, and of its attributes the classes alone; none for a number with no row. It is on the
+  // window, not on the wireframe: a desktop's
   // shown smaller leaves its text at its own size, and no pane cuts it.
   function showTip(s, badge) {
     const row = rowOf(s, badge.textContent);
     if (!row) return;
     const box = h("div", { class: "fm-tip", "aria-hidden": "true" }, Array.from(row.cloneNode(true).children));
-    for (const el of box.querySelectorAll(".fm-undo, .fm-choices")) el.remove();
+    for (const el of box.querySelectorAll(".fm-undo, .fm-choices, .fm-del-more")) el.remove();
     for (const el of box.querySelectorAll("*")) {
       for (const name of el.getAttributeNames()) if (name !== "class") el.removeAttribute(name);
       for (const [from, to] of Object.entries(TIP_CLASSES)) el.classList.replace(from, to);
@@ -3037,6 +3340,7 @@
       return;
     }
     const { o, siblings } = hit;
+    if (s.setting) s.ran.add(o);
     const hasMessage = o.message != null && o.message !== "";
     const message = hasMessage ? fill(String(o.message), values) : "";
     // A screen the version took out still moves to the others it did.
@@ -3151,14 +3455,16 @@
     }
   }
 
-  // A part the AI asks about: its badge and its row's number stand out for a while, counted
-  // from when the page is in view.
-  function spotlight(s, n) {
+  // A part the AI asks about, or one whose question is looked for (note, its box: showQuestion): its
+  // badge and its row's number stand out for a while, counted from when the page is in view. In a
+  // state that has the part, when the one picked doesn't (inStateOf).
+  function spotlight(shown, n, note) {
+    const s = inStateOf(shown, n, null);
     clearTimeout(s.hotTimer);
     s.hot = n;
     for (const row of s.page.querySelectorAll(".fm-table .fm-row[data-row]")) row.classList.toggle("is-hot", row.getAttribute("data-row") === n);
     if (s.folded) fold(s, false);
-    showBoth(s, n, false);
+    showBoth(s, n, false, note);
     s.schedule(); // the badge, as it is placed, and the part, in view then
     const cool = () => {
       if (s.hot !== n) return;
@@ -3529,6 +3835,7 @@
     keepReading(s);
     s.spec.replaceWith(spec);
     s.spec = spec;
+    markStates(s);
     if (s.stage) drawFold(s);
     const hot = s.hot && spec.querySelector(`.fm-table .fm-row[data-row="${CSS.escape(s.hot)}"]`);
     if (hot) hot.classList.add("is-hot");
@@ -3595,8 +3902,8 @@
   }
 
   // A question answered or its answer taken back, here or in another tab: the "?" and "!" marks
-  // drawn again where they show, on the current screen's badges, numbers and id, and on the
-  // screens' cards and tabs.
+  // drawn again where they show, on the current screen's badges, numbers and id, there and first in
+  // its spec (unsureBar), and on the screens' cards and tabs.
   function markOpen() {
     openCache = null;
     const s = current;
@@ -3608,6 +3915,10 @@
       }
       const head = s.spec.querySelector(".fm-head .fm-id");
       if (head) showMark(head, screenMark(s.id));
+      for (const ask of s.spec.querySelectorAll(".fm-unsure-go")) {
+        const n = ask.getAttribute("data-unsure-part");
+        showMark(ask, n == null ? screenMark(s.id) : partMark(s.id, n));
+      }
     }
     for (const el of document.querySelectorAll(":is(.fm-flows, .fm-tabs) [data-screen]")) {
       const sid = el.querySelector(".fm-card-id, .fm-tab-id");
@@ -4234,9 +4545,9 @@
     log.scrollTop = atEnd ? log.scrollHeight : top;
   }
 
-  // The talk box at the window's bottom, at most 480px wide: beside the device, in the middle of the
-  // spec's column, so it covers none of the device and the part picked shows on it; else in the
-  // middle of the window. Above the bar when the two would meet. How far it, or the bar with no box
+  // The talk box at the window's bottom, at most 480px wide and no wider than the spec, in the middle
+  // of it: beside the device, so it covers none of the device and the part picked shows on it, or
+  // under it; else, on a unit with no screen, in the middle of the window. Above the bar when the two would meet. How far it, or the bar with no box
   // open, reaches up (--fm-island) lets the spec scroll its last lines clear of it (fermata.css).
   // Reaching higher than it did, as an answer comes, it leaves its part's first line in view.
   function placeIsland() {
@@ -4251,7 +4562,7 @@
       let left = 16;
       let right = viewWidth - 16;
       const s = current;
-      if (s && s.stage && s.layout === "beside") {
+      if (s && s.stage && s.layout) {
         const spec = s.spec.getBoundingClientRect();
         if (spec.width >= 320) { left = Math.max(left, spec.left); right = Math.min(right, spec.right); }
       }
@@ -4275,7 +4586,7 @@
   // The first line of the part the box is for, when it showed over the box as that was, or is on
   // its way into view, and the box is over it now: its row in view again.
   function clearRow(s, was) {
-    const row = s && s.pick != null && rowOf(s, s.pick);
+    const row = s && s.pick != null && !s.off.has(s.pick) && rowOf(s, s.pick);
     if (!row) return;
     const { bottom } = row.querySelector(".fm-row-head").getBoundingClientRect();
     if (goingTo(s, paneOf(s, s.spec)).till || (bottom <= was && bottom > island.top - 8)) showRow(s, s.pick, false);
