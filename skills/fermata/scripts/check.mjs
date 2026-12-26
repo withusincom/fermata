@@ -39,11 +39,18 @@
 // apart from its parts' outcome ids; setup needn't run them. On a detailed feature's screens, a
 // screen with a `pre` and neither an outcome of type exception nor an na.exception gets a warning;
 // the page draws its id dashed (screenGaps, the same in fermata.js).
+// What is marked `unbuilt` (confirmed, and not in the app yet) needs no `from` either: a screen with
+// it, all of its parts and outcomes; a part, its outcomes with it; or an outcome alone. It is counted
+// in the last line only when there is any, so a spec without it reads as before.
+// versions.js, which version.mjs writes, is checked for its form and for its place in index.html. Its
+// snapshots of earlier versions aren't held to today's code. A screen whose version went up by more
+// than one since the last snapshot, or whose id was that of a screen taken out, gets a warning.
 
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadSpecFile } from "./sandbox.mjs";
+import { isDate, readVersions } from "./versions-file.mjs";
 
 const SKILL = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const dir = resolve(process.argv[2] || "fermata");
@@ -95,10 +102,11 @@ function load(file) {
 
 const isObject = (value) => value != null && typeof value === "object" && !Array.isArray(value);
 const nonEmpty = (value) => typeof value === "string" && value.trim() !== "";
-const isDate = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
 // A string, or a non-empty list of strings: as a list, or null when it's neither.
 const stringsOf = (value) => (nonEmpty(value) ? [value]
   : Array.isArray(value) && value.length > 0 && value.every(nonEmpty) ? value : null);
+// An `unbuilt`: true, or what is left to build in words.
+const isUnbuilt = (value) => value === true || stringsOf(value) !== null;
 // An `unsure`'s question: a string, or { text, choices } with 2 to 4 different choices, and
 // `risky: true` for one to answer before building (money, deletion, rights, what others see or
 // get, the law), and no other key. Its text, or null when it's neither.
@@ -462,6 +470,10 @@ function checkFrom(id, label, value) {
 function checkNotes(id, label, part) {
   const where = label ? `${label}: ` : "";
   if (part.want !== undefined && !nonEmpty(part.want)) error(id, `${where}want must be a non-empty string`);
+  if (part.unbuilt !== undefined && !isUnbuilt(part.unbuilt)) error(id, `${where}unbuilt must be true, or a non-empty string or a list of them: what is confirmed and still to build`);
+  if (part.want !== undefined && part.unbuilt !== undefined) {
+    warn(id, `${where}has both want and unbuilt: a change that is confirmed and still to build is unbuilt, one not confirmed yet a want`);
+  }
   if (part.unsure === undefined) return;
   const texts = questionsOf(part.unsure);
   if (!texts) error(id, `${where}unsure must be a question, or { text, choices } with 2 to 4 different choices (and risky: true for one to answer before building), or a list of them`);
@@ -502,17 +514,17 @@ function checkMessage(id, o, cites) {
     const at = lineOf(cite.file, pieces);
     if (at) { warn(id, `outcome ${quote(o.id)}: message is at line ${at} now, not near ${cite.entry}`); return; }
   }
-  const fix = o.want !== undefined ? " (a planned message takes no from: remove from, or write the code's message)" : "";
+  const fix = o.want !== undefined || o.unbuilt !== undefined ? " (a planned message takes no from: remove from, or write the code's message)" : "";
   error(id, `outcome ${quote(o.id)}: message not found in ${[...new Set(cites.map((c) => c.name))].join(" or ")}: ${quote(o.message)}${fix}`);
 }
 
-const tally = { existing: 0, checked: 0, want: 0, unsure: 0 };
+const tally = { existing: 0, checked: 0, want: 0, unsure: 0, unbuilt: 0 };
 // The parts that act (buttons, fields, dropdowns, toggles) and those of them that only move, with
 // no text, message or process; the units with items, and those with no `pre`.
 const ACTING = new Set(["button", "input", "select", "toggle"]);
 const detail = { acting: 0, bare: 0, units: 0, noPre: 0, texts: 0, long: 0 };
 // The texts the page shows a sentence a line (a screen's purpose and pre, a part's desc, pre,
-// rules, default, data, process and example, an outcome's text, want and unsure), each line of a list on its own, and
+// rules, default, data, process and example, an outcome's text, want, unbuilt and unsure), each line of a list on its own, and
 // those of them longer than LONG characters. An `unsure` question counts by its text, not its choices.
 const LONG = 120;
 const countTexts = (part, fields) => {
@@ -525,6 +537,7 @@ const countTexts = (part, fields) => {
 };
 const countNotes = (part) => {
   if (nonEmpty(part.want)) tally.want++;
+  if (isUnbuilt(part.unbuilt)) tally.unbuilt++;
   tally.unsure += (questionsOf(part.unsure) || []).length;
 };
 const routes = new Map(); // screen id → route
@@ -549,6 +562,18 @@ if (hasFlows && flowsAt >= 0 && runtimeAt >= 0 && flowsAt !== runtimeAt + 1) {
   error("index.html", "loads flows.js, but not right after runtime/fermata.js");
 }
 if (!hasFlows && flowsAt >= 0) error("index.html", "loads flows.js, but there is no flows.js");
+
+const hasVersions = existsSync(join(dir, "versions.js"));
+const versionsAt = scripts.indexOf("versions.js");
+if (hasVersions && versionsAt < 0) error("index.html", "doesn't load versions.js: version.mjs puts it there");
+if (!hasVersions && versionsAt >= 0) error("index.html", "loads versions.js, but there is no versions.js");
+if (hasVersions && versionsAt >= 0) {
+  if (scripts.lastIndexOf("versions.js") !== versionsAt) error("index.html", "loads versions.js more than once");
+  const firstScreen = scripts.findIndex((src) => src.startsWith("screens/"));
+  if (versionsAt < runtimeAt || versionsAt < flowsAt || (firstScreen >= 0 && firstScreen < versionsAt)) {
+    error("index.html", `loads versions.js, but not after ${hasFlows ? "flows.js" : "runtime/fermata.js"} and before the screens`);
+  }
+}
 
 const screenDir = join(dir, "screens");
 const files = existsSync(screenDir) ? readdirSync(screenDir).filter((name) => name.endsWith(".js")).sort() : [];
@@ -617,6 +642,29 @@ if (notesText != null) {
   else if (waiting) warn("notes", `${plural(waiting, "note")} from the page wait${waiting === 1 ? "s" : ""}: ${command}`);
 }
 
+// ---------- versions.js: the spec's earlier versions, as version.mjs keeps them ----------
+
+const versions = hasVersions ? readVersions(join(dir, "versions.js")) : { problems: [], current: null, history: [], snapshots: new Map() };
+for (const text of versions.problems) error("versions.js", text);
+if (Array.isArray(versions.current?.unbuilt)) tally.unbuilt += versions.current.unbuilt.length;
+const kept = versions.history.filter(({ version }) => versions.snapshots.has(version))
+  .map(({ version }) => ({ version, screens: versions.snapshots.get(version).screens }));
+
+// A screen as it is now, against the snapshots: changed more than once since the last, which should
+// be a version a change; or a new screen under the id of one taken out, which the page would read as
+// that screen changed.
+function checkKept(id, def) {
+  const last = kept[kept.length - 1];
+  const was = last?.screens.get(id)?.def.version;
+  if (Number.isInteger(def.version) && Number.isInteger(was) && def.version - was >= 2) {
+    warn(id, `version is ${def.version}, but was ${was} when v${last.version} was kept: run version.mjs before each change, so that each is a version of its own`);
+  }
+  const before = kept.filter(({ screens }) => screens.has(id)).pop();
+  if (before && before !== last) {
+    warn(id, `is the id of a screen of v${before.version} that was taken out after it: give a new screen a new id (only the same screen brought back keeps it)`);
+  }
+}
+
 // ---------- screens ----------
 
 const numbersIn = (text) => [...text.matchAll(/\bdata-n\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"'`]+))/g)]
@@ -679,6 +727,7 @@ for (const name of files) {
   if (!isDate(def.updated)) {
     error(id, `updated must be a date like 2026-10-28, not ${quote(def.updated)}`);
   }
+  checkKept(id, def);
 
   // What the app has today: its files, how it opens, when it was checked in the app.
   const existing = def.source != null;
@@ -692,9 +741,9 @@ for (const name of files) {
   if (!none && def.seen !== undefined && !existing) warn(id, "has seen but no source: say which files draw it");
   if (def.pre !== undefined && !stringsOf(def.pre)) error(id, "pre must be a non-empty string, or a list of them");
   if (def.na !== undefined) checkNa(id, "the screen", def.na);
-  checkNotes(id, "", { want: def.want, unsure: def.unsure });
-  countNotes({ want: def.want, unsure: def.unsure });
-  countTexts(def, ["purpose", "pre", "want", "unsure"]);
+  checkNotes(id, "", { want: def.want, unbuilt: def.unbuilt, unsure: def.unsure });
+  countNotes({ want: def.want, unbuilt: def.unbuilt, unsure: def.unsure });
+  countTexts(def, ["purpose", "pre", "want", "unbuilt", "unsure"]);
   if (existing) { tally.existing++; if (!none && isDate(def.seen)) tally.checked++; }
 
   const html = typeof def.html === "string" ? def.html : "";
@@ -756,10 +805,11 @@ for (const name of files) {
       const cites = o.from === undefined ? [] : checkFrom(id, label, o.from);
       checkNotes(id, label, o);
       countNotes(o);
-      countTexts(o, ["text", "want", "unsure"]);
+      countTexts(o, ["text", "want", "unbuilt", "unsure"]);
       if (existing) {
-        // A part with a want of its own (wanted) is new or changed as a whole, its outcomes with it.
-        if (o.from === undefined && o.want === undefined && o.unsure === undefined && !wanted) {
+        // A part with a want or an unbuilt of its own (wanted) is new or changed as a whole, its
+        // outcomes with it; so is all of a screen with an unbuilt of its own.
+        if (o.from === undefined && o.want === undefined && o.unbuilt === undefined && o.unsure === undefined && !wanted) {
           error(id, `${label} has no from, want or unsure: say where the code does it, mark it as planned (want), or ask`);
         }
         if (nonEmpty(o.message) && cites.length) checkMessage(id, o, cites);
@@ -768,7 +818,8 @@ for (const name of files) {
       outcomes.push(o);
     }
   };
-  if (def.outcomes !== undefined) checkOutcomes(def.outcomes, "the screen", false);
+  const allUnbuilt = def.unbuilt !== undefined;
+  if (def.outcomes !== undefined) checkOutcomes(def.outcomes, "the screen", allUnbuilt);
   // Setup needn't run the screen's own: what happens as it opens may happen in another's place.
   const screenOwn = new Set(outcomes);
   for (const key of keys) {
@@ -785,9 +836,10 @@ for (const name of files) {
     if (item.na !== undefined) checkNa(id, `item ${key}`, item.na);
     checkNotes(id, `item ${key}`, item);
     countNotes(item);
-    countTexts(item, ["desc", "pre", "rules", "default", "data", "process", "want", "unsure", "example"]);
+    countTexts(item, ["desc", "pre", "rules", "default", "data", "process", "want", "unbuilt", "unsure", "example"]);
     const described = ["rules", "default", "data", "process"].some((field) => item[field] != null && item[field] !== "");
-    if (existing && described && item.from === undefined && item.want === undefined && item.unsure === undefined) {
+    const wanted = item.want !== undefined || item.unbuilt !== undefined || allUnbuilt;
+    if (existing && described && item.from === undefined && !wanted && item.unsure === undefined) {
       error(id, `item ${key} has rules, default, data or process but no from, want or unsure: say where the code does it, mark it as planned (want), or ask`);
     }
     // A part that acts and only moves, saying nothing of what it does.
@@ -797,7 +849,7 @@ for (const name of files) {
       const bare = own.length > 0 && own.every((o) => o.go != null && !nonEmpty(o.text) && !nonEmpty(o.message));
       if (bare && item.process === undefined) detail.bare++;
     }
-    if (item.outcomes !== undefined) checkOutcomes(item.outcomes, `item ${key}`, item.want !== undefined);
+    if (item.outcomes !== undefined) checkOutcomes(item.outcomes, `item ${key}`, wanted);
   }
 
   if (keys.length) {
@@ -1127,12 +1179,12 @@ if (written.size - unscreened.size > 1) {
 // ---------- report ----------
 
 // Waiting notes come first among the warnings: they are the user's requests.
-const order = (where) => ({ notes: -1, runtime: 0, "index.html": 1, "flows.js": 2 }[where] ?? 3);
+const order = (where) => ({ notes: -1, runtime: 0, "index.html": 1, "flows.js": 2, "versions.js": 3 }[where] ?? 4);
 const sorted = findings
   .map((f, i) => ({ ...f, i }))
   .sort((a, b) => (a.level === b.level ? 0 : a.level === "ERROR" ? -1 : 1)
     || order(a.where) - order(b.where)
-    || (order(a.where) === 3 ? a.where.localeCompare(b.where) : 0)
+    || (order(a.where) === 4 ? a.where.localeCompare(b.where) : 0)
     || a.i - b.i);
 const errors = findings.filter((f) => f.level === "ERROR").length;
 const warnings = findings.length - errors;
@@ -1157,7 +1209,7 @@ const thin = [
 if (thin.length) console.log(`detail: ${thin.join(" · ")}`);
 if (tally.existing) {
   console.log(`existing screens: ${tally.existing} (checked in the app ${tally.checked}, from code only ${tally.existing - tally.checked})`
-    + ` · planned changes ${tally.want} · to confirm ${tally.unsure}`);
-}
+    + ` · planned changes ${tally.want} · to confirm ${tally.unsure}${tally.unbuilt ? ` · unbuilt ${tally.unbuilt}` : ""}`);
+} else if (tally.unbuilt) console.log(`unbuilt: ${tally.unbuilt}`);
 // exitCode, not process.exit(): exiting right away after vm contexts can crash Node (seen on 24.7).
 process.exitCode = errors ? 1 : 0;

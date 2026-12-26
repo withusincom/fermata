@@ -11,19 +11,21 @@
 //   to its pages; then each screen from a new page, as its page shows it: the device in its first
 //   state beside the spec (a desktop's above the table), then its other states, each with its
 //   name. A unit with no screen (device "none") is its spec alone; a skeleton, its device and
-//   purpose. The title and the page's number at the foot of each page.
+//   purpose. The title and the page's number at the foot of each page. With versions.js, the PDF of
+//   the whole spec ends with the screens taken out since the last version kept, struck through.
 // - svg/CLUB-01.svg, and svg/CLUB-01--loading.svg for each other state (named as Look's images are):
 //   the device alone, as shapes and text a design tool can change, never foreignObject or an image;
 //   each numbered part a group part-N, the page's marks round parts in a group "marks", and its
 //   numbers in a group "numbers" on top. A unit with no screen has none.
 // - "<the spec's title>.html" (or "<title> - <the feature or the screens>.html"), with --html:
 //   the clickable spec page, its runtime, flows and screens in one file, so anyone can open it by
-//   double-click without the folder or a browser at export time.
+//   double-click without the folder or a browser at export time. With versions.js, the versions kept
+//   before are in it too, which a line says; of a run given some screens, with those screens alone.
 // Each picture is what the spec page draws, opened as a file (index.html#CLUB-01/state): its numbers,
-// what isn't in the app yet in the page's color, what isn't written whole yet gray and dashed, and
-// a "?" on what has a question with no answer. What the user wrote on the page (changed texts,
-// answers, numbers to add) and the page's buttons stay out, and a screen's ways in link to the screens'
-// pages.
+// what isn't in the app yet and what the version changed in their colors, what isn't written whole yet
+// gray and dashed, and a "?" on what has a question with no answer. What the user wrote on the page
+// (changed texts, answers, numbers to add) and the page's buttons stay out, and a screen's ways in link
+// to the screens' pages.
 // A run of all screens removes the SVGs of screens and states the spec no longer has, when they are
 // named as screens are (SEAT-03.svg, SEAT-03--empty.svg, or S-07.svg in an older spec); a run given
 // some rewrites only theirs. Any other file in svg/ stays. It prints each file it made, from here,
@@ -40,6 +42,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadSpecFile } from "./sandbox.mjs";
+import { readVersions, snapshotsIn, versionsText } from "./versions-file.mjs";
 
 const USAGE = 'usage: node <skill>/scripts/export.mjs [dir] [--pdf] [--svg] [--html] [--feature "name" | --screens CLUB-01,CLUB-02]';
 // What runs inside the spec page: the SVG and the HTML of what it shows.
@@ -131,17 +134,18 @@ async function main() {
   const screenDir = join(dir, "screens");
   const files = existsSync(screenDir) ? readdirSync(screenDir).filter((name) => name.endsWith(".js")) : [];
   const written = new Set(files.map((name) => name.slice(0, -3)));
-  const inIndex = [...index.replace(/<!--[\s\S]*?-->/g, "").matchAll(/<script\b[^>]*\bsrc\s*=\s*["'](?:\.\/)?screens\/([^"'/]+)\.js["']/gi)]
+  const cleanIndex = index.replace(/<!--[\s\S]*?-->/g, "");
+  const inIndex = [...cleanIndex.matchAll(/<script\b[^>]*\bsrc\s*=\s*["'](?:\.\/)?screens\/([^"'/]+)\.js["']/gi)]
     .map((m) => m[1]).filter((id) => written.has(id));
   const allScreens = [...new Set([...inIndex, ...[...written].sort()])];
 
   // flows.js's entry pages, as the page reads them; null without one it can read.
   const flowsFile = join(dir, "flows.js");
   const flowsRead = existsSync(flowsFile) ? load(flowsFile) : { calls: { flows: [] }, failed: "there is no flows.js" };
-  const flowList = flowsRead.calls.flows[flowsRead.calls.flows.length - 1];
-  const flows = !flowsRead.failed && Array.isArray(flowList) && flowList.every((entry) => entry && typeof entry.name === "string"
+  const entriesIn = (list) => (Array.isArray(list) && list.every((entry) => entry && typeof entry.name === "string"
     && Array.isArray(entry.features) && entry.features.every((f) => f && typeof f.name === "string" && Array.isArray(f.screens)))
-    ? flowList : null;
+    ? list : null);
+  const flows = flowsRead.failed ? null : entriesIn(flowsRead.calls.flows[flowsRead.calls.flows.length - 1]);
 
   let targets;
   let scope;
@@ -199,8 +203,23 @@ async function main() {
   const views = [];
   const notes = [];
   const failures = [];
-  for (const id of targets) {
-    const { calls, failed } = load(join(screenDir, `${id}.js`));
+
+  // versions.js, when the page loads it: the spec's earlier versions; null without it, or with one
+  // that can't be read.
+  const versionsFile = join(dir, "versions.js");
+  const versionsCode = /<script\b[^>]*\bsrc\s*=\s*["'](?:\.\/)?versions\.js["']/i.test(cleanIndex) ? read(versionsFile) : null;
+  let versions = versionsCode === null ? null : readVersions(versionsFile, versionsCode);
+  if (versions?.problems.length) {
+    failures.push(`FAIL  versions.js  ${versions.problems.join("; ")}`);
+    versions = null;
+  }
+  // The screens taken out since the last version kept, which the whole spec's PDF has too, after the
+  // others: as the page shows them, struck through.
+  const last = versions?.snapshots.get(versions.history.at(-1)?.version);
+  const takenOut = whole && pdf && last ? [...last.screens].filter(([id]) => !written.has(id)) : [];
+
+  for (const [id, kept] of [...targets.map((target) => [target]), ...takenOut]) {
+    const { calls, failed } = kept ? { calls: { screen: [kept] } } : load(join(screenDir, `${id}.js`));
     const def = calls.screen[0] && calls.screen[0].def;
     if (failed || !def || typeof def !== "object") {
       failures.push(`FAIL  ${id}  can't load the screen file${failed ? `: ${failed}` : ""}`);
@@ -209,17 +228,18 @@ async function main() {
     const device = def.device === "desktop" || def.device === "none" ? def.device : "phone";
     const states = device !== "none" && def.states && typeof def.states === "object" && !Array.isArray(def.states) ? def.states : {};
     const keys = Object.keys(states);
-    const unit = { id, name: typeof def.name === "string" ? def.name : "", device, keys, states, views: [] };
+    const unit = { id, name: typeof def.name === "string" ? def.name : "", device, keys, states, views: [], takenOut: Boolean(kept) };
     units.push(unit);
+    const svgOf = (name) => (svg && !kept ? join(svgDir, `${name}.svg`) : null);
     if (device === "none") {
-      if (svg) notes.push(`SKIP  ${id}  no screen: no SVG`);
+      if (svg && !kept) notes.push(`SKIP  ${id}  no screen: no SVG`);
       if (pdf) views.push({ unit, key: null, first: true, file: null });
       continue;
     }
     if (pdf || svg) {
-      views.push({ unit, key: keys[0] ?? null, first: true, file: svg ? join(svgDir, `${id}.svg`) : null });
+      views.push({ unit, key: keys[0] ?? null, first: true, file: svgOf(id) });
       const names = stateNames(keys.slice(1));
-      for (const key of keys.slice(1)) views.push({ unit, key, first: false, file: svg ? join(svgDir, `${id}--${names.get(key)}.svg`) : null });
+      for (const key of keys.slice(1)) views.push({ unit, key, first: false, file: svgOf(`${id}--${names.get(key)}`) });
     }
   }
   for (const view of views) view.unit.views.push(view);
@@ -539,13 +559,13 @@ async function main() {
     }
   }
 
-  if (htmlFile) writeHtml(units);
+  if (htmlFile) writeHtml(units.filter((unit) => !unit.takenOut));
 
   // ---------- the single-file HTML page ----------
 
-  // The spec page in one file: its stylesheet, runtime, flows and screens inline, with no browser
-  // needed to build it and no folder needed to open it. A scoped run keeps only the flows that hold
-  // the exported screens.
+  // The spec page in one file: its stylesheet, runtime, flows, earlier versions and screens inline,
+  // with no browser needed to build it and no folder needed to open it. A scoped run keeps only the
+  // flows that hold the exported screens, and of each version only those screens.
   function writeHtml(included) {
     if (!included.length) {
       failures.push("FAIL  HTML  no screen could be read");
@@ -559,27 +579,29 @@ async function main() {
     }
     const safeStyle = (text) => text.replace(/<\/(style)/gi, "<\\/$1");
     const safeScript = (text) => text.replace(/<\/(script)/gi, "<\\/$1");
-    const cleanIndex = index.replace(/<!--[\s\S]*?-->/g, "");
     const hasFlows = /<script\b[^>]*\bsrc\s*=\s*["'](?:\.\/)?flows\.js["']/i.test(cleanIndex) && existsSync(flowsFile);
-    let flowsCode = null;
-    if (hasFlows) {
-      if (whole) {
-        flowsCode = read(flowsFile);
-      } else if (flows) {
-        const inHtml = new Set(included.map((u) => u.id));
-        const scopedFlows = flows.map((entry) => ({
-          ...entry,
-          features: entry.features
-            .filter((f) => feature === null || f.name === feature)
-            .map((f) => ({ ...f, screens: f.screens.filter((id) => inHtml.has(String(id)) || (feature !== null && !written.has(String(id)))) }))
-            .filter((f) => f.screens.length > 0),
-        })).filter((entry) => entry.features.length > 0);
-        if (scopedFlows.length) flowsCode = `fermata.flows(${JSON.stringify(scopedFlows, null, 2)});`;
-      }
-    }
+    const inHtml = new Set(included.map((u) => u.id));
+    // The call of fermata.flows for the exported screens, from a list of entry pages and the screens
+    // written then; null when none has them.
+    const flowsFor = (list, has) => {
+      const scopedFlows = (list || []).map((entry) => ({
+        ...entry,
+        features: entry.features
+          .filter((f) => feature === null || f.name === feature)
+          .map((f) => ({ ...f, screens: f.screens.filter((id) => inHtml.has(String(id)) || (feature !== null && !has(String(id)))) }))
+          .filter((f) => f.screens.length > 0),
+      })).filter((entry) => entry.features.length > 0);
+      return scopedFlows.length ? `fermata.flows(${JSON.stringify(scopedFlows, null, 2)});` : null;
+    };
+    const flowsCode = !hasFlows ? null : whole ? read(flowsFile) : flowsFor(flows, (id) => written.has(id));
+    const earlier = versions && (whole ? versionsCode : versionsFor(inHtml, flowsFor));
+    const had = !earlier ? [] : versions.history.map(({ version }) => version)
+      .filter((version) => whole || [...inHtml].some((id) => versions.snapshots.get(version).screens.has(id)));
+    if (had.length) notes.push(`NOTE  versions.js  the HTML has v${had[0]}${had.length > 1 ? ` to v${had.at(-1)}` : ""} in it too, with what was taken out since`);
     const scripts = [
       `<script>\n${safeScript(js.trimEnd())}\n</script>`,
       flowsCode != null && `<script>\n${safeScript(flowsCode.trimEnd())}\n</script>`,
+      earlier && `<script>\n${safeScript(earlier.trimEnd())}\n</script>`,
       ...included.map((u) => `<script>\n${safeScript((read(join(screenDir, `${u.id}.js`)) || "").trimEnd())}\n</script>`),
     ].filter(Boolean);
     const out = [
@@ -603,6 +625,31 @@ async function main() {
     ].join("\n");
     writeFileSync(htmlFile, out);
     made.push(htmlFile);
+  }
+
+  // versions.js with the exported screens alone, the text of their files in each version as it is;
+  // null, with a line, when their blocks can't be told apart.
+  function versionsFor(inHtml, flowsFor) {
+    const kept = snapshotsIn(versionsCode);
+    if (kept?.length !== versions.snapshots.size) {
+      failures.push("FAIL  versions.js  its snapshots aren't as version.mjs wrote them, so the HTML can't have those of some screens alone; undo the edit");
+      return null;
+    }
+    const { current, history, snapshots } = versions;
+    const unbuilt = (current.unbuilt || []).filter(({ screen }) => inHtml.has(screen));
+    return versionsText({
+      current: { ...current, unbuilt: unbuilt.length ? unbuilt : undefined },
+      history: history.map((entry) => ({ ...entry, order: entry.order?.filter((id) => inHtml.has(id)) })),
+      snapshots: kept.map((snapshot) => {
+        const { flows: list, screens } = snapshots.get(snapshot.version);
+        return {
+          ...snapshot,
+          flows: flowsFor(entriesIn(list), (id) => screens.has(id)),
+          reuse: snapshot.reuse.map(({ from, ids }) => ({ from, ids: ids.filter((id) => inHtml.has(id)) })).filter(({ ids }) => ids.length),
+          screens: snapshot.screens.filter(({ id }) => inHtml.has(id)),
+        };
+      }),
+    });
   }
 
   // ---------- the PDF ----------
@@ -633,10 +680,11 @@ async function main() {
   function cover(printed, inPdf) {
     const today = new Date();
     const date = [today.getFullYear(), today.getMonth() + 1, today.getDate()].map((n, i) => String(n).padStart(i ? 2 : 4, "0")).join("-");
-    const names = new Map(printed.map((unit) => [unit.id, unit.name]));
+    const byId = new Map(printed.map((unit) => [unit.id, unit]));
     const item = (id) => {
       const tag = `<span class="fx-id">${html(id)}</span>`;
-      if (inPdf.has(id)) return `<li><a href="#${html(encodeURIComponent(anchor(id)))}">${tag} ${html(names.get(id))}</a></li>`;
+      const { name, takenOut: gone } = byId.get(id) || {};
+      if (inPdf.has(id)) return `<li${gone ? ' class="is-ver-del"' : ""}><a href="#${html(encodeURIComponent(anchor(id)))}">${tag} ${gone ? `<del>${html(name)}</del>` : html(name)}</a></li>`;
       if (!written.has(id)) return `<li class="is-missing">${tag} ${html(words.missing)}</li>`;
       return null; // written, but not in this PDF
     };
@@ -661,7 +709,7 @@ async function main() {
     return [
       '<section class="fx-cover">',
       `<h1>${html(title || base)}</h1>`,
-      `<p class="fx-meta">${date} · ${html(words.screens(printed.length))}</p>`,
+      `<p class="fx-meta">${date} · ${html(words.screens(printed.filter((unit) => !unit.takenOut).length))}</p>`,
       `<div class="fx-flows">${parts.join("")}</div>`,
       "</section>",
     ].join("\n");
@@ -783,6 +831,7 @@ body { width: ${CONTENT.width}px; margin: 0; }
 .fx-list a { color: var(--fm-ink); text-decoration: none; }
 .fx-list .is-missing { color: var(--fm-muted); }
 .fx-id { margin-right: 2px; color: var(--fm-muted); font: 500 11px var(--fm-mono); }
+.fx-list .is-ver-del :is(a, .fx-id) { color: var(--fm-del); }
 .fx-screen { break-before: page; }
 .fx-main { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 32px; align-items: start; }
 .fx-figure { margin: 0; break-inside: avoid; }

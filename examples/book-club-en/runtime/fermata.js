@@ -1,4 +1,4 @@
-/* fermata 0.3.0 */
+/* fermata 0.4.0 */
 /*
  * fermata runtime: one screen spec page.
  * Top: from flows.js, the entry pages as tabs; under the selected one, its features, the selected
@@ -8,8 +8,9 @@
  *      in the list, each a card without one),
  *      or else a tab per screen (when there are two or more). `#S-01` in the address opens that screen.
  *      It all stays at the window's top, on the line of entry pages, or of tabs, the spec's title
- *      first, which opens the overview (below), and at its right end the current screen's id and
- *      name once the screen's head has scrolled out of view.
+ *      first, which opens the overview (below), after it the spec's versions (with versions.js,
+ *      below), and at its right end the current screen's id and name once the screen's head has
+ *      scrolled out of view.
  * Left: the screen's wireframe in a device frame, with numbered badges, and a toolbar above it:
  *       Spec | Live (below), then its `states`, and last the button that adds a number (below);
  *       on a desktop's wireframe shown smaller, before that button, how much of its size it shows.
@@ -48,9 +49,21 @@
  * mode.
  * A mouse or a pen on a badge, not pressed, shows its part's row in a card beside it, to read only:
  * no undo, choices or line to write in (showTip).
- * What isn't in the app yet shows in the page's one color (--fm-want in fermata.css): the `want`
+ * What isn't in the app yet shows in the page's color (--fm-want in fermata.css): the `want`
  * tag, the number of a part with a `want` on itself or an outcome, a box around a part with its
  * own, and a dot beside the id of a screen that has a `want` or is new. Look mode shows none of it.
+ * A change confirmed and still to be built (`unbuilt`) shows the same way in a color of its own: a
+ * tag alone when it is `true`, a tagged box when it says what is left.
+ * With versions.js (version.mjs writes it), the line at the top has the versions of the spec. One
+ * kept before opens to read only: no text to change, question to answer, talk box, number to add
+ * or Live (canNote), and what the user wrote on the spec as it is now stays as it was. What a
+ * version changed since the one before shows until it is turned off: what it added in green, what
+ * it changed in blue with what that said before, and what it took out in red, struck through. A
+ * part is the same one by its outcomes' ids, its kind and name, or its number (twinsOf), so a
+ * number that only moved up isn't a change, nor is what a build writes (`from`, `want`,
+ * `unbuilt`…). A part taken out has a row with none of what the page finds a part's row by; a
+ * screen taken out opens as it was, to read only (deletedScreens). Where a number or a box could
+ * have more than one color, the version's comes first, then a `want`'s, then an `unbuilt`'s.
  * What isn't written exactly or whole yet is gray and dashed: a `wf-rough` box on the wireframe
  * (fermata.css alone), the card and tab of a skeleton, a screen with `wf-rough` and no items, and
  * the number of a part whose row isn't whole yet (partGaps: what check.mjs warns about on a
@@ -66,7 +79,8 @@
  * A unit with no screen (`device: "none"`) shows only the right side, centred: no device, badges,
  * states or Spec | Live, and its setup never runs.
  * The overview (`#/`, an address no screen can have): in place of a screen, the spec's title and a
- * line of counts, what is planned and what is to confirm by screen, and a table of every screen.
+ * line of counts, what the version changed, what is confirmed and not built, what is planned and
+ * what is to confirm, by screen, and a table of every screen.
  * Look mode (`index.html?look#S-01`): only the device, for look.mjs's screenshots. With
  * `&press=…` it first presses parts in order, by number (`4`, `1=text`) or by place on the image
  * (`@512,830`, `@512,830=text`), and shows no badges (look.mjs --walk).
@@ -101,7 +115,7 @@
  *
  * Classic script (no modules, no build) so it also runs from file://.
  *   fermata.screen("S-01", { name, purpose, pre, outcomes, na, device, version, updated, states,
- *                            html, items, setup, source, route, url, seen, want, unsure })
+ *                            html, items, setup, source, route, url, seen, want, unbuilt, unsure })
  */
 (() => {
   "use strict";
@@ -136,13 +150,21 @@
       screens: (n) => `${n}개 화면`,
       more: (n) => `외 ${n}개 화면`,
       codeOnly: "코드로만 확인", checked: "실제 화면 확인", fresh: "새 화면", added: "새로 추가", want: "변경 예정", unsure: "확인 필요",
+      unbuilt: "확정 · 미구현",
+      // What a version changed: the button that shows it, what a text said before, and its tags.
+      verDiff: "변경 표시", verWas: "이전", ver: { add: "추가", mod: "수정", del: "삭제" },
+      verChanges: (v) => `v${v} 변경 내역`,
       spec: "설계서", live: "라이브", newTab: "새 탭에서 열기",
       // The button that shows a desktop's wireframe at its own size, or fitted beside the spec again.
       full: "실제 크기로 보기", fit: "설명 옆에 맞춰 보기",
       fold: "설명 접고 펴기", // the grip of the spec under the device
+      sample: "예시 문구", // the tooltip of a sample value in the wireframe (wf-sample)
       // The overview: its line of counts, the title over its table and the table's heads.
-      count: { screens: (n) => `화면 ${n}`, want: (n) => `변경 예정 ${n}`, unsure: (n) => `확인 필요 ${n}` },
-      screenList: "화면", screen: "화면", parts: "항목", version: "버전",
+      count: {
+        screens: (n) => `화면 ${n}`, want: (n) => `변경 예정 ${n}`, unsure: (n) => `확인 필요 ${n}`,
+        unbuilt: (n) => `미구현 ${n}`, changes: (n) => `변경 ${n}`,
+      },
+      screenList: "화면", screen: "화면", parts: "항목", version: "버전", updated: "수정일",
       send: "보내기", copy: "복사", copied: "복사했어요", sendFailed: "보내지 못했어요", sent: "보냄", undo: "되돌리기",
       reply: "직접 입력", close: "닫기", addNumber: "번호 추가",
       ask: "묻거나 바꿀 것을 적어 주세요", askNew: "무슨 기능인지 적어 주세요", askHere: "여기에 더할 것을 적어 주세요",
@@ -171,11 +193,18 @@
       screens: (n) => `${n} screen${n === 1 ? "" : "s"}`,
       more: (n) => `${n} more screen${n === 1 ? "" : "s"}`,
       codeOnly: "From code only", checked: "Checked in the app", fresh: "New screen", added: "New", want: "Planned", unsure: "To confirm",
+      unbuilt: "Confirmed · Unbuilt",
+      verDiff: "Changes", verWas: "Was", ver: { add: "Added", mod: "Changed", del: "Removed" },
+      verChanges: (v) => `Changes in v${v}`,
       spec: "Spec", live: "Live", newTab: "Open in a new tab",
       full: "Show at actual size", fit: "Fit beside the spec",
       fold: "Fold or unfold the spec",
-      count: { screens: (n) => `${n} screen${n === 1 ? "" : "s"}`, want: (n) => `${n} planned`, unsure: (n) => `${n} to confirm` },
-      screenList: "Screens", screen: "Screen", parts: "Parts", version: "Version",
+      sample: "Sample text",
+      count: {
+        screens: (n) => `${n} screen${n === 1 ? "" : "s"}`, want: (n) => `${n} planned`, unsure: (n) => `${n} to confirm`,
+        unbuilt: (n) => `${n} unbuilt`, changes: (n) => `${n} changed`,
+      },
+      screenList: "Screens", screen: "Screen", parts: "Parts", version: "Version", updated: "Updated",
       send: "Send", copy: "Copy", copied: "Copied", sendFailed: "Couldn't send", sent: "Sent", undo: "Undo",
       reply: "Your answer", close: "Close", addNumber: "Add a number",
       ask: "Ask, or say what to change", askNew: "Say what it does", askHere: "Say what to add here",
@@ -202,11 +231,18 @@
       screens: (n) => `${n} 个页面`,
       more: (n) => `其余 ${n} 个页面`,
       codeOnly: "仅代码核对", checked: "已核对实际画面", fresh: "新页面", added: "新增", want: "计划变更", unsure: "待确认",
+      unbuilt: "已确认 · 未实现",
+      verDiff: "变更标记", verWas: "原为", ver: { add: "新加", mod: "修改", del: "删除" },
+      verChanges: (v) => `v${v} 变更内容`,
       spec: "设计稿", live: "实时", newTab: "在新标签页打开",
       full: "按实际尺寸显示", fit: "适应说明栏并排显示",
       fold: "折叠或展开说明栏",
-      count: { screens: (n) => `页面 ${n}`, want: (n) => `计划变更 ${n}`, unsure: (n) => `待确认 ${n}` },
-      screenList: "页面", screen: "页面", parts: "项目", version: "版本",
+      sample: "示例文本",
+      count: {
+        screens: (n) => `页面 ${n}`, want: (n) => `计划变更 ${n}`, unsure: (n) => `待确认 ${n}`,
+        unbuilt: (n) => `未实现 ${n}`, changes: (n) => `变更 ${n}`,
+      },
+      screenList: "页面", screen: "页面", parts: "项目", version: "版本", updated: "更新日期",
       send: "发送", copy: "复制", copied: "已复制", sendFailed: "发送失败", sent: "已发送", undo: "撤销",
       reply: "直接输入", close: "关闭", addNumber: "添加编号",
       ask: "输入问题或修改要求", askNew: "请说明它的功能", askHere: "请说明要在此处添加的内容",
@@ -227,7 +263,12 @@
     },
   };
 
-  const screens = new Map();
+  // The spec as it is now: the screens and entry pages its files register. `screens` and `entries`
+  // are those of the version on the page, these or a version's kept before (useVersion): what draws
+  // the page reads them, and what the user's notes go by reads the spec as it is now.
+  const liveScreens = new Map();
+  let liveEntries = null;
+  let screens = liveScreens;
   let T = LABELS.en;
   let ready = false;
   let current = null;
@@ -276,36 +317,58 @@
     .filter((q) => q && typeof q.text === "string" && q.text.trim() !== "");
   // A unit's device: "desktop", "none" (a unit with no screen: only its spec shows) or "phone".
   const deviceOf = (def) => (def && (def.device === "desktop" || def.device === "none") ? def.device : "phone");
-  const noScreen = (id) => screens.has(id) && deviceOf(screens.get(id)) === "none";
+  // The outcomes of a part, or of a screen's own.
+  const outcomesOf = (owner) => (owner && Array.isArray(owner.outcomes) ? owner.outcomes.filter(Boolean) : []);
 
-  // ---------- what isn't in the app yet: the page's one color ----------
+  // ---------- what isn't in the app yet: a want, a change confirmed and not built, and their colors ----------
 
   const hasWant = (part) => Boolean(part) && listOf(part.want).length > 0;
   // A part has a `want` on it when it, or one of its outcomes, has one; so has a screen, by its own.
   const wantOn = (item) => hasWant(item) || ((item && item.outcomes) || []).some(hasWant);
+  // The same of an `unbuilt`: `true`, or what is left to build.
+  const hasUnbuilt = (part) => Boolean(part) && (part.unbuilt === true || listOf(part.unbuilt).length > 0);
+  const unbuiltOn = (item) => hasUnbuilt(item) || outcomesOf(item).some(hasUnbuilt);
 
-  // A new screen, as origin() marks it: no `source`, in a spec that has screens with one.
+  // A new screen, as origin() marks it: no `source`, in a spec that has screens with one. Not one
+  // the version on the page took out.
   const isNew = (def) => listOf(def.source).length === 0
+    && !Array.from(deletedScreens.values()).includes(def)
     && Array.from(screens.values()).some((other) => listOf(other.source).length > 0);
 
-  // What a screen's id is marked with, as the words for it: new (a unit with no screen is new,
-  // not a new screen, as in origin()), or changed by a `want` on itself or its own outcomes, a
-  // part or a part's outcome; null for neither.
-  function markOf(def) {
-    if (isNew(def)) return deviceOf(def) === "none" ? T.added : T.fresh;
-    return wantOn(def) || Object.values(def.items || {}).some(wantOn) ? T.want : null;
+  // What a screen is marked with in its tab and card, as the class of its color and the words for
+  // it: what the version on the page did to it, and what isn't in the app yet, that it is new (a
+  // unit with no screen is new, not a new screen, as in origin()), a `want` on itself or its own
+  // outcomes, a part or a part's outcome, or else an `unbuilt` on one; null for none.
+  function markOf(id, def) {
+    const some = (on) => on(def) || Object.values(def.items || {}).some(on);
+    const left = isNew(def) && !hasUnbuilt(def) ? ["is-want", deviceOf(def) === "none" ? T.added : T.fresh]
+      : some(wantOn) ? ["is-want", T.want] : some(unbuiltOn) ? ["is-unbuilt", T.unbuilt] : null;
+    const diff = diffOf(id);
+    if (diff && diff.ver === "del") return { color: "is-ver-del", says: T.ver.del };
+    if (diff && diff.ver) return { color: `is-ver-${diff.ver}`, says: [T.ver[diff.ver], left && left[1]].filter(Boolean).join(" · ") };
+    return left && { color: left[0], says: left[1] };
   }
 
-  // The numbers of a screen's parts with a `want` of their own (own) and with one on them (on).
-  // None in look mode: its images show the screen, which has no color.
-  function wantParts(def) {
-    const items = def.items || {};
-    const keys = LOOK ? [] : sortedKeys(items);
-    return {
-      own: new Set(keys.filter((n) => hasWant(items[n]))),
-      on: new Set(keys.filter((n) => wantOn(items[n]))),
-    };
+  // The color of a part's number, on its badge and in its row, as a class: what the version did to
+  // it (ver, as verOf gives it) first, then a `want` on it, then an `unbuilt`. None in look mode:
+  // its images show the screen, which has no color.
+  const colorOf = (item, ver) => (LOOK ? null : ver ? `is-ver-${ver.ver}` : wantOn(item) ? "is-want" : unbuiltOn(item) ? "is-unbuilt" : null);
+
+  // The colors of a screen's parts by number: { num, box }, its number's (colorOf) and, as the
+  // class of the boxes round its elements, that of what the version did to it, or of a `want` or
+  // an `unbuilt` of its own; null for none. A screen the version added or took out whole has no
+  // boxes: they would be round every part.
+  function partColors(id, def) {
+    const colors = new Map();
+    const diff = diffOf(id);
+    for (const [n, item] of LOOK ? [] : Object.entries(def.items || {})) {
+      const ver = verOf(diff, n);
+      const box = ver ? !ver.whole && `fm-outline is-ver-${ver.ver}` : hasWant(item) ? "fm-outline" : hasUnbuilt(item) && "fm-outline is-unbuilt";
+      colors.set(n, { num: colorOf(item, ver), box: box || null });
+    }
+    return colors;
   }
+  const NO_COLOR = { num: null, box: null };
 
   // ---------- what isn't written exactly yet: wf-rough, and skeletons ----------
 
@@ -369,6 +432,418 @@
     const items = def.items || {};
     if (LOOK || deviceOf(def) === "none") return new Set();
     return new Set(sortedKeys(items).filter((n) => partGaps(items[n]).length > 0));
+  }
+
+  // ---------- versions: the spec as version.mjs kept it before each change (versions.js) ----------
+
+  let versionsData = null;        // { current: { version, updated, note, unbuilt }, history: [{ version, updated, note, order }] }; null without versions.js, and in look mode
+  const snapshots = new Map();    // the versions kept, by number: { list (its flows.js's), screens }
+  let atVersion = null;           // the number of the version on the page
+  let diffOn = true;              // whether what it changed since the one before shows
+  let prior = null;               // the version kept before it: { version, screens, entries }; null for the first
+  let deletedScreens = new Map(); // the screens of that one it doesn't have, while what it changed shows
+  let goneFrom = new Map();       // a feature some of them were in → the ids of its screens as it was
+
+  const atLatest = () => !versionsData || atVersion === versionsData.current.version;
+  const isDeletedScreen = (id) => !screens.has(id) && deletedScreens.has(id);
+  // A screen the page can show: the version's, or one it took out.
+  const defOf = (id) => screens.get(id) || deletedScreens.get(id);
+  // Whether a screen takes notes: the texts to change, the questions to answer, the talk box, the
+  // numbers to add; and Live. Only the spec as it is now does: a version kept before, and a screen
+  // taken out, are to read.
+  const canNote = (id) => NOTES_ON && atLatest() && !isDeletedScreen(id);
+
+  // fermata.versions's argument, as version.mjs writes it; null, with a warning, for what isn't.
+  function readVersions(meta) {
+    const isVersion = (v) => Boolean(v) && Number.isInteger(v.version);
+    if (meta && isVersion(meta.current) && Array.isArray(meta.history) && meta.history.every(isVersion)) return meta;
+    console.warn("fermata: versions.js should call fermata.versions({ current: { version, updated }, history: [{ version, updated, order }] }), as version.mjs writes it. Showing the spec as it is now only.");
+    return null;
+  }
+
+  // The versions kept that the page can show, the oldest first.
+  const keptVersions = () => versionsData.history.filter((v) => snapshots.has(v.version));
+
+  // A version kept: its screens in the order index.html loaded them then, and its entry pages.
+  function keptVersion({ version, order }) {
+    const kept = snapshots.get(version);
+    if (!kept.entries) {
+      const ids = (Array.isArray(order) ? order : []).filter((id) => kept.screens.has(id));
+      kept.screens = new Map(ids.concat(Array.from(kept.screens.keys())).map((id) => [id, kept.screens.get(id)]));
+      kept.entries = { list: kept.list == null ? null : readFlows(kept.list) };
+    }
+    return { version, screens: kept.screens, entries: kept.entries.list };
+  }
+
+  // Puts a version on the page, the spec as it is now or one kept, with the one kept before it, and,
+  // while what it changed shows, the screens it took out. What is selected in the navigation stays
+  // so where this version has it, by name. The caller draws the page.
+  function useVersion(version) {
+    const entry = entries && entries[entryIndex];
+    const feature = entry && entry.features[featureIndex];
+    const mine = version === versionsData.current.version ? null : keptVersions().find((v) => v.version === version);
+    const kept = mine ? keptVersion(mine) : { version: versionsData.current.version, screens: liveScreens, entries: liveEntries };
+    ({ version: atVersion, screens, entries } = kept);
+    entryIndex = entries && entry ? Math.max(0, entries.findIndex((e) => e.name === entry.name)) : 0;
+    featureIndex = entries && feature ? Math.max(0, entries[entryIndex].features.findIndex((f) => f.name === feature.name)) : 0;
+    const before = keptVersions().filter((v) => v.version < atVersion).pop();
+    prior = before ? keptVersion(before) : null;
+    deletedScreens = new Map(diffOn && prior ? Array.from(prior.screens).filter(([id]) => !screens.has(id)) : []);
+    goneFrom = goneFeatures();
+    diffs.clear();
+    openCache = null;
+  }
+
+  // The features the screens taken out were in, as the version has each now: the one of the same
+  // entry page and name, else the one with the most of its screens.
+  function goneFeatures() {
+    const from = new Map();
+    if (!entries || !prior || !prior.entries || !deletedScreens.size) return from;
+    const now = entries.flatMap((entry) => entry.features.map((feature) => ({ entry, feature })));
+    for (const entry of prior.entries) {
+      for (const { name, screens: ids } of entry.features) {
+        if (!ids.some((id) => deletedScreens.has(id))) continue;
+        const shared = (x) => x.feature.screens.filter((id) => ids.includes(id)).length;
+        const same = now.find((x) => x.entry.name === entry.name && x.feature.name === name)
+          || now.filter(shared).sort((a, b) => shared(b) - shared(a))[0];
+        if (same) from.set(same.feature, Array.from(new Set((from.get(same.feature) || []).concat(ids))));
+      }
+    }
+    return from;
+  }
+
+  // The ids of the screens in order, those the version took out among them, each after the one it
+  // came after.
+  function listedScreens() {
+    const ids = Array.from(screens.keys());
+    let at = 0;
+    for (const id of deletedScreens.size ? prior.screens.keys() : []) {
+      if (screens.has(id)) at = ids.indexOf(id) + 1;
+      else ids.splice(at++, 0, id);
+    }
+    return ids;
+  }
+
+  // The latest of some dates (YYYY-MM-DD), or undefined.
+  const latestOf = (dates) => dates.filter((d) => typeof d === "string" && d).sort().pop();
+
+  // The versions the page can show, the newest first, { version, updated, note }: the spec as it is
+  // now, with the date it was last changed, then those kept that have a screen (an HTML of some
+  // screens alone, export.mjs, may have none of them then).
+  function versionList() {
+    const { current: now } = versionsData;
+    const updated = latestOf([now.updated].concat(Array.from(liveScreens.values(), (def) => def.updated)));
+    return [Object.assign({}, now, { updated })].concat(keptVersions().filter((v) => snapshots.get(v.version).screens.size).reverse());
+  }
+
+  // After the spec's title on the line at the top: the version on the page, to pick another, each
+  // with the date it was last changed and its note in the tooltip; and, for one with a version kept
+  // before it, whether what it changed shows.
+  function versionBar() {
+    if (!versionsData) return null;
+    const list = versionList();
+    const pick = h("select", { class: "fm-ver-pick", "aria-label": T.version, title: list.find((v) => v.version === atVersion).note },
+      list.map((v) => h("option", { value: v.version, selected: v.version === atVersion, title: v.note, text: [`v${v.version}`, v.updated].filter(Boolean).join(" · ") })));
+    pick.addEventListener("change", () => showVersion(Number(pick.value), diffOn));
+    const toggle = prior && h("button", { type: "button", class: "fm-diff-btn", "aria-pressed": String(diffOn), text: T.verDiff });
+    if (toggle) toggle.addEventListener("click", () => showVersion(atVersion, !diffOn));
+    return h("div", { class: "fm-ver-bar" }, pick, toggle);
+  }
+
+  // Another version on the page, or this one with what it changed shown or not: the overview, or
+  // the screen that was on it, or the version's first where it doesn't have that one. What was
+  // being written stays a note, and the control that was pressed keeps the focus.
+  function showVersion(version, on) {
+    if (editing) finishEdit(false);
+    hideTip();
+    const at = document.activeElement;
+    const control = at && at.closest(".fm-ver-bar") ? `.${at.className}` : null;
+    diffOn = on;
+    useVersion(version);
+    syncNav();
+    if (overview) {
+      showOverview();
+    } else if (current) {
+      const stays = Boolean(defOf(current.id));
+      const id = stays ? current.id : firstId();
+      if (!stays) setAddress(hashFor(id), false);
+      render(id, stays ? current.state : null);
+      tidyAddress(id, readHash().state);
+      if (island) drawHead(); // its number's color
+    }
+    const again = control && topLine().querySelector(control);
+    if (again) again.focus({ preventScroll: true });
+  }
+
+  // ---------- what a version changed since the one before ----------
+
+  // Whether two versions of a screen's definition, of a field of it or of the list of flows say the
+  // same. What only says when it was written, where the app has it or what is still to build doesn't
+  // count, nor do spaces, an empty value left out, or a text written as a list of one.
+  // versions-file.mjs has the same function, word for word, by which version.mjs tells whether there
+  // is anything new to keep; tests/check-versions-unbuilt.test.mjs keeps the two the same.
+  function sameSpecContent(a, b) {
+    const aside = ["version", "updated", "seen", "source", "route", "url", "from", "want", "unbuilt"];
+    const read = (value, name) => {
+      const text = typeof value === "function" ? String(value) : value;
+      if (typeof text === "string") return text.replace(/\s+/g, " ").trim() || null;
+      if (value == null || typeof value !== "object") return value == null ? null : value;
+      if (Array.isArray(value)) {
+        const list = value.map((item) => read(item)).filter((item) => item !== null);
+        if (!list.length) return null;
+        return list.length === 1 && typeof list[0] === "string" ? list[0] : list;
+      }
+      // The keys of states and na are names of their own, and the first of the states is the default.
+      const keys = Object.keys(value).filter((key) => name === "states" || name === "na" || !aside.includes(key));
+      if (name !== "states") keys.sort();
+      const pairs = keys.map((key) => [key, read(value[key], key)]).filter((pair) => pair[1] !== null);
+      return pairs.length ? pairs : null;
+    };
+    return JSON.stringify(read(a)) === JSON.stringify(read(b));
+  }
+
+  // What the version did, as `ver`: "add", "mod" or "del". whole: to the screen, with all it has.
+  const ADDED = { ver: "add", whole: true };
+  const TAKEN_OUT = { ver: "del", whole: true };
+  const diffs = new Map(); // what it changed of each screen, by id (diffOf), while the version is on the page
+
+  // What the version on the page changed of a screen, or null while that doesn't show: ADDED or
+  // TAKEN_OUT, else as diffScreen gives it.
+  function diffOf(id) {
+    if (!diffOn || !prior) return null;
+    if (!diffs.has(id)) {
+      const was = prior.screens.get(id);
+      const now = screens.get(id);
+      diffs.set(id, !now ? TAKEN_OUT : !was ? ADDED : diffScreen(was, now));
+    }
+    return diffs.get(id);
+  }
+
+  // What it did to part n of a screen, from diffOf; null for nothing.
+  const verOf = (diff, n) => (!diff ? null : diff.whole ? diff : diff.parts.get(String(n)) || null);
+
+  const hasKey = (map, key) => Object.prototype.hasOwnProperty.call(map, key);
+  // A value as one line of text, to compare.
+  const flat = (value) => (value == null ? "" : String(value).replace(/\s+/g, " ").trim());
+  // The lines of a field of one or more.
+  const rowsIn = (value) => (value == null || value === "" ? [] : [].concat(value));
+
+  // How alike two texts read, from 0 to 1: the share of their pairs of letters that both have.
+  function alike(a, b) {
+    const x = flat(a);
+    const y = flat(b);
+    if (x === y) return x ? 1 : 0;
+    const left = new Map();
+    for (let i = 1; i < x.length; i++) { const two = x.slice(i - 1, i + 1); left.set(two, (left.get(two) || 0) + 1); }
+    let both = 0;
+    for (let i = 1; i < y.length; i++) {
+      const two = y.slice(i - 1, i + 1);
+      if (left.get(two) > 0) { both += 1; left.set(two, left.get(two) - 1); }
+    }
+    const all = x.length + y.length - 2;
+    return all > 0 ? (2 * both) / all : 0;
+  }
+
+  // A screen in two versions: { ver, own, parts, gone }. ver: "mod", or null when both say the same
+  // (sameSpecContent) or differ only in what the page doesn't show (setup, a question). own: what
+  // changed of the screen's own (ownDiff). parts: what the version did to its parts, by number:
+  // { ver: "add" }, or as ownDiff. gone: the parts it took out, { n, item, after }, after: the
+  // number now of the one it came after, or null.
+  function diffScreen(was, now) {
+    const parts = new Map();
+    const gone = [];
+    if (was === now || sameSpecContent(was, now)) return { ver: null, own: null, parts, gone };
+    const a = was.items || {};
+    const b = now.items || {};
+    const twins = twinsOf(a, b);
+    const mine = new Map(Array.from(twins, ([m, n]) => [n, m]));
+    // A number in the version before, as this one has it, and one in this version: null for a part
+    // only one of them has. One with no row is told by its number alone.
+    const then = (n) => (hasKey(a, n) ? twins.get(n) || null : n);
+    const since = (n) => (hasKey(b, n) && !mine.has(n) ? null : n);
+    const drawn = deviceOf(was) !== "none" && deviceOf(now) !== "none";
+    for (const n of sortedKeys(b)) {
+      const m = mine.get(n);
+      if (m == null) { parts.set(n, { ver: "add" }); continue; }
+      const d = ownDiff(a[m] || {}, b[n] || {}, PART_LINES, then);
+      if (drawn && partHtml(was, m) !== partHtml(now, n)) d.ver = "mod";
+      if (d.ver) parts.set(n, d);
+    }
+    let after = null;
+    for (const m of sortedKeys(a)) {
+      if (twins.has(m)) after = twins.get(m);
+      else gone.push({ n: m, item: a[m] || {}, after });
+    }
+    const own = ownDiff(was, now, ["purpose"].concat(SCREEN_LINES), then);
+    const looks = deviceOf(was) !== deviceOf(now) || !sameSpecContent({ states: was.states }, { states: now.states })
+      || (drawn && groundHtml(was, then) !== groundHtml(now, since));
+    return { ver: own.ver || looks || parts.size || gone.length ? "mod" : null, own, parts, gone };
+  }
+
+  // Outcome ids that many parts have, so they say little of which part it is.
+  const COMMON_IDS = new Set(["ok", "back", "error", "fail", "failure", "cancel", "none", "empty", "loading", "success"]);
+
+  // The parts of two versions of a screen that are the same part: its number then → its number now.
+  // By the id of an outcome only one part has in each; by a kind and name only one has; by a common
+  // id only one has, for two of a kind that read alike; and by the number, for two of a kind with
+  // one name, or that say something alike. Any other was taken out, or is new.
+  function twinsOf(was, now) {
+    const twins = new Map();
+    const taken = new Set();
+    const only = (items, skip, keysOf) => { // a key only one part has → its number
+      const index = new Map();
+      for (const n of sortedKeys(items)) {
+        if (skip.has(n)) continue;
+        for (const key of new Set(keysOf(items[n] || {}))) index.set(key, index.has(key) ? null : n);
+      }
+      return index;
+    };
+    const join = (keysOf, fits) => {
+      const here = only(now, taken, keysOf);
+      for (const [key, m] of only(was, twins, keysOf)) {
+        const n = here.get(key);
+        if (m == null || n == null || twins.has(m) || taken.has(n) || (fits && !fits(was[m], now[n]))) continue;
+        twins.set(m, n);
+        taken.add(n);
+      }
+    };
+    const ids = (item, common) => outcomesOf(item).map((o) => o.id).filter((id) => id && COMMON_IDS.has(id) === common);
+    join((item) => ids(item, false));
+    join((item) => (flat(item.name) ? [`${item.kind}\n${flat(item.name)}`] : []));
+    join((item) => ids(item, true), (a, b) => a.kind === b.kind && (alike(a.name, b.name) >= 0.5 || saysAlike(a, b)));
+    for (const n of sortedKeys(now)) {
+      const a = was[n] || {};
+      const b = now[n] || {};
+      if (taken.has(n) || twins.has(n) || !hasKey(was, n) || a.kind !== b.kind) continue;
+      if (flat(a.name) === flat(b.name) || saysAlike(a, b)) { twins.set(n, n); taken.add(n); }
+    }
+    return twins;
+  }
+
+  // Whether two parts have a line or an outcome alike.
+  function saysAlike(a, b) {
+    const close = (x, y) => alike(x, y) >= 0.7;
+    const meet = (xs, ys, test) => xs.some((x) => ys.some((y) => test(x, y)));
+    return ["desc", "rules", "default", "data", "process"].some((key) => meet(rowsIn(a[key]), rowsIn(b[key]), close))
+      || meet(outcomesOf(a), outcomesOf(b), (x, y) => close(x.text, y.text) || close(x.message, y.message)
+        || (x.go != null && x.go === y.go && x.type === y.type));
+  }
+
+  // What changed of a part, or of a screen's own: ver, "mod" or null for nothing; was, it as it was;
+  // name and kind, whether that is another; fields, the lines of each field that changed
+  // (lineDiff); outcomes (outcomeDiff), or null.
+  function ownDiff(was, now, keys, then) {
+    const fields = {};
+    for (const key of keys) {
+      const rows = lineDiff(was[key], now[key]);
+      if (rows) fields[key] = rows;
+    }
+    const name = flat(was.name) !== flat(now.name);
+    const kind = flat(was.kind) !== flat(now.kind);
+    const outcomes = outcomeDiff(outcomesOf(was), outcomesOf(now), then);
+    const changed = name || kind || outcomes || Object.keys(fields).length > 0 || !sameSpecContent({ na: was.na }, { na: now.na });
+    return { ver: changed ? "mod" : null, was, name, kind, fields, outcomes };
+  }
+
+  // The lines of a field in this version and those taken out, in one order: { i, ver, was }, i the
+  // line's index now (none for one taken out), was what one changed or taken out said. null when
+  // both have the same lines. As many lines both have as can stay in order do, and of the rest, two
+  // that are half alike or more are one line changed; so are a field's only lines, whatever they say.
+  function lineDiff(was, now) {
+    const a = rowsIn(was);
+    const b = rowsIn(now);
+    if (a.length === b.length && a.every((line, i) => flat(line) === flat(b[i]))) return null;
+    if (a.length === 1 && b.length === 1) return [{ i: 0, ver: "mod", was: a[0] }];
+    // What two lines are worth as one: more for the same than for any number of lines alike.
+    const most = Math.min(a.length, b.length) + 1;
+    const worth = a.map((x) => b.map((y) => { const near = alike(x, y); return flat(x) === flat(y) ? most : near >= 0.5 ? near : 0; }));
+    const best = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0)); // best[i][j]: from a[i] and b[j] on
+    for (let i = a.length - 1; i >= 0; i--) {
+      for (let j = b.length - 1; j >= 0; j--) best[i][j] = Math.max(best[i + 1][j], best[i][j + 1], worth[i][j] ? worth[i][j] + best[i + 1][j + 1] : 0);
+    }
+    const rows = [];
+    for (let i = 0, j = 0; i < a.length || j < b.length;) {
+      if (i < a.length && j < b.length && worth[i][j] && best[i][j] === worth[i][j] + best[i + 1][j + 1]) {
+        rows.push(worth[i][j] === most ? { i: j } : { i: j, ver: "mod", was: a[i] });
+        i += 1;
+        j += 1;
+      } else if (i < a.length && (j === b.length || best[i][j] === best[i + 1][j])) {
+        rows.push({ ver: "del", was: a[i] });
+        i += 1;
+      } else {
+        rows.push({ i: j, ver: "add" });
+        j += 1;
+      }
+    }
+    return rows;
+  }
+
+  const OUTCOME_SAYS = ["type", "when", "text", "message", "show", "go", "how"]; // what the page shows of an outcome
+
+  // The outcomes of a part, or of a screen's own, in two versions: { of, gone }, of: this version's →
+  // { ver: "add" }, or { ver: "mod", was, keys } with what changed of it, or null; gone: those taken
+  // out. null when they say the same. The same one by its id, else by its case and what it says.
+  function outcomeDiff(was, now, then) {
+    const of = new Map();
+    const left = new Set(was);
+    const said = (o, key) => flat(key === "type" ? o.type || "other" : o[key]);
+    const take = (o, w) => {
+      left.delete(w);
+      const before = (key) => (key === "show" && w.show != null ? then(String(w.show)) || "none" : said(w, key));
+      const keys = OUTCOME_SAYS.filter((key) => before(key) !== said(o, key));
+      of.set(o, keys.length ? { ver: "mod", was: w, keys } : null);
+    };
+    const words = (o) => ["when", "text", "message"].map((key) => said(o, key)).join(" ");
+    for (const o of now) {
+      const w = o.id != null && was.find((x) => left.has(x) && x.id === o.id);
+      if (w) take(o, w);
+    }
+    for (const o of now) {
+      if (of.has(o)) continue;
+      const [near] = Array.from(left, (w) => ({ w, by: said(w, "type") === said(o, "type") ? alike(words(w), words(o)) : 0 })).sort((x, y) => y.by - x.by);
+      if (near && near.by >= 0.5) take(o, near.w);
+      else of.set(o, { ver: "add" });
+    }
+    return left.size || Array.from(of.values()).some(Boolean) ? { of, gone: Array.from(left) } : null;
+  }
+
+  // A screen's html as it is written, to compare: with one space for any, and none beside a tag.
+  const tidyHtml = (html) => html.replace(/\s+/g, " ").replace(/ ?(<[^>]*>) ?/g, "$1").trim();
+
+  // Takes the marks of sample values (wf-sample) out of a copy to compare, in place: the class, and a
+  // <span> there for it alone. A mark says whose words they are; the screen is the same without it.
+  function dropSamples(copy) {
+    for (const el of [copy, ...copy.querySelectorAll(".wf-sample")]) {
+      if (!el.classList.contains("wf-sample")) continue;
+      el.classList.remove("wf-sample");
+      if (!el.classList.length) el.removeAttribute("class");
+      if (el !== copy && el.localName === "span" && !el.attributes.length) el.replaceWith(...el.childNodes);
+    }
+  }
+
+  // Part n's elements, without their number and without the parts in them, which are their own.
+  function partHtml(def, n) {
+    return Array.from(htmlOf(def).querySelectorAll(numSelector(n)), (el) => {
+      const copy = el.cloneNode(true);
+      copy.removeAttribute("data-n");
+      for (const inner of copy.querySelectorAll("[data-n]")) inner.remove();
+      dropSamples(copy);
+      return tidyHtml(copy.outerHTML);
+    }).join("\n");
+  }
+
+  // The rest of the screen: in place of each part with a row its number now (numberOf), or nothing
+  // for one only one version has.
+  function groundHtml(def, numberOf) {
+    const written = htmlOf(def);
+    const box = written.ownerDocument.createElement("div");
+    box.append(written.cloneNode(true));
+    for (const el of box.querySelectorAll("[data-n]")) {
+      const n = el.getAttribute("data-n");
+      if (box.contains(el) && hasKey(def.items || {}, n)) el.replaceWith(numberOf(n) === null ? "" : `[${numberOf(n)}]`);
+    }
+    dropSamples(box);
+    return tidyHtml(box.innerHTML);
   }
 
   // ---------- address: #S-01, or #S-01/state ----------
@@ -437,12 +912,14 @@
   // The line that stays at the window's top: the screens' tabs, or flows.js's entry pages.
   const topLine = () => tabBar || entryBar;
 
-  // First on that line, the spec's title, which opens the overview, a rule after it; none for a
-  // page with no title. Last, the current screen's id and name, shown once its head has scrolled
-  // out of view (markHere): for the eye only, as the screen's head says them.
+  // First on that line, the spec's title, which opens the overview, its versions (versionBar), and a
+  // rule after them; none for a page with neither. Last, the current screen's id and name, shown
+  // once its head has scrolled out of view (markHere): for the eye only, as the screen's head says
+  // them.
   function titleLink() {
     const title = document.title.trim();
-    return title && [h("a", { class: "fm-doc", href: OVERVIEW, text: title }), h("span", { class: "fm-doc-rule", "aria-hidden": "true" })];
+    const versions = versionBar();
+    return (title || versions) && [title && h("a", { class: "fm-doc", href: OVERVIEW, text: title }), versions, h("span", { class: "fm-doc-rule", "aria-hidden": "true" })];
   }
   const hereBox = () => h("span", { class: "fm-here", "aria-hidden": "true" }, h("span", { class: "fm-here-id" }), h("span", { class: "fm-here-name" }));
 
@@ -483,8 +960,10 @@
     else if (r.right > box.right) row.scrollLeft += r.right - box.right + 16;
   }
 
+  // With versions.js the line stays, for the versions on it, over a spec of one screen too.
   function syncTabs() {
-    if (screens.size < 2) {
+    const ids = listedScreens();
+    if (ids.length < 2 && !versionsData) {
       if (tabBar) tabBar.remove();
       tabBar = null;
       return;
@@ -493,16 +972,22 @@
       tabBar = h("nav", { class: "fm-tabs" });
       document.body.prepend(tabBar);
     }
-    const tabs = Array.from(screens, ([id, def]) => {
-      const mark = markOf(def); // a dot beside the id (fermata.css); its words for the tooltip
-      const tabClass = ["fm-tab", mark && "is-want", isSkeleton(def) && "is-rough"].filter(Boolean).join(" ");
-      return h("a", { class: tabClass, href: hashFor(id), "data-screen": id, title: mark },
+    const tabs = ids.map((id) => {
+      const def = defOf(id);
+      const mark = markOf(id, def); // a dot beside the id (fermata.css); its words for the tooltip
+      const tabClass = ["fm-tab", mark && mark.color, isSkeleton(def) && "is-rough"].filter(Boolean).join(" ");
+      return h("a", { class: tabClass, href: hashFor(id), "data-screen": id, title: mark && mark.says },
         h("span", { class: ["fm-tab-id", ...markClasses(screenMark(id))].filter(Boolean).join(" "), text: id }),
-        def.name ? ` ${def.name}` : "");
+        nameAfter(id, def));
     });
     tabBar.replaceChildren(...[titleLink(), tabs, hereBox()].flat().filter(Boolean));
     markTab();
   }
+
+  const verTag = (ver) => h("span", { class: `fm-tag is-ver-${ver}`, text: T.ver[ver] });
+  // A screen's name, after its id in its tab or card: one the version took out, struck through, and
+  // its tag.
+  const nameAfter = (id, def) => (isDeletedScreen(id) ? [" ", def.name && h("del", { text: def.name }), verTag("del")] : def.name ? ` ${def.name}` : "");
 
   function markTab() {
     if (!tabBar) return;
@@ -531,7 +1016,9 @@
     return list.length ? list : null;
   }
 
-  const entryHas = (entry, id) => entry.features.some((feature) => feature.screens.includes(id));
+  // Whether a feature has a screen, or had one the version took out of it.
+  const featureHas = (feature, id) => feature.screens.includes(id) || (isDeletedScreen(id) && (goneFrom.get(feature) || []).includes(id));
+  const entryHas = (entry, id) => entry.features.some((feature) => featureHas(feature, id));
 
   // The first registered screen of an entry page, in feature order.
   function firstScreenOf(entry) {
@@ -561,8 +1048,8 @@
   function pickFeature(id) {
     const features = entries[entryIndex].features;
     featureIndex = Math.max(0, Math.min(featureIndex, features.length - 1));
-    if (features.length && features[featureIndex].screens.includes(id)) return;
-    const i = features.findIndex((feature) => feature.screens.includes(id));
+    if (features.length && featureHas(features[featureIndex], id)) return;
+    const i = features.findIndex((feature) => featureHas(feature, id));
     if (i >= 0) featureIndex = i;
   }
 
@@ -623,7 +1110,7 @@
     if (goal.textContent !== said) goal.textContent = said;
     goal.hidden = !said;
     const path = flowBox.querySelector(".fm-path");
-    const key = current ? `${entryIndex} ${featureIndex} ${current.id}` : "";
+    const key = current ? [entryIndex, featureIndex, ...(versionsData ? [atVersion, diffOn] : []), current.id].join(" ") : "";
     if (path.getAttribute("data-for") !== key) path.replaceWith(pathFor(key));
   }
 
@@ -649,23 +1136,25 @@
   // screen right after it and right before it in the list are neighbours too, with no way, since
   // no move leads to them: first among those after, last among those before. With none of these,
   // the screen right after or before it, with no way. None for a screen outside the feature.
-  function around(id, list) {
+  // among: the screens, by id, whose moves are read.
+  function around(id, list, among) {
     const at = list.indexOf(id);
     const before = [];
     const after = [];
     if (at < 0) return { before, after };
     const later = list.slice(at + 1);
     const has = (side, sid) => side.some((way) => way.sid === sid);
+    const noScreen = (sid) => among.has(sid) && deviceOf(among.get(sid)) === "none";
     for (let i = at + 1; i < list.length && noScreen(list[i]); i++) {
       if (list[i] !== id && !has(after, list[i])) after.push({ sid: list[i] });
     }
-    for (const move of movesOf(screens.get(id))) {
+    for (const move of movesOf(among.get(id))) {
       if (move.go !== id && later.includes(move.go) && !has(after, move.go)) {
         after.push({ sid: move.go, n: move.n, when: move.when });
       }
     }
     for (const sid of list.slice(0, at)) {
-      const move = !has(before, sid) && movesOf(screens.get(sid)).find((m) => m.go === id);
+      const move = !has(before, sid) && movesOf(among.get(sid)).find((m) => m.go === id);
       if (move) before.push({ sid, n: move.n, when: move.when });
     }
     let first = at;
@@ -678,19 +1167,33 @@
     return { before, after };
   }
 
+  // A screen's neighbours in a feature, and with them every screen the version took out of it, before
+  // or after it as they were; one of those, between the neighbours it had.
+  function waysRound(id, feature) {
+    const had = goneFrom.get(feature);
+    if (had && isDeletedScreen(id)) return around(id, had, prior.screens);
+    const ways = around(id, feature.screens, screens);
+    for (const sid of had || []) {
+      if (!isDeletedScreen(sid) || [...ways.before, ...ways.after].some((way) => way.sid === sid)) continue;
+      (had.indexOf(sid) < had.indexOf(id) ? ways.before : ways.after).push({ sid });
+    }
+    return ways;
+  }
+
   // The current screen, in bold, between the cards before and after it in the selected feature;
   // an empty side goes, with its arrow.
   function pathFor(key) {
     const feature = entries[entryIndex].features[featureIndex];
-    const { before, after } = current && feature ? around(current.id, feature.screens) : { before: [], after: [] };
+    const def = current && defOf(current.id); // none while a version without it is put on the page
+    const { before, after } = def && feature ? waysRound(current.id, feature) : { before: [], after: [] };
     const arrow = () => h("span", { class: "fm-path-arrow", "aria-hidden": "true", text: "→" });
-    const mark = current && markOf(current.def);
-    const nowClass = current && ["fm-now", mark && "is-want", isSkeleton(current.def) && "is-rough"].filter(Boolean).join(" ");
+    const mark = def && markOf(current.id, def);
+    const nowClass = def && ["fm-now", mark && mark.color, isSkeleton(def) && "is-rough"].filter(Boolean).join(" ");
     return h("div", { class: "fm-path", "data-for": key },
       before.length > 0 && [h("div", { class: "fm-col", role: "group", "aria-label": T.before }, before.map(card)), arrow()],
-      current && h("div", { class: nowClass, "data-screen": current.id, title: mark },
-        h("span", { class: "fm-card-head" }, cardId(current.id), current.def.name ? ` ${current.def.name}` : ""),
-        current.def.purpose && h("span", { class: "fm-now-purpose", text: current.def.purpose })),
+      def && h("div", { class: nowClass, "data-screen": current.id, title: mark && mark.says },
+        h("span", { class: "fm-card-head" }, cardId(current.id), nameAfter(current.id, def)),
+        def.purpose && h("span", { class: "fm-now-purpose", text: def.purpose })),
       after.length > 0 && [arrow(), h("div", { class: "fm-col", role: "group", "aria-label": T.after }, after.map(card))]);
   }
 
@@ -698,20 +1201,20 @@
   // part and `when` that go there. A unit with no screen: the same, without a preview. A screen
   // with no file yet: a dashed card with its id only; a skeleton: dashed, with all the rest. A new
   // or changed screen has a dot beside its id, and its words in the tooltip (markOf); its preview
-  // stays gray.
+  // stays gray. One the version took out: in red, struck through.
   function card(way) {
-    const def = screens.get(way.sid);
+    const def = defOf(way.sid);
     const href = hashFor(way.sid);
     if (!def) {
       return h("a", { class: "fm-card is-missing", href, "data-screen": way.sid, "aria-label": `${way.sid} · ${T.missing}` },
         h("span", { class: "fm-card-id", text: way.sid }));
     }
     const none = deviceOf(def) === "none";
-    const mark = markOf(def);
-    return h("a", { class: ["fm-card", none && "is-none", mark && "is-want", isSkeleton(def) && "is-rough"].filter(Boolean).join(" "), href, "data-screen": way.sid, title: mark },
+    const mark = markOf(way.sid, def);
+    return h("a", { class: ["fm-card", none && "is-none", mark && mark.color, isSkeleton(def) && "is-rough"].filter(Boolean).join(" "), href, "data-screen": way.sid, title: mark && mark.says },
       !LOOK && !none && preview(def),
       h("span", { class: "fm-card-text" },
-        h("span", { class: "fm-card-head" }, cardId(way.sid), def.name ? ` ${def.name}` : ""),
+        h("span", { class: "fm-card-head" }, cardId(way.sid), nameAfter(way.sid, def)),
         way.n != null && h("span", { class: "fm-cue" }, h("span", { class: "fm-cue-n", text: way.n }), way.when ? ` ${way.when}` : "")));
   }
 
@@ -759,7 +1262,7 @@
       featureIndex = Number(featureButton.getAttribute("data-feature"));
       buildFlows();
       const feature = entries[entryIndex].features[featureIndex];
-      if (current && feature.screens.includes(current.id)) return;
+      if (current && featureHas(feature, current.id)) return;
       const first = feature.screens.find((sid) => screens.has(sid));
       if (first) go(first);
       return;
@@ -897,58 +1400,95 @@
     return box;
   }
 
+  // ---------- what a version changed, in the description ----------
+
+  // What a text said in the version before, after it, in an element of its own: the tooltip of a
+  // text the user can change is its note's (drawEdit).
+  const wasText = (...said) => h("span", { class: "fm-ver-was" }, h("span", { class: "fm-k", text: T.verWas }), " ", said);
+
+  // A line the version took out, a sentence a line as the others (linesOf) but no text to change, so
+  // the lines left keep the numbers their notes go by.
+  const goneLines = (text) => linesOf(text).map((line) => h("div", { class: "fm-line is-ver-del" }, line.childNodes ? Array.from(line.childNodes) : line));
+
+  // The lines of a field, an element each: as they are, or, with rows (lineDiff), what the version
+  // did to each, those it took out among them. at: where a note on line i (from 1) goes, or null.
+  const fieldLines = (value, rows, at) => (rows || rowsIn(value).map((line, i) => ({ i }))).flatMap(({ i, ver, was }) => {
+    if (ver === "del") return goneLines(was);
+    const line = rowsIn(value)[i];
+    const el = textField("div", ver ? { class: `is-ver-${ver}` } : null, line, textOf(line) !== null && at && at(i + 1), true);
+    if (ver === "mod") el.append(wasText(flat(was)));
+    return el;
+  });
+
+  // On a first line, after the name: what the version did, and beside it, as the number's color
+  // says only that then, that a change is planned or still to be built. One confirmed and not built
+  // that says no more than so (`true`) is said here always.
+  const headTags = (part, ver) => (ver && ver.ver === "del" ? [verTag("del")] : [
+    ver && verTag(ver.ver),
+    ver && wantOn(part) && h("span", { class: "fm-tag is-want", text: T.want }),
+    (part.unbuilt === true || (ver && unbuiltOn(part))) && h("span", { class: "fm-tag is-unbuilt", text: T.unbuilt }),
+  ]);
+
   // ---------- description table ----------
 
-  // The screen's own block, as a part's (itemRow), then the table: a part a block. A screen with no
-  // items yet (a skeleton) has no table: a head over no rows says nothing.
+  // The screen's own block, as a part's (itemRow), then the table: a part a block, and in its place
+  // each part the version took out (goneRow). A screen with no items yet (a skeleton) has no table:
+  // a head over no rows says nothing.
   function renderSpec(id, def) {
     const items = def.items || {};
     const keys = sortedKeys(items);
-    const meta = [def.version != null && `v${def.version}`, def.updated].filter(Boolean).join(" · ");
+    const diff = diffOf(id);
+    const own = diff && diff.own;
+    const taken = isDeletedScreen(id); // the version took it out: as it was, struck through
+    // With versions.js the line at the top says which version this is, so only the date here.
+    const meta = [!versionsData && def.version != null && `v${def.version}`, def.updated].filter(Boolean).join(" · ");
     const none = deviceOf(def) === "none";
     // Where a note on the screen goes (null in look mode): its name, its purpose, a line of its
     // pre, its outcomes' texts, the answers to its questions and its outcomes'.
     if (NOTES_ON) readMarks();
-    const at = (more) => notePlace(id, null, more);
-    const rough = roughParts(def);
+    const at = taken ? null : (more) => notePlace(id, null, more);
+    const rough = taken ? new Set() : roughParts(def);
     // Its id: dashed while its own block isn't whole (roughHead); a "?" or "!" while a question of
     // its own, or of one of its outcomes, has no answer (screenMark).
-    const idClass = ["fm-id", roughHead(def) && "is-rough", ...markClasses(screenMark(id))].filter(Boolean).join(" ");
+    const idClass = ["fm-id", !taken && roughHead(def) && "is-rough", ...markClasses(screenMark(id))].filter(Boolean).join(" ");
+    const goneAfter = (n) => ((diff && diff.gone) || []).filter((part) => part.after === n).map((part) => goneRow(part, none));
+    const rows = goneAfter(null).concat(keys.flatMap((n) => [itemRow(id, n, items[n] || {}, none, rough.has(n), verOf(diff, n)), ...goneAfter(n)]));
 
     return h("section", { class: "fm-spec" },
       // Under the device, what folds it (fermata.css shows it there alone).
       !LOOK && !none && h("button", { type: "button", class: "fm-island-grip", "aria-label": T.fold }),
-      h("div", { class: "fm-own" },
+      h("div", { class: taken ? "fm-own is-ver-del" : "fm-own" },
         h("header", { class: "fm-head" },
-          h("span", Object.assign({ class: idClass, text: id }, opensTalk(id, def.name))),
+          h("span", Object.assign({ class: idClass, text: id }, canNote(id) && opensTalk(id, def.name, true))),
           h("span", { class: "fm-head-text" },
-            textField("h1", null, def.name || id, textOf(def.name) !== null && at({ field: "name" })),
+            textField("h1", null, def.name || id, textOf(def.name) !== null && at && at({ field: "name" })),
+            headTags(def, diff && diff.ver ? diff : null),
+            own && own.name && flat(own.was.name) && wasText(flat(own.was.name)),
             // On screen, whether the app has it today goes before the version, on this line
             // (fermata.css); printed, it stays under the fields (origin).
             h("span", { class: "fm-head-meta" }, headOrigin(def, Boolean(meta)), meta && h("span", { class: "fm-ver", text: meta })))),
-        screenDesc(id, def, none, at)),
-      keys.length > 0 && h("div", { class: "fm-table" },
-        keys.map((n) => itemRow(id, n, items[n] || {}, none, rough.has(n)))));
+        screenDesc(id, def, none, at, own)),
+      rows.length > 0 && h("div", { class: taken ? "fm-table is-ver-del" : "fm-table" }, rows));
   }
 
   // Under the screen's first line, as under a part's: its fields, a sentence a line (what it does,
   // its `purpose`; what must be true for it to show or work, `pre`, whose lines take notes as the
   // table's do; and where it is entered from: a line per screen, then the menus on one line);
-  // whether the app has it today; its planned change; its own outcomes by case (byCase), each with
-  // how to test it last; and its questions. at: the screen's places, null in look mode.
-  function screenDesc(id, def, none, at) {
-    const pre = def.pre == null || def.pre === "" ? [] : [].concat(def.pre);
-    const { ways, menus } = enteredFrom(id);
+  // whether the app has it today; its planned change, and what is still to be built of it; its own
+  // outcomes by case (byCase), each with how to test it last; and its questions. at: the screen's
+  // places, giving null where no note goes, or null for a screen the version took out, whose plans
+  // and questions went with it. own: what the version changed of it (ownDiff), or null.
+  function screenDesc(id, def, none, at, own) {
+    const changed = own ? own.fields : {};
+    const purpose = changed.purpose
+      ? markLines(h("dd", { class: "fm-purpose fm-split" }, fieldLines(def.purpose, changed.purpose, () => at({ field: "purpose" }))))
+      : def.purpose && markLines(textField("dd", { class: "fm-purpose fm-split" }, def.purpose, textOf(def.purpose) !== null && at && at({ field: "purpose" }), true));
+    const pre = fieldLines(def.pre, changed.pre, at && ((line) => at({ field: "pre", line })));
+    const { ways, menus } = enteredFrom(id, at ? screens : prior.screens);
     const entered = ways.length > 0 || menus.length > 0;
-    const fields = (def.purpose || pre.length > 0 || entered) && h("dl", { class: "fm-fields fm-facts" },
-      def.purpose && [
-        h("dt", { text: T.what }),
-        markLines(textField("dd", { class: "fm-purpose fm-split" }, def.purpose, textOf(def.purpose) !== null && at({ field: "purpose" }), true)),
-      ],
-      pre.length > 0 && [
-        h("dt", { text: T.pre }),
-        markLines(h("dd", { class: "fm-split" }, pre.map((line, i) => textField("div", null, line, textOf(line) !== null && at({ field: "pre", line: i + 1 }), true)))),
-      ],
+    const fields = (purpose || pre.length > 0 || entered) && h("dl", { class: "fm-fields fm-facts" },
+      purpose && [h("dt", { text: T.what }), purpose],
+      pre.length > 0 && [h("dt", { text: T.pre }), markLines(h("dd", { class: "fm-split" }, pre))],
       entered && [
         h("dt", { text: T.entered }),
         // On screen, past the first WAYS, a line that says how many more and shows them where
@@ -958,15 +1498,23 @@
           ways.length > WAYS && h("button", { type: "button", class: "fm-more", "aria-expanded": String(waysOpen.has(id)), text: T.more(ways.length - WAYS) }),
           menus.length > 0 && h("div", { class: "fm-menus" }, menus.map(menuIn))),
       ]);
-    const outcomes = byCase(Array.isArray(def.outcomes) ? def.outcomes.filter(Boolean) : []).map((o) => outcomeLine(o, none, at));
-    const [want, unsure] = notes({ want: def.want, unsure: def.unsure }, at);
+    const [want, unbuilt, unsure] = notes({
+      want: at && def.want, unbuilt: (at ? listOf(def.unbuilt) : []).concat(leftOver(id)), unsure: at && def.unsure,
+    }, at);
     return h("div", { class: "fm-desc" },
       fields,
       origin(def),
       want,
-      outcomes.length > 0 && h("ul", { class: "fm-ocs" }, outcomes),
+      unbuilt,
+      outcomeList(def, own && own.outcomes, none, at),
       unsure);
   }
+
+  // What is still to be built of a screen by versions.js's current.unbuilt, [{ screen, text }]: for
+  // one taken out of the spec, which has nowhere to say so, that the app has yet.
+  const leftOvers = () => (versionsData && atLatest() && Array.isArray(versionsData.current.unbuilt) ? versionsData.current.unbuilt : [])
+    .filter((x) => x && typeof x.screen === "string" && textOf(x.text) !== null);
+  const leftOver = (id) => leftOvers().filter((x) => x.screen === id).map((x) => String(x.text));
 
   // A part's name, as menus are told apart by it: null without one.
   function partName(def, n) {
@@ -979,11 +1527,11 @@
   // (ways). A part of one name that moves there from MENU_SCREENS screens or more is a menu: its
   // name and those screens, each with its parts of that name, in the same order (menus), in the
   // order the menus were met; the ways keep the other parts, and a screen left with none goes.
-  // A unit with no screen moves nowhere, and nothing moves to one.
-  function enteredFrom(id) {
+  // A unit with no screen moves nowhere, and nothing moves to one. among: the screens, by id.
+  function enteredFrom(id, among) {
     const all = [];
     const named = new Map(); // a part's name → the ways in with parts of that name
-    for (const [sid, def] of screens) {
+    for (const [sid, def] of among) {
       if (sid === id) continue;
       const parts = Array.from(new Set(movesOf(def).filter((move) => move.go === id).map((move) => move.n)));
       if (!parts.length) continue;
@@ -1065,17 +1613,17 @@
   // A move: an arrow and the screen's id, then its name once that screen is written.
   function goTo(go) {
     const sid = String(go);
-    const def = screens.get(sid);
+    const def = defOf(sid);
     return h("span", { class: "fm-go" },
       h("span", { class: "fm-go-id", text: `→ ${sid}` }),
       def && def.name ? ` ${def.name}` : "");
   }
 
-  // A planned change (`want`) and questions still open (`unsure`): a box each, its tag on the
-  // first line and each text under it a sentence a line, what the app does today faint (linesOf);
-  // the code places in brackets in a text in its tooltip, not in its lines (placesIn). Under each
-  // question, its choices and a line to answer it in (answerBox); at: where a note on the part
-  // goes, or null.
+  // A planned change (`want`), what is confirmed and still to be built (`unbuilt`, but `true`: a tag
+  // says it) and questions still open (`unsure`): a box each, its tag on the first line and each
+  // text under it a sentence a line, what the app does today faint (linesOf); the code places in
+  // brackets in a text in its tooltip, not in its lines (placesIn). Under each question, its
+  // choices and a line to answer it in (answerBox); at: where a note on the part goes, or null.
   function notes(part, at) {
     const box = (kind, label, list, draw) => list.length > 0 && markLines(h("div", { class: `fm-note is-${kind} fm-split` },
       h("span", { class: `fm-tag is-${kind}`, text: label }),
@@ -1086,6 +1634,7 @@
     };
     return [
       box("want", T.want, listOf(part.want), said),
+      box("unbuilt", T.unbuilt, listOf(part.unbuilt), said),
       box("unsure", T.unsure, questionsOf(part.unsure), (q) => [said(q.text), answerBox(q, at)]),
     ];
   }
@@ -1113,8 +1662,8 @@
   const PLACE = String.raw`[\p{L}\p{N}_.@~+\-]+(?:[\/\\][\p{L}\p{N}_.@~+\-]+)*:\d+`;
   // Brackets that hold code places only, commas between, with the spaces before them.
   const BRACKETED = new RegExp(String.raw`\s*\(\s*(${PLACE}(?:\s*,\s*${PLACE})*)\s*\)`, "gu");
-  // The code places a `want` or `unsure` text gives in brackets, as SKILL.md has the agent say what
-  // the app does today ("지금은 5개까지다 (src/cart.js:12)"): taken out of the text shown, with the
+  // The code places a `want`, `unbuilt` or `unsure` text gives in brackets, as SKILL.md has the agent
+  // say what the app does today ("지금은 5개까지다 (src/cart.js:12)"): taken out of the text shown, with the
   // space before them, for the tooltip. A place's path has a letter, and a / \ or . (so "(10:30)"
   // or "(1.5:1)" isn't one); brackets that hold anything else stay. A text that would be left with
   // nothing stays whole. Only these texts: the ones a note changes (names, purpose, lines, an
@@ -1136,50 +1685,72 @@
 
   // What a part's number in the table, or the screen's id in its head, is to the keyboard and to
   // screen readers: a button, in the order of Tab, named as the talk box it opens (its number or
-  // id, and its name); Enter and Space press it (listenForPicks). Not in look mode, where nothing
-  // in the spec is pressed.
-  const opensTalk = (label, name) => !LOOK && { tabindex: "0", role: "button", "aria-haspopup": "dialog", "aria-label": [label, name].filter(Boolean).join(" ") };
+  // id, and its name); Enter and Space press it (listenForPicks). A number of a screen that takes
+  // no notes (talks: false) only picks its part. Not in look mode, where nothing in the spec is
+  // pressed.
+  const opensTalk = (label, name, talks) => !LOOK && Object.assign({ tabindex: "0", role: "button" }, talks && { "aria-haspopup": "dialog" },
+    { "aria-label": [label, name].filter(Boolean).join(" ") });
 
   // A part as a block of the table: on its first line its number, name and kind; under them, as
-  // wide as the table, what describes it. rough: its row isn't whole yet (roughParts).
-  function itemRow(id, n, item, none, rough) {
+  // wide as the table, what describes it. rough: its row isn't whole yet (roughParts). ver: what the
+  // version did to it (verOf), or null.
+  function itemRow(id, n, item, none, rough, ver) {
     // Where a note on the part goes (null in look mode): its name, a line of its fields, an
-    // outcome's text, the answers to its questions and its outcomes'.
-    const at = (more) => notePlace(id, n, more);
+    // outcome's text, the answers to its questions and its outcomes'. None on a screen taken out.
+    const at = ver === TAKEN_OUT ? null : (more) => notePlace(id, n, more);
+    // Its number in the color of what the version did to it, of a `want` on it or on an outcome, or
+    // of an `unbuilt` (colorOf), as its badge; its row not whole yet (rough), an open dashed circle;
+    // a question not answered yet, a "?" or "!" on it (partMark), as on its badge.
+    const numClass = ["fm-num", colorOf(item, ver), rough && "is-rough", ...markClasses(partMark(id, n))].filter(Boolean).join(" ");
+    return h("div", { class: ver && ver !== ADDED ? `fm-row is-ver-${ver.ver}` : "fm-row", "data-row": n },
+      h("div", { class: "fm-row-head" },
+        h("span", Object.assign({ class: numClass, text: n }, opensTalk(n, item.name, canNote(id)))),
+        itemHead(item, at, ver)),
+      itemDesc(item, none, at, ver));
+  }
+
+  // A part the version took out, where it was, struck through: nothing on it to press or change, and
+  // neither its number nor its row by what the page finds a part by (rowOf), for a part that moved
+  // up may have that number now.
+  const goneRow = ({ n, item }, none) => h("div", { class: "fm-row fm-row-del" },
+    h("div", { class: "fm-row-head" }, h("span", { class: "fm-del-num", text: n }), itemHead(item, null, TAKEN_OUT)),
+    itemDesc(item, none, null, TAKEN_OUT));
+
+  // A part's name and kind, what the version did to it, and what it was called before. Where the
+  // code sets its fields (`from`): in its tooltip. In a screen the version added, the screen's head
+  // alone says so.
+  function itemHead(item, at, ver) {
+    const kindOf = (kind) => T.kind[kind] || kind;
+    const was = ver && ver.was ? [ver.name && flat(ver.was.name), ver.kind && kindOf(ver.was.kind)].filter(Boolean).join(" · ") : "";
+    return h("span", { class: "fm-item", title: placesOf(item.from) },
+      textField("strong", null, item.name || "", textOf(item.name) !== null && at && at({ field: "name" })),
+      item.kind && h("span", { class: "fm-kind", text: kindOf(item.kind) }),
+      headTags(item, ver).slice(ver === ADDED ? 1 : 0),
+      was && wasText(was));
+  }
+
+  // Under a part's first line: its fields, its planned change and what is still to be built of it,
+  // its outcomes, its questions, then an example last. With none of them, nothing (fermata.css).
+  // at: null for a part the version took out, whose plans and questions went with it.
+  function itemDesc(item, none, at, ver) {
+    const changed = (ver && ver.fields) || {};
     // Fields a name and its lines each, in a list of them (a dl).
     const fieldsOf = (keys, className) => {
       const dl = h("dl", { class: className });
       for (const key of keys) {
-        if (item[key] == null || item[key] === "") continue;
-        const lines = [].concat(item[key]).map((line, i) => textField("div", null, line, textOf(line) !== null && at({ field: key, line: i + 1 }), true));
-        dl.append(h("dt", { text: T[key === "desc" ? "what" : key] }), markLines(h("dd", { class: "fm-split" }, lines)));
+        const lines = fieldLines(item[key], changed[key], at && ((line) => at({ field: key, line })));
+        if (lines.length) dl.append(h("dt", { text: T[key === "desc" ? "what" : key] }), markLines(h("dd", { class: "fm-split" }, lines)));
       }
       return dl.childElementCount > 0 && dl;
     };
-    const outcomes = byCase(item.outcomes || []).map((o) => outcomeLine(o, none, at));
-    const [want, unsure] = notes(item, at);
-
-    // Its fields, its planned change, its outcomes, its questions, then an example last. With none
-    // of them, nothing under its first line (fermata.css).
-    const desc = h("div", { class: "fm-desc" },
+    const [want, unbuilt, unsure] = notes(at ? item : {}, at);
+    return h("div", { class: "fm-desc" },
       fieldsOf(LINES, "fm-fields"),
       want,
-      outcomes.length > 0 && h("ul", { class: "fm-ocs" }, outcomes),
+      unbuilt,
+      outcomeList(item, ver && ver.outcomes, none, at),
       unsure,
       fieldsOf(["example"], "fm-fields fm-example"));
-
-    // A part with a `want` on it, or on an outcome: its number in the page's color, as its badge;
-    // its row not whole yet (rough), an open dashed circle; a question not answered yet, a "?" or
-    // "!" on it (partMark), as on its badge. Where the code sets its fields (`from`): in its name's
-    // tooltip.
-    const numClass = ["fm-num", wantOn(item) && "is-want", rough && "is-rough", ...markClasses(partMark(id, n))].filter(Boolean).join(" ");
-    return h("div", { class: "fm-row", "data-row": n },
-      h("div", { class: "fm-row-head" },
-        h("span", Object.assign({ class: numClass, text: n }, opensTalk(n, item.name))),
-        h("span", { class: "fm-item", title: placesOf(item.from) },
-          textField("strong", null, item.name || "", textOf(item.name) !== null && at({ field: "name" })),
-          item.kind && h("span", { class: "fm-kind", text: T.kind[item.kind] || item.kind }))),
-      desc);
   }
 
   // An outcome on a top line and under it: on top, its type's tag and, beside it, `when`, and what
@@ -1191,7 +1762,10 @@
   // its tooltip. An outcome of no type in particular (other) has no tag. On a unit with no screen
   // (none) a message has no where: nothing toasts there. Its when, text and message take notes
   // when it has an id to point them at (at, the part's places: null in look mode), and so do its
-  // questions; a text changed to more sentences or fewer moves (textMoves).
+  // questions; a text changed to more sentences or fewer moves (textMoves). ver: what the version
+  // did to it (outcomeDiff), said after what is on the top line, so that every outcome's words start
+  // alike, with what it said before under what changed. at null: it was taken out, and its plans
+  // and questions with it.
   const isNamed = (o) => typeof o.id === "string" && o.id !== "" && o.id.length <= 200;
   // A part's outcomes in the order of the cases a functional spec lists (success, failure, cancel,
   // network error, exception), then the rest as written. Only the order shown: ids, setup and
@@ -1199,11 +1773,34 @@
   const CASES = ["success", "failure", "back", "error", "exception"];
   const caseRank = (o) => { const i = CASES.indexOf(o && o.type); return i < 0 ? CASES.length : i; };
   const byCase = (list) => list.map((o, i) => ({ o, i })).sort((a, b) => caseRank(a.o) - caseRank(b.o) || a.i - b.i).map(({ o }) => o);
-  function outcomeLine(o, none, at) {
+
+  // The outcomes of a part, or of a screen's own (owner), as a list, those the version took out of
+  // it each after the others of its case; changed: outcomeDiff's, or null.
+  function outcomeList(owner, changed, none, at) {
+    const gone = changed ? changed.gone : [];
+    const lines = byCase(outcomesOf(owner).concat(gone)).map((o) => (gone.includes(o) ? outcomeLine(o, none, null, { ver: "del" })
+      : outcomeLine(o, none, at, changed && changed.of.get(o))));
+    return lines.length > 0 && h("ul", { class: "fm-ocs" }, lines);
+  }
+
+  // What an outcome said before, of what changed of it among these keys.
+  function wasOutcome({ was: o, keys }, among) {
+    const said = {
+      type: T.type[o.type || "other"] || o.type, when: flat(o.when), text: flat(o.text),
+      message: flat(o.message) && `“${flat(o.message)}”`,
+      show: flat(o.message) && (o.show != null ? h("span", { class: "fm-ref", text: o.show }) : T.toast),
+      go: o.go && goTo(o.go), how: flat(o.how),
+    };
+    const parts = among.filter((key) => keys.includes(key) && said[key]).flatMap((key, i) => [i ? " " : "", said[key]]);
+    return parts.length > 0 && wasText(parts);
+  }
+
+  function outcomeLine(o, none, at, ver) {
     const type = o.type || "other";
     const hasMessage = o.message != null && o.message !== "";
     const named = isNamed(o);
-    const spot = (key) => (named && textOf(o[key]) !== null && at({ outcome: o.id, field: key })) || null;
+    const spot = (key) => (at && named && textOf(o[key]) !== null && at({ outcome: o.id, field: key })) || null;
+    const was = (...keys) => ver && ver.was && wasOutcome(ver, keys);
     const when = spot("when");
     const onlyGo = Boolean(o.go) && !o.text && !hasMessage;
     const tag = type !== "other" && h("span", { class: `fm-tag is-${type}`, text: T.type[type] || type });
@@ -1211,18 +1808,23 @@
     const text = o.text ? editable("span", { class: "fm-text fm-split" }, o.text, spot("text"), true) : null;
     const textEl = text && (text.nodeType === 11 ? text.firstElementChild : text); // with a note, its undo after it
     const inline = Boolean(text) && Boolean(tag || whenText) && textEl.querySelectorAll(".fm-line").length <= 1;
-    const say = [whenText, inline && whenText && " ", inline && text, onlyGo && goTo(o.go)].filter(Boolean);
+    const tags = [ver && verTag(ver.ver), at && o.unbuilt === true && h("span", { class: "fm-tag is-unbuilt", text: T.unbuilt })];
+    const say = [whenText, inline && whenText && " ", inline && text, onlyGo && goTo(o.go), ...tags].filter(Boolean);
     const top = [tag, say.length > 0 && h("span", { class: "fm-oc-say" }, say)].filter(Boolean);
     const under = [
       !inline && text,
+      was("type", "when", "text"),
       hasMessage && h("div", { class: "fm-said" },
         editable("q", { class: "fm-msg" }, o.message, spot("message")),
         o.show != null ? h("span", { class: "fm-ref", text: o.show }) : !none && h("span", { class: "fm-where", text: T.toast })),
+      was("message", "show"),
       !onlyGo && o.go && goTo(o.go),
-      notes(o, named ? (more) => at(Object.assign({ outcome: o.id }, more)) : null),
+      was("go"),
+      at && notes(o, named ? (more) => at(Object.assign({ outcome: o.id }, more)) : null),
       o.how && h("span", { class: "fm-how" }, h("span", { class: "fm-k", text: T.how }), o.how),
+      was("how"),
     ].flat().filter(Boolean);
-    return h("li", { class: "fm-oc", title: placesOf(o.from) },
+    return h("li", { class: ver ? `fm-oc is-ver-${ver.ver}` : "fm-oc", title: placesOf(o.from) },
       top.length > 0 && h("div", { class: "fm-oc-top" }, top),
       under.length > 0 && h("div", { class: top.length ? "fm-oc-under" : "fm-oc-under is-alone" }, under));
   }
@@ -1230,41 +1832,48 @@
   // ---------- page ----------
 
   function render(id, wantedState) {
-    const def = screens.get(id);
+    const def = defOf(id);
     if (!def) return;
     const opening = !current; // the first screen this page shows
-    const sameScreen = Boolean(current) && current.id === id;
+    const sameScreen = Boolean(current) && current.id === id && current.version === atVersion;
     const state = stateOf(def, wantedState);
     if (editing) finishEdit(false); // a text being changed keeps what was typed
     if (current) current.stop();
-    if (island && island.place.screen !== id) closeIsland(true); // another screen: the talk box closes
+    // Another screen, or one that takes no notes: the talk box closes; on one that doesn't, no
+    // number is being added either.
+    if (island && (island.place.screen !== id || !canNote(id))) closeIsland(true);
+    if (adding && !canNote(id)) setAdding(false);
 
     const device = deviceOf(def);
     if (device === "none") { renderSpecOnly(id, def, opening, sameScreen); return; }
     const root = h("div", { class: "fm-screen" });
     root.innerHTML = def.html || "";
-    const want = wantParts(def);
-    // The boxes around parts with a `want` of their own sit in the badges' layer, not on the
-    // parts: a change inside root would make the MutationObserver place the badges again, and the
-    // layer hides with the badges (a walk, Live). First in it, so the badges cover them.
-    const outlines = want.own.size > 0 ? h("div", { class: "fm-outlines" }) : null;
+    const taken = isDeletedScreen(id); // the version took it out: as it was, faint (fermata.css)
+    const colors = partColors(id, def);
+    // The boxes around parts the version added or changed, or with a `want` or an `unbuilt` of
+    // their own, sit in the badges' layer, not on the parts: a change inside root would make the
+    // MutationObserver place the badges again, and the layer hides with the badges (a walk, Live).
+    // First in it, so the badges cover them.
+    const outlines = Array.from(colors.values()).some((color) => color.box) ? h("div", { class: "fm-outlines" }) : null;
     const layer = h("div", { class: "fm-badges", "aria-hidden": "true" }, outlines);
     const toastBox = h("div", { class: "fm-toast", role: "status" });
-    const frame = h("div", { class: `fm-device is-${device}` }, root, layer, toastBox);
+    const frame = h("div", { class: `fm-device is-${device}${taken ? " is-ver-del" : ""}` }, root, layer, toastBox);
     const keys = stateKeys(def);
     const stateRow = keys.length > 1 && h("div", { class: "fm-states" }, keys.map((key) =>
       h("button", { type: "button", class: "fm-state", "data-state": key, text: String(def.states[key]) })));
-    const appUrl = appAddress(def);
-    // The button that adds a number, last; none in look mode, where nothing is pressed.
-    const adder = NOTES_ON && h("button", { type: "button", class: "fm-add", title: T.addNumber, "aria-label": T.addNumber, "aria-pressed": "false" },
+    const appUrl = canNote(id) ? appAddress(def) : null;
+    // The button that adds a number, last; none where no note goes, nor in look mode, where nothing
+    // is pressed.
+    const adder = canNote(id) && h("button", { type: "button", class: "fm-add", title: T.addNumber, "aria-label": T.addNumber, "aria-pressed": "false" },
       h("span", { text: "+" }));
     // A desktop's wireframe shown smaller beside the spec: how much of its size it shows, before
     // the button that adds a number; pressed, at its own size above the spec, and back (layOut).
     // None in look mode, which shows it at its own size.
     const zoomer = !LOOK && device === "desktop" && h("button", { type: "button", class: "fm-zoom", hidden: true });
-    // The toolbar: Spec | Live, then the states, then the button that adds a number; none with
-    // none of them. Live shows the app's address to open where the states were.
-    const tools = (appUrl || stateRow || adder) && h("div", { class: "fm-tools" },
+    // The toolbar: Spec | Live, then the states, then the button that adds a number; in look mode
+    // none without states, else as high with none of them, so the device stays where it is from a
+    // version to another. Live shows the app's address to open where the states were.
+    const tools = (!LOOK || stateRow) && h("div", { class: "fm-tools" },
       appUrl && h("div", { class: "fm-switch" }, ["spec", "live"].map((view) =>
         h("button", { type: "button", class: "fm-view", "data-view": view, text: T[view] }))),
       stateRow,
@@ -1277,6 +1886,7 @@
 
     const s = {
       id, def, state, root, layer, toastBox, page, stage, frame, appUrl, spec, adder, zoomer,
+      version: atVersion, // the version of the spec it is a screen of, null without versions
       layout: "", // how the spec stands to the device (layOut)
       folded: false, // whether it is folded there now (layOut)
       zoom: 1,    // how much of its size a desktop's wireframe shows (layOut)
@@ -1286,9 +1896,9 @@
       due: null,     // the part to bring into view once its badge is placed (showBoth)
       keys: sortedKeys(def.items || {}),
       badges: new Map(),
-      want,     // the numbers of the parts with a `want` (wantParts)
-      rough: roughParts(def), // the numbers of the parts whose row isn't whole yet
-      outlines, // the boxes around those with their own, or null
+      colors,   // what each part's number and box look like (partColors)
+      rough: taken ? new Set() : roughParts(def), // the numbers of the parts whose row isn't whole yet
+      outlines, // the boxes around those with one, or null
       outcomes: indexOutcomes(id, def),
       raf: 0,
       toastTimer: 0,
@@ -1363,6 +1973,18 @@
       });
     }
 
+    if (!LOOK) {
+      // With the pointer on a sample value (wf-sample), the device's tooltip says it is one. Not the
+      // value's own: a change inside root would make the MutationObserver place the badges again.
+      // Heard on the way down, so an event stopped in the screen, as while adding a number, counts.
+      frame.addEventListener("pointerover", (event) => {
+        const el = event.target instanceof Element && root.contains(event.target) ? event.target.closest(".wf-sample") : null;
+        if (el && root.contains(el)) frame.title = T.sample;
+        else frame.removeAttribute("title");
+      }, true);
+      frame.addEventListener("pointerleave", () => frame.removeAttribute("title"));
+    }
+
     markPick(s);
     mount(s, opening, sameScreen);
 
@@ -1393,7 +2015,7 @@
     const toastBox = h("div", { class: "fm-toast", role: "status" });
     const spec = renderSpec(id, def);
     const page = h("main", { class: "fm-page is-none" }, spec, toastBox);
-    const s = { id, def, state: null, root: null, toastBox, page, spec, going: new Map(), raf: 0, toastTimer: 0, hot: null, hotTimer: 0 };
+    const s = { id, def, state: null, version: atVersion, root: null, toastBox, page, spec, colors: partColors(id, def), going: new Map(), raf: 0, toastTimer: 0, hot: null, hotTimer: 0 };
     s.schedule = () => { if (!s.raf) s.raf = nextFrame(() => placeBadges(s)); };
     s.stop = () => {
       cancelFrame(s.raf);
@@ -1406,69 +2028,141 @@
 
   // ---------- the overview: the spec as a whole ----------
 
-  // A screen's planned changes (`want`: its own, its outcomes', its parts' and their outcomes') and
-  // its questions (`unsure`), in the spec's order, as check.mjs counts them: a want once for the
-  // screen, part or outcome it is on, a question each. Each { n, name, when, texts | text, risky }:
-  // n, the part's number (null for the screen's own), its name, and the outcome's `when`.
-  function notesOf(def) {
+  // A screen's planned changes (`want`: its own, its outcomes', its parts' and their outcomes'), what
+  // is confirmed and still to be built of it (`unbuilt`, on the same, and versions.js's: leftOver)
+  // and its questions (`unsure`), in the spec's order, as check.mjs counts them: a want or an unbuilt
+  // once for the screen, part or outcome it is on, a question each. Each { n, name, when,
+  // texts | text, risky }: n, the part's number (null for the screen's own), its name, and the
+  // outcome's `when`; an unbuilt of `true` has no texts. Of a screen the version doesn't have, only
+  // what is still to be built.
+  function notesOf(sid) {
+    const def = screens.get(sid) || {};
     const wants = [];
+    const unbuilts = [];
     const asks = [];
     const take = (owner, n, name) => {
       const add = (o, when) => {
         if (hasWant(o)) wants.push({ n, name, when, texts: listOf(o.want) });
+        if (hasUnbuilt(o)) unbuilts.push({ n, name, when, texts: listOf(o.unbuilt) });
         for (const q of questionsOf(o.unsure)) asks.push({ n, name, when, text: q.text, risky: q.risky });
       };
       add(owner, null);
-      for (const o of byCase(Array.isArray(owner.outcomes) ? owner.outcomes.filter(Boolean) : [])) add(o, o.when || null);
+      for (const o of byCase(outcomesOf(owner))) add(o, o.when || null);
     };
     take(def, null, null);
+    for (const text of leftOver(sid)) unbuilts.push({ n: null, name: null, when: null, texts: [text] });
     const items = def.items || {};
     for (const n of sortedKeys(items)) take(items[n] || {}, n, (items[n] || {}).name || null);
-    return { wants, asks };
+    return { wants, unbuilts, asks };
   }
 
-  // The overview: the spec's title, and on a line under it how many screens, planned changes and
-  // questions it has and when it last changed; the planned changes, and the questions, the risky
-  // ones first, by screen, each a link to its screen that brings its part into view there; and a
-  // table of every screen, its id a link to it. Its texts a sentence a line, as the spec's.
+  // The parts of a screen the version added, changed or took out, in the table's order, each
+  // { n, name, diff } (verOf's); none of a screen it added or took out whole.
+  function changedParts(sid, diff) {
+    if (diff.whole) return [];
+    const items = screens.get(sid).items || {};
+    const gone = (after) => diff.gone.filter((part) => part.after === after).map(({ n, item }) => ({ n, name: item.name, diff: TAKEN_OUT }));
+    return gone(null).concat(sortedKeys(items).flatMap((n) => (diff.parts.has(n) ? [{ n, name: (items[n] || {}).name, diff: diff.parts.get(n) }] : []).concat(gone(n))));
+  }
+
+  // What the version changed of a part, or of a screen's own (ownDiff), in a few words: the names of
+  // its fields, and the cases of its outcomes (`when`, for one of no case); then what it was called.
+  function changedWords({ was, name, fields, outcomes }) {
+    const cases = outcomes ? byCase(Array.from(outcomes.of.keys()).filter((o) => outcomes.of.get(o)).concat(outcomes.gone)) : [];
+    const words = Object.keys(fields || {}).map((key) => T[key === "desc" || key === "purpose" ? "what" : key])
+      .concat(cases.map((o) => T.type[o.type || "other"] || flat(o.when)));
+    return [
+      words.some(Boolean) && h("span", { class: "fm-ov-of", text: Array.from(new Set(words.filter(Boolean))).join(" · ") }),
+      name && flat(was.name) && wasText(flat(was.name)),
+    ];
+  }
+
+  // The overview: the spec's title, and on a line under it how many screens, changes in the version,
+  // changes confirmed and not built, planned ones and questions it has and when it last changed;
+  // what the version changed, under its note, by screen; what is confirmed and not built, the
+  // planned changes, and the questions, the risky ones first, by screen; each a link to its screen
+  // that brings its part into view there; and a table of every screen, its id a link to it, those
+  // the version took out among them. Its texts a sentence a line, as the spec's.
   function renderOverview() {
-    const all = Array.from(screens, ([sid, def]) => ({ sid, def, ...notesOf(def) }));
+    const version = versionsData && versionList().find((v) => v.version === atVersion);
+    // With them, the screens only versions.js names, to say what is still to be built of them.
+    const loose = Array.from(new Set(leftOvers().map((x) => x.screen))).filter((sid) => !defOf(sid));
+    const all = listedScreens().concat(loose).map((sid) => ({ sid, def: defOf(sid), diff: diffOf(sid), ...notesOf(sid) }));
+    const changed = all.filter((x) => x.def && x.diff && x.diff.ver).map((x) => ({ ...x, parts: changedParts(x.sid, x.diff) }));
+    const undone = all.filter((x) => x.unbuilts.length);
     const wanted = all.filter((x) => x.wants.length);
     const asked = all.filter((x) => x.asks.length);
-    const wantCount = wanted.reduce((sum, x) => sum + x.wants.length, 0);
-    const askCount = asked.reduce((sum, x) => sum + x.asks.length, 0);
-    const latest = all.map((x) => x.def.updated).filter((d) => typeof d === "string" && d).sort().pop();
-    const meta = [T.count.screens(all.length), wantCount && T.count.want(wantCount), askCount && T.count.unsure(askCount), latest].filter(Boolean).join(" · ");
-    const idLink = (sid, def) => h("a", { class: "fm-ov-id", href: hashFor(sid), "data-screen": sid, "aria-label": [sid, def && def.name].filter(Boolean).join(" ") || null, text: sid });
+    const sum = (list, of) => list.reduce((total, x) => total + of(x), 0);
+    // A screen it added or took out is one change; one it changed, its own and each of its parts'.
+    const changeCount = sum(changed, ({ diff, parts }) => Math.max(1, (diff.own && diff.own.ver ? 1 : 0) + parts.length));
+    const undoneCount = sum(undone, (x) => x.unbuilts.length);
+    const wantCount = sum(wanted, (x) => x.wants.length);
+    const askCount = sum(asked, (x) => x.asks.length);
+    const latest = version ? version.updated : latestOf(all.map((x) => x.def.updated));
+    const meta = [
+      T.count.screens(screens.size), changeCount && T.count.changes(changeCount), undoneCount && T.count.unbuilt(undoneCount),
+      wantCount && T.count.want(wantCount), askCount && T.count.unsure(askCount), latest,
+    ].filter(Boolean).join(" · ");
+    const idLink = (sid, def) => (def ? h("a", { class: "fm-ov-id", href: hashFor(sid), "data-screen": sid, "aria-label": [sid, def.name].filter(Boolean).join(" ") || null, text: sid })
+      : h("span", { class: "fm-ov-id", text: sid }));
+    // A screen's name; one the version took out, struck through, and its tag.
+    const nameOf = (sid, def) => (isDeletedScreen(sid) ? [def.name && h("del", { text: def.name }), verTag("del")] : def.name || "");
     const said = (text, today) => markLines(h("span", { class: "fm-ov-text fm-split" }, linesOf(placesIn(text).shown, today)));
-    // One planned change or question: its part's number and name, and its outcome's `when`, then
-    // its text; the screen's own, its text alone.
-    const item = (sid, x, kind) => h("li", null, h("a", { class: "fm-ov-item", href: hashFor(sid), "data-screen": sid, "data-part": x.n },
-      h("span", { class: "fm-ov-where" },
-        x.n != null && h("span", { class: ["fm-num", kind === "want" ? "is-want" : "is-open", x.risky && "is-risky"].filter(Boolean).join(" "), text: x.n }),
-        x.name && h("span", { class: "fm-ov-part", text: x.name }),
-        x.when && h("span", { class: "fm-ov-when", text: x.when })),
-      kind === "want" ? h("span", { class: "fm-ov-texts" }, x.texts.map((t) => said(t, true))) : said(x.text, true)));
+    const group = (sid, def, more, lines) => h("div", { class: "fm-ov-group" },
+      h("h3", { class: isDeletedScreen(sid) ? "fm-ov-screen is-ver-del" : "fm-ov-screen" }, idLink(sid, def),
+        def && (def.name || isDeletedScreen(sid)) ? h("span", { class: "fm-ov-name" }, nameOf(sid, def)) : null, more),
+      lines.length > 0 && h("ul", { class: "fm-ov-list" }, lines));
+    // A line of a screen's: on the left what it is about, and beside it what there is to say. n: the
+    // part to bring into view there.
+    const line = (sid, n, where, texts) => h("li", null, h(defOf(sid) ? "a" : "div", { class: "fm-ov-item", href: defOf(sid) && hashFor(sid), "data-screen": sid, "data-part": n },
+      h("span", { class: "fm-ov-where" }, where), texts));
+    // A part the version changed: its number and name, then its tag and what changed of it. One it
+    // took out has no row by its number (goneRow).
+    const change = (sid, { n, name, diff }) => (diff.ver === "del"
+      ? line(sid, null, [h("span", { class: "fm-del-num", text: n }), name && h("del", { class: "fm-ov-part", text: name })], h("span", { class: "fm-ov-texts" }, verTag("del")))
+      : line(sid, n, [h("span", { class: `fm-num is-ver-${diff.ver}`, text: n }), name && h("span", { class: "fm-ov-part", text: name })],
+        h("span", { class: "fm-ov-texts" }, verTag(diff.ver), changedWords(diff))));
+    // One change confirmed and not built, planned change or question: its part's number and name, and
+    // its outcome's `when`, then its text; the screen's own, its text alone.
+    const NUMS = { unbuilt: "is-unbuilt", want: "is-want", unsure: "is-open" };
+    const item = (sid, x, kind) => line(sid, x.n, [
+      x.n != null && h("span", { class: ["fm-num", NUMS[kind], x.risky && "is-risky"].filter(Boolean).join(" "), text: x.n }),
+      x.name && h("span", { class: "fm-ov-part", text: x.name }),
+      x.when && h("span", { class: "fm-ov-when", text: x.when }),
+    ], kind === "unsure" ? said(x.text, true) : h("span", { class: "fm-ov-texts" }, x.texts.map((t) => said(t, true))));
+    // A screen that is itself still to be built, with no more to say of it: its tag after its name.
+    const isBare = (x, kind) => kind === "unbuilt" && x.n == null && !x.when && !x.texts.length;
     const part = (title, groups, kind) => groups.length > 0 && h("section", { class: "fm-ov-section" },
       h("h2", { text: title }),
-      groups.map(({ sid, def, wants, asks }) => h("div", { class: "fm-ov-group" },
-        h("h3", { class: "fm-ov-screen" }, idLink(sid, def), def.name ? h("span", { class: "fm-ov-name", text: def.name }) : null),
-        h("ul", { class: "fm-ov-list" }, (kind === "want" ? wants : asks.slice().sort((a, b) => Number(b.risky) - Number(a.risky))).map((x) => item(sid, x, kind))))));
+      groups.map(({ sid, def, unbuilts, wants, asks }) => {
+        const list = kind === "unbuilt" ? unbuilts : kind === "want" ? wants : asks.slice().sort((a, b) => Number(b.risky) - Number(a.risky));
+        return group(sid, def, list.some((x) => isBare(x, kind)) && h("span", { class: "fm-tag is-unbuilt", text: T.unbuilt }),
+          list.filter((x) => !isBare(x, kind)).map((x) => item(sid, x, kind)));
+      }));
     // Its first sentence, as the spec shows it.
     const first = (text) => (textOf(text) === null ? "" : linesOf(text)[0]);
     const count = (n) => h("td", { class: "fm-ov-n", text: n ? String(n) : "" });
-    const rows = all.map(({ sid, def, wants, asks }) => h("tr", { "data-screen": sid, class: isSkeleton(def) ? "is-rough" : null },
+    const rows = all.filter((x) => x.def).map(({ sid, def, unbuilts, wants, asks }) => h("tr", {
+      "data-screen": sid, class: [isSkeleton(def) && "is-rough", isDeletedScreen(sid) && "is-ver-del"].filter(Boolean).join(" ") || null,
+    },
       h("td", null, idLink(sid, def)),
-      h("td", { class: "fm-ov-name" }, h("div", { text: def.name || "" })),
+      h("td", { class: "fm-ov-name" }, h("div", null, nameOf(sid, def))),
       h("td", { class: "fm-ov-what" }, h("div", null, first(def.purpose))),
       count(Object.keys(def.items || {}).length),
+      undoneCount > 0 && count(unbuilts.length),
       count(wants.length),
       count(asks.length),
-      h("td", { class: "fm-ov-ver", text: [def.version != null && `v${def.version}`, def.updated].filter(Boolean).join(" · ") })));
+      // With versions.js the date alone, as in the screen's head.
+      h("td", { class: "fm-ov-ver", text: [!versionsData && def.version != null && `v${def.version}`, def.updated].filter(Boolean).join(" · ") })));
     return h("main", { class: "fm-overview" },
       h("header", { class: "fm-ov-head" },
         h("h1", { text: document.title.trim() || T.screenList }),
         h("p", { class: "fm-ov-meta", text: meta })),
+      changed.length > 0 && h("section", { class: "fm-ov-section" },
+        h("h2", { text: T.verChanges(atVersion) }),
+        version.note && h("p", { class: "fm-ov-note", text: version.note }),
+        changed.map(({ sid, def, diff, parts }) => group(sid, def, diff.ver !== "del" && [verTag(diff.ver), diff.own && changedWords(diff.own)], parts.map((x) => change(sid, x))))),
+      part(T.unbuilt, undone, "unbuilt"),
       part(T.want, wanted, "want"),
       part(T.unsure, asked, "unsure"),
       h("section", { class: "fm-ov-section" },
@@ -1476,8 +2170,9 @@
         h("table", { class: "fm-ov-table" },
           h("thead", null, h("tr", null,
             h("th", { text: "ID" }), h("th", { text: T.screen }), h("th", { text: T.what }),
-            h("th", { class: "fm-ov-n", text: T.parts }), h("th", { class: "fm-ov-n", text: T.want }),
-            h("th", { class: "fm-ov-n", text: T.unsure }), h("th", { text: T.version }))),
+            h("th", { class: "fm-ov-n", text: T.parts }), undoneCount > 0 && h("th", { class: "fm-ov-n", text: T.unbuilt }),
+            h("th", { class: "fm-ov-n", text: T.want }), h("th", { class: "fm-ov-n", text: T.unsure }),
+            h("th", { text: versionsData ? T.updated : T.version }))),
           h("tbody", null, rows))));
   }
 
@@ -1516,7 +2211,7 @@
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const line = target.closest("[data-screen]");
       const sid = line && line.getAttribute("data-screen");
-      if (!sid || !screens.has(sid)) return;
+      if (!sid || !defOf(sid)) return;
       event.preventDefault();
       const n = line.getAttribute("data-part");
       go(sid);
@@ -1891,8 +2586,9 @@
 
   // As the spec scrolls in its pane, where it is read, or, on its way somewhere, will be: the block
   // at the top of what shows of it, part n's or the screen's own (n null), and how much of its
-  // height is above that; null at the spec's start. Once it stops, that goes with the page in the
-  // browser's history too, as the browser keeps how far a window is scrolled: Back and a reload
+  // height is above that; null at the spec's start. A part the version took out has no number to be
+  // found by (goneRow): the one after it, not reached yet. Once it stops, that goes with the page in
+  // the browser's history too, as the browser keeps how far a window is scrolled: Back and a reload
   // (serve.mjs --done) read on there.
   let keeping = 0;
   function keepReading(s) {
@@ -1900,7 +2596,7 @@
     if (s.folded || pane === document.documentElement) return;
     const to = goingTo(s, pane).top;
     const top = shownIn(pane).top + to - pane.scrollTop;
-    const at = Array.from(s.spec.querySelectorAll(".fm-own, .fm-table > .fm-row"), (el) => ({ el, r: el.getBoundingClientRect() })).find(({ r }) => r.bottom > top);
+    const at = Array.from(s.spec.querySelectorAll(".fm-own, .fm-table > .fm-row[data-row]"), (el) => ({ el, r: el.getBoundingClientRect() })).find(({ r }) => r.bottom > top);
     s.readAt = to >= 1 && at ? { n: at.el.getAttribute("data-row"), above: (top - at.r.top) / at.r.height } : null;
     clearTimeout(keeping);
     keeping = setTimeout(() => {
@@ -1969,21 +2665,22 @@
     }
 
     // Read phase: every number in use, and the first visible element for each; and the box of
-    // each visible element of a part with a `want` of its own, and of the part picked, every row
-    // of a list included. Each box where it is in the badges' layer (inLayer).
+    // each visible element of a part with one (partColors), and of the part picked, every row of a
+    // list included. Each box where it is in the badges' layer (inLayer).
     const base = s.layer.getBoundingClientRect();
     const local = inLayer(s, base);
     const numbers = new Set(s.keys);
     const first = new Map();
     const owned = [];
     const picked = [];
+    const color = (n) => s.colors.get(n) || NO_COLOR;
     for (const el of s.root.querySelectorAll("[data-n]")) {
       const n = el.getAttribute("data-n");
       numbers.add(n);
       const visible = el.getClientRects().length > 0;
       if (!first.has(n) && visible) first.set(n, el);
-      if (visible && s.want.own.has(n)) owned.push({ r: local(el.getBoundingClientRect()) });
-      if (visible && n === s.pick) picked.push({ r: local(el.getBoundingClientRect()) });
+      if (visible && color(n).box) owned.push({ r: local(el.getBoundingClientRect()), kind: color(n).box });
+      if (visible && n === s.pick) picked.push({ r: local(el.getBoundingClientRect()), kind: "fm-pick" });
     }
     const screen = local(s.root.getBoundingClientRect());
     const pad = getComputedStyle(s.root);
@@ -2063,17 +2760,17 @@
 
     // Write phase. The boxes of the part picked go after the others, further out, and under the
     // badges; made the first time a part is picked.
-    if (s.outlines) drawBoxes(s.outlines, owned, "fm-outline");
+    if (s.outlines) drawBoxes(s.outlines, owned);
     if (picked.length && !s.picks) {
       s.picks = h("div", { class: "fm-picks" });
       if (s.outlines) s.outlines.after(s.picks);
       else s.layer.prepend(s.picks);
     }
-    if (s.picks) drawBoxes(s.picks, picked, "fm-pick");
+    if (s.picks) drawBoxes(s.picks, picked);
     for (const spot of spots) {
       let badge = s.badges.get(spot.n);
       if (!badge) {
-        badge = h("span", { class: ["fm-badge", s.want.on.has(spot.n) && "is-want", s.rough.has(spot.n) && "is-rough"].filter(Boolean).join(" "), text: spot.n });
+        badge = h("span", { class: ["fm-badge", color(spot.n).num, s.rough.has(spot.n) && "is-rough"].filter(Boolean).join(" "), text: spot.n });
         s.badges.set(spot.n, badge);
         s.layer.append(badge);
       }
@@ -2094,14 +2791,15 @@
     if (LOOK) document.documentElement.setAttribute("data-fm-height", String(height));
   }
 
-  // One box of the given class per element, at its place in the layer (inLayer); fermata.css
-  // draws the border a little outside it: for an outline, solid in the page's color, for a `want`;
-  // for the part picked, in ink, further out. Boxes are reused, so a list redrawn by setup only
-  // moves them.
-  function drawBoxes(box, rects, kind) {
+  // One box per element, of its class (kind), at its place in the layer (inLayer); fermata.css
+  // draws the border a little outside it: for an outline, solid, in the color of what the version
+  // did, of a `want` (the page's) or of an `unbuilt`; for the part picked, in ink, further out.
+  // Boxes are reused, so a list redrawn by setup only moves them.
+  function drawBoxes(box, rects) {
     while (box.childElementCount > rects.length) box.lastElementChild.remove();
-    while (box.childElementCount < rects.length) box.append(h("span", { class: kind }));
-    rects.forEach(({ r }, i) => {
+    while (box.childElementCount < rects.length) box.append(h("span"));
+    rects.forEach(({ r, kind }, i) => {
+      box.children[i].className = kind;
       const { style } = box.children[i];
       style.left = `${r.left}px`;
       style.top = `${r.top}px`;
@@ -2151,6 +2849,7 @@
   // screen's id for the screen; a number to add (dashed) for it. The number picked already, pressed
   // again, lets it go and closes the box; so does Esc, unless it ends a change to a text. A number
   // in the table and the screen's id, in focus, are pressed with Enter or Space too (opensTalk).
+  // On a screen that takes no notes (canNote) no talk box opens, so its id does nothing.
   // Not in look mode: nothing there is pressed but the screen's own parts.
   function listenForPicks() {
     document.addEventListener("click", (event) => {
@@ -2169,6 +2868,7 @@
       }
       const id = target.closest(".fm-head .fm-id");
       if (id && s.spec.contains(id)) {
+        if (!canNote(s.id)) return;
         if (s.pick != null) pick(s, null);
         toggleIsland(s, { screen: s.id });
         return;
@@ -2206,13 +2906,17 @@
   }
 
   // Part n pressed: its badge, its number in the table (row), or, adding a number, its element.
-  // Picks it, opens the talk box for it and shows its row, of a spec folded too; picked already,
-  // lets it go.
+  // Picks it, opens the talk box for it, where the screen takes notes, and shows its row, of a spec
+  // folded too; picked already, lets it go.
   function pressPart(s, n, row) {
-    if (n === s.pick) { closeIsland(); return; }
+    if (n === s.pick) {
+      if (island) closeIsland();
+      else pick(s, null);
+      return;
+    }
     if (s.folded) fold(s, false);
     pick(s, n);
-    openIsland({ screen: s.id, part: n });
+    if (canNote(s.id)) openIsland({ screen: s.id, part: n });
     showBoth(s, n, row);
   }
 
@@ -2335,7 +3039,8 @@
     const { o, siblings } = hit;
     const hasMessage = o.message != null && o.message !== "";
     const message = hasMessage ? fill(String(o.message), values) : "";
-    const leaving = Boolean(o.go && screens.has(o.go));
+    // A screen the version took out still moves to the others it did.
+    const leaving = Boolean(o.go && (screens.has(o.go) || (isDeletedScreen(s.id) && deletedScreens.has(o.go))));
 
     // Outcomes of one item are alternatives: clear the slots the others use.
     for (const other of siblings) {
@@ -2468,7 +3173,8 @@
     cool();
   }
 
-  // serve.mjs --show sends { screen, n } to every open page: go there, and point at n.
+  // serve.mjs --show sends { screen, n } to every open page: go there, in the spec as it is now
+  // whichever version is on the page, and point at n.
   // A screen this page doesn't have is ignored. serve.mjs --done sends { reload: true }; a memo
   // sent, or an answer --reply gave one, { talk: entry }; --notes or --wait that printed notes,
   // how far the agent has read them, { read: id }. A memo this page knows nothing of, as one sent
@@ -2507,8 +3213,12 @@
       skip = null;
       if (skipping && event.lastEventId === skipping) return;
       const id = ask && typeof ask.screen === "string" ? ask.screen : "";
-      if (!screens.has(id)) return;
-      if (!current || current.id !== id) go(id);
+      if (!liveScreens.has(id)) return;
+      if (!atLatest()) {
+        useVersion(versionsData.current.version);
+        syncNav();
+        go(id);
+      } else if (!current || current.id !== id) go(id);
       if (ask.n != null && ask.n !== "") spotlight(current, String(ask.n));
     };
   }
@@ -2559,9 +3269,10 @@
   const tidyText = (text) => Array.from(String(text).replace(/\s+/g, " ").trim()).slice(0, NOTE_CHARS).join("");
 
   // A place on a screen (part null: the screen's own), or null where a note can't go: in look
-  // mode, or with an id or number serve.mjs wouldn't take.
+  // mode, on a version kept before or a screen taken out (canNote), or with an id or number
+  // serve.mjs wouldn't take.
   function notePlace(screen, part, more) {
-    if (!NOTES_ON || !NOTE_SCREEN.test(screen) || (part != null && !NOTE_PART.test(String(part)))) return null;
+    if (!canNote(screen) || !NOTE_SCREEN.test(screen) || (part != null && !NOTE_PART.test(String(part)))) return null;
     return Object.assign({ screen }, part == null ? {} : { part: String(part) }, more);
   }
 
@@ -2571,9 +3282,10 @@
   // An outcome of a screen's own (owner: the screen) or of a part's, by its id, or undefined.
   const outcomeIn = (owner, oid) => (Array.isArray(owner.outcomes) ? owner.outcomes : []).find((x) => x && x.id === oid);
 
-  // The spec's text at a place, or null when the spec has none there.
+  // The spec's text at a place, or null when the spec has none there. Notes are on the spec as it is
+  // now, whichever version is on the page.
   function textAt(p) {
-    const def = screens.get(p.screen);
+    const def = liveScreens.get(p.screen);
     if (!def) return null;
     if (p.part == null) {
       if (p.outcome != null) {
@@ -2596,7 +3308,7 @@
   // The questions (`unsure`) at a place: the screen's own, a part's or an outcome's (a part's or
   // the screen's own); none where the spec has no such place.
   function questionsAt(p) {
-    const def = screens.get(p.screen);
+    const def = liveScreens.get(p.screen);
     if (!def) return [];
     let owner = def;
     if (p.part != null) {
@@ -2614,7 +3326,7 @@
   function hasPlace(p) {
     if (p.question != null) return questionsAt(p).some((q) => q.text === p.question);
     if (p.memo == null) return textAt(p) !== null;
-    const def = screens.get(p.screen);
+    const def = liveScreens.get(p.screen);
     return Boolean(def) && (p.part == null || Object.prototype.hasOwnProperty.call(def.items || {}, p.part));
   }
 
@@ -3118,10 +3830,10 @@
   // answers (by case, as byCase), the answers to its own questions, a part's example's lines, then
   // its memo; answers in the order of their questions.
   function orderedDrafts() {
-    const order = Array.from(screens.keys());
+    const order = Array.from(liveScreens.keys());
     const groups = (n) => (n.part == null ? ["name", "purpose"].concat(SCREEN_LINES) : ["name"].concat(LINES));
     const rank = (n) => {
-      const def = screens.get(n.screen) || {};
+      const def = liveScreens.get(n.screen) || {};
       const owner = n.part == null ? def : (def.items && def.items[n.part]) || {};
       const outcome = n.outcome == null ? -1 : byCase(Array.isArray(owner.outcomes) ? owner.outcomes : []).findIndex((o) => o && o.id === n.outcome);
       const answer = n.question != null;
@@ -3326,7 +4038,7 @@
     "focus", "blur", "focusin", "focusout", "keydown", "keyup", "keypress", "input", "change", "submit"];
   const ADD_KEEP = new Set(["click", "dblclick", "auxclick", "contextmenu", "mousedown", "mouseup", "pointerdown", "pointerup", "keydown", "keypress", "submit"]);
 
-  const hasPart = (screen, n) => Object.prototype.hasOwnProperty.call(((screens.get(screen) || {}).items) || {}, String(n));
+  const hasPart = (screen, n) => Object.prototype.hasOwnProperty.call(((liveScreens.get(screen) || {}).items) || {}, String(n));
   // One place as a string, to tell places apart.
   const placeId = (p) => `${p.screen}\n${p.part != null ? p.part : !p.add ? "" : p.add.n != null ? `+${p.add.n}` : `@${p.add.at.join(",")}`}`;
   // The ids of the memos the AI isn't done with yet.
@@ -3369,11 +4081,12 @@
   // element outwards, each a chip that moves the number there; the one it is on now pressed, and
   // one with a number, or a number to add, of its own as that number, not to be pressed.
   function islandHead(place, steps) {
-    const def = screens.get(place.screen) || {};
+    const def = liveScreens.get(place.screen) || {};
     if (place.part != null) {
       const item = (def.items || {})[place.part] || {};
       const rough = current && current.rough ? current.rough.has(place.part) : false;
-      return [h("span", { class: ["fm-num", wantOn(item) && "is-want", rough && "is-rough"].filter(Boolean).join(" "), text: place.part }),
+      const color = (current && current.colors.get(place.part)) || NO_COLOR;
+      return [h("span", { class: ["fm-num", color.num, rough && "is-rough"].filter(Boolean).join(" "), text: place.part }),
         item.name && h("span", { class: "fm-ask-name", text: item.name })];
     }
     if (place.add && place.add.n != null) {
@@ -3733,7 +4446,7 @@
     if (place) delete place.el;
     const fresh = Array.from(unsent.values()).concat(island && unsentAdd(island.place) ? [place] : []);
     const taken = [];
-    for (const id of screens.keys()) for (const p of pendingAdds(id)) if (p.add.n != null) taken.push([id, String(p.add.n)]);
+    for (const id of liveScreens.keys()) for (const p of pendingAdds(id)) if (p.add.n != null) taken.push([id, String(p.add.n)]);
     if (place && place.add && place.add.n != null) taken.push([place.screen, String(place.add.n)]);
     try {
       sessionStorage.setItem(ISLAND, JSON.stringify({ place, text: island ? island.field.value : "", adding, typed: closed, unsent: fresh, taken }));
@@ -3753,7 +4466,7 @@
     const taken = (kept && Array.isArray(kept.taken) ? kept.taken : []).filter((pair) => Array.isArray(pair) && typeof pair[0] === "string");
     const takenOn = (screen) => taken.filter((pair) => pair[0] === screen).map((pair) => pair[1]);
     const renamed = new Map(); // a number to add not sent, by its place as kept: as it is now
-    const fresh = (kept && Array.isArray(kept.unsent) ? kept.unsent : []).filter((p) => p && typeof p === "object" && screens.has(p.screen)
+    const fresh = (kept && Array.isArray(kept.unsent) ? kept.unsent : []).filter((p) => p && typeof p === "object" && liveScreens.has(p.screen)
       && p.add && typeof p.add === "object" && /^\d+$/.test(String(p.add.n)) && typeof p.add.path === "string");
     for (const p of fresh.sort((a, b) => Number(a.add.n) - Number(b.add.n))) {
       const n = hasPart(p.screen, p.add.n) ? nextNumber(p.screen, takenOn(p.screen)) : String(p.add.n);
@@ -3771,7 +4484,7 @@
       typed.set(renamed.has(id) ? placeId(renamed.get(id)) : add && hasPart(screen, add[1]) ? `${screen}\n${add[1]}` : id, text);
     }
     const s = current;
-    if (!kept || !s || !s.root && !s.spec) return;
+    if (!kept || !s || !s.root && !s.spec || !canNote(s.id)) return;
     if (kept.adding && s.adder) setAdding(true);
     let place = kept.place && typeof kept.place === "object" && kept.place.screen === s.id ? kept.place : null;
     if (!place) return;
@@ -3849,7 +4562,7 @@
   function nextNumber(id, more) {
     let most = 0;
     const take = (n) => { if (/^\d+$/.test(String(n))) most = Math.max(most, Number(n)); };
-    const def = screens.get(id) || {};
+    const def = liveScreens.get(id) || {};
     Object.keys(def.items || {}).forEach(take);
     const within = current && current.id === id && current.root ? current.root : htmlOf(def);
     for (const el of within.querySelectorAll("[data-n]")) take(el.getAttribute("data-n"));
@@ -4060,9 +4773,10 @@
   // The numbers to add, as the badges are placed: the box's, those written for in a box since
   // closed and not sent, those being sent, and those sent and not done yet, or copied. Each a
   // dashed box round its element and its number on its top right corner, dashed too, in the
-  // page's color; a place pressed, a "+" there. Pressing one opens its talk box.
+  // page's color; a place pressed, a "+" there. Pressing one opens its talk box. None on a screen
+  // that takes no notes: they are on the spec as it is now.
   function drawNews(s, base) {
-    if (!NOTES_ON) return;
+    if (!canNote(s.id)) return;
     const list = pendingAdds(s.id);
     if (island && island.place.add && island.place.screen === s.id && !list.some((p) => placeId(p) === placeId(island.place))) list.push(island.place);
     if (!s.news && !list.length) return;
@@ -4300,6 +5014,7 @@
     ready = true;
     const lang = document.documentElement.lang;
     T = /^ko\b/i.test(lang) ? LABELS.ko : /^zh\b/i.test(lang) ? LABELS.zh : LABELS.en;
+    if (versionsData) useVersion(versionsData.current.version);
     // Only serve.mjs adds these meta tags; look mode doesn't use them.
     const appMeta = metaContent("fermata-app");
     if (!LOOK && /^https?:\/\/[^/\s]/i.test(appMeta)) app = appMeta.replace(/\/+$/, "");
@@ -4318,7 +5033,7 @@
     const wanted = readHash();
     if (atOverview()) {
       showOverview();
-    } else if (screens.has(wanted.id)) {
+    } else if (defOf(wanted.id)) {
       render(wanted.id, wanted.state);
       tidyAddress(wanted.id, wanted.state);
     } else {
@@ -4336,8 +5051,8 @@
     if (atOverview()) { if (!overview && screens.size) showOverview(); return; }
     const wanted = readHash();
     const id = wanted.id || firstId();
-    if (!screens.has(id)) return;
-    const state = stateOf(screens.get(id), wanted.state);
+    if (!defOf(id)) return;
+    const state = stateOf(defOf(id), wanted.state);
     if (!current || current.id !== id || current.state !== state) render(id, state);
     tidyAddress(id, wanted.state);
   });
@@ -4363,20 +5078,42 @@
 
   window.fermata = {
     screen(id, def) {
-      screens.set(String(id), def || {});
+      liveScreens.set(String(id), def || {});
       openCache = null;
       if (!ready) return;
+      if (versionsData) useVersion(atVersion);
       syncNav();
       if (overview) showOverview();
       else if (!current) render(String(id));
     },
     // Loaded from flows.js, before the screens. A later call replaces the earlier one.
     flows(list) {
-      entries = readFlows(list);
+      liveEntries = readFlows(list);
+      if (!atLatest()) return;
+      entries = liveEntries;
       entryIndex = 0;
       featureIndex = 0;
       if (entries && current) pickFlow(current.id, true);
       if (ready) syncNav();
+    },
+    // Loaded from versions.js, which version.mjs writes, after flows.js and before the screens: the
+    // versions of the spec, and, for each kept, what its flows.js and screens' files call in place of
+    // this (`{ const fermata = v; … }`). Look mode shows the spec as it is now.
+    versions(meta) {
+      if (!LOOK) versionsData = readVersions(meta);
+    },
+    _snapshot(version) {
+      const kept = { list: null, screens: new Map() };
+      if (!LOOK) snapshots.set(version, kept);
+      return {
+        screen(id, def) { kept.screens.set(String(id), def || {}); },
+        flows(list) { kept.list = list; },
+        // Screens as an earlier version kept has them.
+        reuse(from, ids) {
+          const { screens: earlier } = snapshots.get(from) || { screens: new Map() };
+          for (const id of ids) if (earlier.has(id)) kept.screens.set(id, earlier.get(id));
+        },
+      };
     },
   };
 })();

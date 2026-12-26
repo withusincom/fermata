@@ -96,8 +96,8 @@ fermata.screen("CLUB-01", {
     const row = (book) => `
       <li class="wf-row">
         <div class="wf-text">
-          <strong>${book.title}</strong>
-          <span class="wf-meta">${book.author} · ${day(book.meets)}</span>
+          <strong class="wf-sample">${book.title}</strong>
+          <span class="wf-meta wf-sample">${book.author} · ${day(book.meets)}</span>
         </div>
         <button type="button" class="wf-button" data-n="4" data-book="${books.indexOf(book)}">Join</button>
       </li>`;
