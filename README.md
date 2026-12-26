@@ -24,7 +24,7 @@ Then ask your agent as you always do, for example `Lock the login after 5 wrong 
 
 A draft took 81 seconds of agent time and $0.45 at the median of 10 recorded runs with Claude Sonnet 5.5. [How it was measured](#measured)
 
-fermata has no telemetry and no hooks: a plain `SKILL.md` plus five scripts. [Privacy](#privacy)
+fermata has no telemetry and no hooks: a plain `SKILL.md` plus six scripts. [Privacy](#privacy)
 
 ## How is it different from plan mode?
 
@@ -56,6 +56,8 @@ This draft is in [`examples/seat-booking-en`](examples/seat-booking-en/fermata/i
 - It looks for the screen where someone runs or controls the work. Only if you say there is none does it show the spec alone, without a wireframe (`JOB-01`, `JOB-02`…).
 - It skips the draft for refactoring and tests, for a label or value you change from A to B (a limit from 3 to 5), or when you tell it to. If the project already has a spec, it brings the spec up to date after such a change.
 - A change to colors or fonts alone can't be shown in a grayscale spec: it tells you in words what it will change and waits for your OK.
+- Each change is a new version of the spec. The page marks what was added, changed and removed, and an earlier version opens as it was ([What you get](#what-you-get)).
+- Confirm a draft and leave the building for later, and the spec marks it Confirmed · Unbuilt until it is built.
 
 Agents load a skill when they judge it fits, so a draft can be missed. To have it every time, add this line to your project's `CLAUDE.md` or `AGENTS.md`:
 
@@ -131,7 +133,7 @@ Install fermata one way only. With a plugin and a copy in `.claude/skills` or `.
 
 ## Works with
 
-fermata is a plain `SKILL.md` plus five scripts, with no hooks, so agents that read Agent Skills can load it.
+fermata is a plain `SKILL.md` plus six scripts, with no hooks, so agents that read Agent Skills can load it.
 
 | Agent | | Notes |
 | --- | --- | --- |
@@ -153,6 +155,7 @@ Ask your agent in your own words. The spec page's labels and sentence layout sup
 | Make a screen spec of this app (one you've already built) | 이 앱 화면설계서 만들어줘 (이미 만든 앱) |
 | Lock the login after 5 wrong passwords (fermata drafts it first) | 로그인 5번 틀리면 잠가줘 (시안부터 그립니다) |
 | Looks good, build it (after the draft) | 좋아, 만들어줘 (시안을 본 뒤) |
+| The draft is confirmed, build it later | 시안 확정, 구현은 나중에 |
 
 ## Existing apps
 
@@ -172,6 +175,7 @@ fermata/
   index.html   the spec; open it by double-click
   context.md   app-wide notes: who uses it, tone, terms, decisions, open questions
   flows.js     entry pages, their features, each feature's screens and status
+  versions.js  the spec's earlier versions, once it has been changed
   screens/     one file per screen: AUTH-01.js, CLUB-01.js, …, and RULE-01.js, the shared rules
   runtime/     fermata.js and fermata.css, copied from the skill
 ```
@@ -181,6 +185,7 @@ fermata/
 The page shows, from the top:
 
 - **Top bar and overview (`#/`)**: the bar at the top of the window starts with the spec's title, which opens an overview of the whole spec: how many screens, planned changes and questions it has, the Planned changes and To confirm questions by screen, each opening its screen at its part, and a table of every screen.
+- **Versions and changes**: once the spec has been changed, its versions and a Changes button are beside the title. Pick an earlier version to open its screens and spec as they were, to read and click through but not to change. The button shows or hides what the version on the page changed since the one before: added in green, changed in blue with the earlier text, removed in red and struck through; a removed screen still opens. The overview lists these changes by screen, and what is confirmed and not built yet.
 - **Entry pages, features and flow**: the entry pages are tabs. The first, Shared, holds the rules many parts share, a rule a number. Under the tabs are the features of the selected entry page, the selected feature's goal in one line, and the current screen between preview cards of the screens before and after it, each card showing what you press to move between the two.
 - **Wireframe beside the spec**: the page fits the window. The menus stay at the top, and under them the spec and the wireframe with its numbered badges each scroll on their own, the wireframe going along to show the part you are reading. Hover over a badge to preview its description in a tooltip. Buttons above the device switch states. A wide desktop wireframe is scaled down to fit beside the table, and a button with the percentage shows it at full size. In a narrow window, or at full size, the spec is a floating panel at the bottom of the window that never covers the wireframe; the handle at its top folds it to one line.
 - **Screen and part rows**: above the table is the screen's own block: what it does, its precondition, where it is entered from, and what happens when it opens and the precondition isn't met (opened without logging in, say), with a Test line. In the table, each number is one block of a functional spec. The line with its number, name and kind stays in view while you scroll through the block; under it are what it does, precondition, default state, rules, data and system processing, then the outcomes case by case (success, failure, cancel, network error, exception), each with a Test line, then To confirm, and an example last.
@@ -252,12 +257,12 @@ node .claude/skills/fermata/scripts/look.mjs fermata --app http://localhost:5173
 
 Use the folder fermata was installed in: `.claude/skills/fermata` in a project, or `~/.agents/skills/fermata` after `-g`. As a Claude Code plugin it is `~/.claude/plugins/cache/fermata/fermata/<version>/skills/fermata`, and as a Codex plugin `~/.codex/plugins/cache/fermata/fermata/<version>/skills/fermata`: folders named after the version, so it is simpler to ask the agent to run the command.
 
-- `check.mjs` checks `index.html`, the runtime version, every screen (id, fields, numbers, outcomes, states) and `flows.js`, and exits with 1 when it finds errors. For an existing app, it also checks that every cited file and line exists and that each message is in the code word for word near the line cited.
+- `check.mjs` checks `index.html`, the runtime version, every screen (id, fields, numbers, outcomes, states), `flows.js` and `versions.js`, and exits with 1 when it finds errors. For an existing app, it also checks that every cited file and line exists and that each message is in the code word for word near the line cited.
 - `look.mjs` takes one image per screen and state into `fermata/.look/` (`--feature "name"` or `--screens CLUB-01,CLUB-02`; all screens by default). The agent looks at every image and reports what it sees, screen by screen; you pick what to fix. `.look/` can be deleted at any time. With `--walk`, it clicks through links and actions across screens and states to check transitions. With `--app http://localhost:5173`, it shoots only each screen's default state from the spec, and also each existing screen in your running app, the whole page at the device's width, into `fermata/.look/app/`, to compare with the spec; `--sign-in "/login" --press "…"` signs in there first, with the test account it is given.
 
-`node .claude/skills/fermata/scripts/export.mjs fermata` writes the spec as one PDF, `fermata/export/<title>.pdf`: a cover, then each screen's picture beside its table (above it for a desktop screen). It also writes each screen and state as an SVG in `fermata/export/svg/`, made of shapes and text, so you can drag it into a Figma or Penpot window and edit it there. With `--html`, it writes the spec page itself as a single self-contained file, `fermata/export/<title>.html`, without starting a browser: teammates can open it and click through the spec with nothing installed. `--html`, `--pdf` and `--svg` can be combined; with none of them, it makes both the PDF and the SVGs. Add `--feature "name"` or `--screens CLUB-01,CLUB-02` to export some screens; the file is then named `<title> - <the feature or the screens>.html` or `.pdf`.
+`node .claude/skills/fermata/scripts/export.mjs fermata` writes the spec as one PDF, `fermata/export/<title>.pdf`: a cover, then each screen's picture beside its table (above it for a desktop screen), with the version's changes marked and the removed screens last. It also writes each screen and state as an SVG in `fermata/export/svg/`, made of shapes and text, so you can drag it into a Figma or Penpot window and edit it there. With `--html`, it writes the spec page itself as a single self-contained file, `fermata/export/<title>.html`, without starting a browser: teammates can open it and click through the spec with nothing installed. That file has the spec's earlier versions in it too, removed text included, and the command says so when there are any. `--html`, `--pdf` and `--svg` can be combined; with none of them, it makes both the PDF and the SVGs. Add `--feature "name"` or `--screens CLUB-01,CLUB-02` to export some screens; the file is then named `<title> - <the feature or the screens>.html` or `.pdf`.
 
-The runtime carries its version on its first line. When the agent works on an existing spec, it replaces `fermata/runtime/` with the skill's copy when the two differ.
+The runtime carries its version on its first line. When the agent works on an existing spec, it replaces `fermata/runtime/` with the skill's copy when the two differ. Before it changes the spec, it runs `version.mjs`, which keeps the spec as it is in `fermata/versions.js`; `version.mjs fermata --list` lists the versions.
 
 ## Troubleshooting
 
@@ -271,7 +276,7 @@ The runtime carries its version on its first line. When the agent works on an ex
 ## Privacy
 
 - fermata has no telemetry. (The Skills CLI that installs it collects anonymous usage data; set `DISABLE_TELEMETRY=1` or `DO_NOT_TRACK=1` to turn that off.)
-- `check.mjs` and `init.mjs` don't use the network.
+- `check.mjs`, `init.mjs` and `version.mjs` don't use the network.
 - The scripts run the screen files in `fermata/` to read them, and the spec page runs them in your browser too: treat a `fermata/` folder someone else made as you would their code.
 - `look.mjs` and `export.mjs` (`--pdf`, `--svg`) start a browser on this computer, with a temporary profile folder that is deleted when the command finishes; `export.mjs --html` starts no browser. With `--app`, `look.mjs` also requests that address. With `--sign-in`, it types what you pass into that app's page; what you pass to `--press` shows in this computer's process list and in the agent's record, so use a test account only.
 - `serve.mjs` listens on 127.0.0.1 only. It requests its own address, the `--app` address, and the servers for the folder that it noted in `fermata/.serve/`; with no such note (a server an earlier version started), it asks each of 127.0.0.1's ports 4747–4776 for `/__fermata/info`. With `--run`, when `--app` doesn't respond yet, it runs that local command, writes its output to `fermata/.serve/app.log`, and stops it when the spec server stops.

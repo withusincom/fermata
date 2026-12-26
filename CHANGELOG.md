@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- The spec now keeps its versions. Before the agent changes a spec, `version.mjs` keeps it as it is in `fermata/versions.js`, and the change is the next version (v2, v3…). Pick an earlier version beside the spec's title to open its screens as they were, clicks included, to read only; it works opened by double-click too. A spec with no versions kept looks and works as before.
+- Spec page: what a version changed since the one before is marked, on the wireframe's numbers, in the spec, on the tabs and cards, and in a list in the overview: added in green, changed in blue with the earlier text, and removed in red and struck through. A removed screen still opens. The Changes button beside the version hides the marks, and a part whose number only moved isn't marked.
+- A draft you confirm and leave to build later ("The draft is confirmed, build it later", "시안 확정, 구현은 나중에") is marked Confirmed · Unbuilt, in purple, until it is built (`unbuilt` in the screen files), and so is a part left out of a build. The overview and the check count them.
+- Building a draft no longer raises the `version` of its screens, so what the draft changed stays marked once it is built.
+- Export: the PDF and the SVGs carry the marks, and a PDF of the whole spec ends with the removed screens. The file `--html` makes has the earlier versions in it too, removed text included, and the command says so.
+- The check covers `versions.js` and `unbuilt`, and warns when a screen was changed twice with no version kept in between, or has the id of a screen removed earlier.
+
 ## 0.3.0 (2026-12-23)
 
 - Spec page: the page now fits the window. The menus stay at its top, and under them the spec and the wireframe each scroll on their own, the wireframe going along as you read. Where the spec is under the wireframe, in a narrow window or with the wireframe at 100%, it is a floating panel at the window's bottom that never covers the wireframe, and the handle at its top folds it to one line.

@@ -132,6 +132,36 @@ export function project(fixture, files = {}) {
   };
 }
 
+// The fixture "versions" once it is changed: kept as v1 by version.mjs, then v2/'s files over it and
+// S-03's gone. So it is v2, noted "A note on each plan", which adds, changes and takes out a screen,
+// and parts, lines and outcomes of S-01. Its date is fixed: version.mjs writes today's.
+export function versionsProject() {
+  const p = project("versions");
+  const kept = script("version.mjs", ["fermata", "--note", "A note on each plan"], p.root);
+  if (kept.code !== 0) throw new Error(`version.mjs failed: ${kept.err}`);
+  p.write("fermata/versions.js", p.read("fermata/versions.js").replace(/(current: \{ version: 2, updated: )"[^"]*"/, '$1"2026-12-26"'));
+  copyTree(p.path("v2"), p.path("fermata"));
+  rmSync(p.path("fermata/screens/S-03.js"));
+  return p;
+}
+
+// What versions.js does as it runs in the page: what it says of the versions, and what each snapshot
+// was given, its screens' setup the functions they were.
+export function runVersions(text) {
+  const snapshots = new Map();
+  let meta = null;
+  const fermata = {
+    versions: (value) => { meta = value; },
+    _snapshot: (version) => {
+      const held = { screens: new Map(), flows: [], reuse: [] };
+      snapshots.set(version, held);
+      return { screen: (id, def) => held.screens.set(id, def), flows: (list) => held.flows.push(list), reuse: (from, ids) => held.reuse.push([from, ids]) };
+    },
+  };
+  new Function("fermata", text)(fermata);
+  return { meta, snapshots };
+}
+
 // Runs fn on a fresh project and removes it after, pass or fail.
 export function withProject(fixture, fn, files) {
   const p = project(fixture, files);
