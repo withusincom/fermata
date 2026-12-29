@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2026-12-29)
 
 - Spec page: the part you are reading is tinted on the wireframe, its number ringed and its row marked in the same amber: the row under the pointer or the keyboard's focus, or else the part picked, or the one you have scrolled to. A press goes through the tint, and it is not on paper, in exports or in Look's images.
 - A screen's id now starts with the letters of its entry page, one for each of the app's top-level menus and each entry screen outside them (`HOME-01`, `SEAT-01`, `AUTH-01`), and no two entry pages share them. A screen that several features use has one id, under the entry page it mainly belongs to.
