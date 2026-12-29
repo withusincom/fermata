@@ -90,9 +90,10 @@ describe("the description table, a part a block", { skip: SKIP, timeout: 120000 
   // first line has none. Waits a frame or more for the page to mark them after a scroll.
   const ruled = (want) => tab.until(`(() => {
     const heads = [...document.querySelectorAll(".fm-row-head")];
-    const on = heads.filter((h) => getComputedStyle(h).boxShadow !== "none");
+    const rule = (h) => getComputedStyle(h).boxShadow.replace(/^rgba\\(202, 138, 4, 0\\.85\\) 3px 0px 0px 0px inset(, )?/, "") || "none"; // but for the bar of the part being read
+    const on = heads.filter((h) => rule(h) !== "none");
     const got = on.map((h) => h.closest(".fm-row").getAttribute("data-row"));
-    return JSON.stringify(got) === ${q(JSON.stringify(want))} && on.every((h) => getComputedStyle(h).boxShadow === "${LINE} 0px 1px 0px 0px") && got;
+    return JSON.stringify(got) === ${q(JSON.stringify(want))} && on.every((h) => rule(h) === "${LINE} 0px 1px 0px 0px") && got;
   })()`, 3000);
 
   before(async () => {

@@ -97,11 +97,11 @@ test("a feature that starts elsewhere than its entry page still gets a warning, 
   assert.deepEqual(run.findings, ['WARN   flows.js  feature "Join" starts at CLUB-01, not at HOME-01 where entry page "Home" starts'], run.out);
 });
 
-// Screens AREA-01… that each have a menu, by the id each is given.
-function menus(ids, part = () => move("Home menu", "HOME-01")) {
-  const screens = { "HOME-01": screen("HOME-01", ids.map((id) => move(`To ${id}`, id))) };
-  for (const id of ids) screens[id] = screen(id, [part(id)]);
-  return check(screens, { Home: [["Look around", ["HOME-01", ...ids]]] });
+// Screens AREA-01… that each have a menu, by the id each is given, and the one it goes to (home).
+function menus(ids, part, home = "HOME-01") {
+  const screens = { [home]: screen(home, ids.map((id) => move(`To ${id}`, id))) };
+  for (const id of ids) screens[id] = screen(id, [part ? part(id) : move("Home menu", home)]);
+  return check(screens, { Home: [["Look around", [home, ...ids]]] });
 }
 const SAME = "the same part, with the same move, on 4 screens or more. Describe it once, on COMM-01 under the entry page Shared, and draw it on the others with no number (see Shared parts in references/format.md)";
 
@@ -127,7 +127,7 @@ test("no such warning on back moves, on parts of another name, kind or target, n
   clean(menus(ids, (id) => move(id === "MY-01" ? "Start" : "Home menu", "HOME-01")));
   clean(menus(ids, (id) => move("Home menu", "HOME-01", id === "MY-01" ? { kind: "button" } : {})));
   clean(menus(ids, (id) => move("Home menu", id === "MY-01" ? "CLUB-01" : "HOME-01")));
-  clean(menus(["S-01", "S-02", "S-03", "S-04", "S-05"]));
+  clean(menus(["S-01", "S-02", "S-03", "S-04", "S-05"], undefined, "S-06"));
 });
 
 test("a screen with more than 12 parts: a warning to split it; 12, or a unit with no screen, none", () => {

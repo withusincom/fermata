@@ -6,13 +6,15 @@
 // first, goes along as the spec is read, and picking any row brings its badge into view with the
 // row; the talk box covers neither; the ways in
 // past five wait behind a line that shows them where they are; every value of a screen starts on
-// one line, and a part's texts on four at most. The user's wish for less motion is kept. One
-// browser for the whole file.
+// one line, and a part's texts on four at most. The part being read is tinted on the wireframe. The
+// user's wish for less motion is kept. One browser for the whole file.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { after, before, describe, test } from "node:test";
-import { project } from "../helpers.mjs";
+import { project, SKILL } from "../helpers.mjs";
 import { launch } from "./cdp.mjs";
 import { SKIP } from "./support.mjs";
 
@@ -328,6 +330,141 @@ describe("reading a long desktop spec", { skip: SKIP, timeout: 300000 }, () => {
       await key("Escape", "Escape", 27);
       await tab.until(`!document.querySelector(".fm-ask")`);
     }
+  });
+
+  // The part being read: the rows and the badges marked, and how far each box of the tint is out of
+  // its element, in the wireframe's own pixels (2 on each side), the elements that show counted.
+  const reading = () => tab.eval(`(() => {
+    const r = (el) => { const b = el.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+    const shows = (el) => el.getClientRects().length > 0;
+    const rows = [...document.querySelectorAll(".fm-row.is-reading")].map((el) => el.getAttribute("data-row"));
+    const zoom = parseFloat(getComputedStyle(document.querySelector(".fm-badges")).zoom) || 1;
+    const parts = rows.length ? [...document.querySelectorAll('.fm-screen [data-n="' + rows[0] + '"]')].filter(shows).map(r) : [];
+    const tints = [...document.querySelectorAll(".fm-badges > .fm-reads:first-child > .fm-read")].filter(shows).map(r);
+    return {
+      rows, badges: [...document.querySelectorAll(".fm-badge.is-reading")].filter(shows).map((el) => el.textContent), parts: parts.length, tints: tints.length,
+      out: tints.flatMap((t, i) => parts[i] ? t.map((v, side) => Math.abs(v - parts[i][side]) / zoom) : [-1]),
+    };
+  })()`);
+  const reads = async (n, what) => {
+    await frames();
+    const got = await reading();
+    assert.deepEqual([got.rows, got.badges], n === null ? [[], []] : [[String(n)], [String(n)]], what);
+    assert.equal(got.tints, n === null ? 0 : got.parts, what);
+    assert.ok(n === null || got.parts > 0, what);
+    assert.ok(got.out.every((d) => Math.abs(d - 2) <= 0.5), `${what}: ${q(got.out)}`);
+  };
+  // The spec scrolled so that row n is the one at the reading line, a third of the way down; not for
+  // a row near the spec's end, where the line is further down.
+  const readTo = (n) => tab.eval(`(() => {
+    const spec = document.querySelector(".fm-spec");
+    const box = spec.getBoundingClientRect();
+    const row = document.querySelector('.fm-table > .fm-row[data-row="${n}"]').getBoundingClientRect();
+    spec.scrollTop += row.top + 10 - (box.top + box.height / 3);
+    return true;
+  })()`);
+  const move = (at) => tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
+  const middle = (selector) => tab.eval(`(() => { const r = document.querySelector(${q(selector)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  const rowAt = (n) => middle(`.fm-table > .fm-row[data-row="${n}"] > .fm-row-head`);
+
+  test("the part being read is tinted on the wireframe: none at the spec's top, the one at the reading line as it scrolls, the one whose row the pointer or the keyboard is on", async () => {
+    for (const [width, height] of [[1280, 800], [1920, 1080]]) {
+      const at = (what) => `${width}: ${what}`;
+      await move({ x: 1, y: 1 });
+      await open(width, height, "#S-04");
+      await reads(null, at("at the top"));
+      await move(await middle(".fm-own .fm-id"));
+      await reads(null, at("on the screen's own block"));
+
+      await readTo(12);
+      await reads(12, at("scrolled to 12"));
+      await readTo(8);
+      await reads(8, at("scrolled to 8"));
+
+      // A row under the pointer, over the one at the reading line, until the pointer goes or the spec scrolls.
+      await move(await rowAt(9));
+      await reads(9, at("the pointer on 9"));
+      await move({ x: 1, y: 1 });
+      await reads(8, at("the pointer gone"));
+      await tab.eval(`document.querySelector('.fm-row[data-row="23"]').scrollIntoView({ block: "center" }), true`);
+      await frames();
+      await move(await rowAt(23));
+      await reads(23, at("the pointer on 23"));
+      assert.equal((await reading()).tints, 2, at("a tint on each of a list's rows"));
+      await readTo(8);
+      await reads(8, at("scrolled under the pointer"));
+
+      // The keyboard on a row's number.
+      await key("Shift", "ShiftLeft", 16);
+      await tab.eval(`document.querySelector('.fm-row[data-row="9"] .fm-num').focus({ preventScroll: true }), true`);
+      await reads(9, at("the keyboard on 9"));
+      await tab.eval(`document.activeElement.blur(), true`);
+      await reads(8, at("the keyboard gone"));
+
+      await tab.eval(`document.querySelector(".fm-spec").scrollTop = 0, true`);
+      await reads(null, at("at the top again"));
+    }
+  });
+
+  test("a part picked keeps its box and its ring over the tint, which another row under the pointer takes; a folded spec, or another screen, has none", async () => {
+    await move({ x: 1, y: 1 });
+    await open(1440, 900, "#S-04");
+    await tab.eval(`document.querySelector('.fm-row[data-row="23"] .fm-num').click(), true`);
+    await tab.until(`document.querySelectorAll(".fm-picks .fm-pick").length === 2`);
+    await reads(23, "picked");
+    assert.deepEqual(await tab.eval(`[...document.querySelector(".fm-badges").children].map((el) => el.className).filter((name) => /^fm-(reads|outlines|picks)$/.test(name))`), ["fm-reads", "fm-outlines", "fm-picks"]);
+    assert.match(await tab.eval(`getComputedStyle(document.querySelector(".fm-badge.is-picked")).boxShadow`), /rgb\(27, 27, 27\) 0px 0px 0px 4px/);
+    await tab.eval(`document.querySelector('.fm-row[data-row="22"]').scrollIntoView({ block: "center" }), true`);
+    await frames();
+    await move(await rowAt(22));
+    await reads(22, "another row under the pointer");
+    assert.equal(await tab.eval(`document.querySelectorAll(".fm-picks .fm-pick").length`), 2);
+    await tab.eval(`location.hash = "#S-03", true`);
+    await tab.until(`document.querySelector(".fm-head .fm-id").textContent.includes("S-03") && [...document.querySelectorAll(".fm-badge")].some((b) => b.style.left)`);
+    await reads(null, "another screen");
+
+    await move({ x: 1, y: 1 });
+    await open(390, 844, "#S-04");
+    await readTo(12);
+    await reads(12, "the spec under the device");
+    await tab.eval(`document.querySelector(".fm-island-grip").click(), true`);
+    await reads(null, "folded");
+    await tab.eval(`document.querySelector(".fm-island-grip").click(), true`);
+  });
+
+  test("a press goes through the tint to the wireframe, and it is neither printed, exported nor in look mode", async () => {
+    await move({ x: 1, y: 1 });
+    await open(1440, 900, "#S-04");
+    await readTo(4);
+    await reads(4, "scrolled to 4");
+    const tint = await middle(".fm-read");
+    assert.equal(await tab.eval(`document.elementFromPoint(${tint.x}, ${tint.y}).matches('button[data-n="4"]')`), true, "the button is under the pointer, not the tint");
+    await click(tint);
+    await tab.until(`document.querySelector(".fm-toast")?.textContent.includes("Renewed until 2026-12-30")`);
+    await reads(4, "still, the pointer on the wireframe");
+
+    await tab.send("Emulation.setEmulatedMedia", { media: "print" });
+    try {
+      assert.equal(await tab.eval(`[...document.querySelectorAll(".fm-reads, .fm-read")].filter((el) => el.getClientRects().length).length`), 0);
+      // Marked here: laid out for paper the spec's pane doesn't scroll, and the page may have let the row go.
+      assert.deepEqual(await tab.eval(`(() => { const row = document.querySelector('.fm-row[data-row="4"]'); row.classList.add("is-reading"); const s = getComputedStyle(row); return [s.boxShadow, s.backgroundColor]; })()`), ["none", "rgba(0, 0, 0, 0)"]);
+    } finally {
+      await tab.send("Emulation.setEmulatedMedia", { media: "" });
+    }
+
+    await readTo(4); // the print layout moved it
+    await reads(4, "before the export");
+    const code = readFileSync(join(SKILL, "scripts/export-page.js"), "utf8");
+    const got = await tab.eval(`(() => {\n${code}\nreturn fermataExport({ html: true, svg: true, margin: 24 });\n})()`);
+    assert.ok(got.device && got.table && got.svg);
+    assert.ok(!/fm-read\b|fm-reads|is-reading|250, ?196, ?0/.test(`${got.device}${got.head}${got.table}${got.svg}`));
+
+    await tab.goto(`${page}?look#S-04`);
+    await tab.until(`document.documentElement.getAttribute("data-fm-height")`);
+    await move(await middle('.fm-screen [data-n="4"]'));
+    await tab.eval(`window.scrollTo(0, 400), document.querySelector('.fm-row[data-row="5"] .fm-num').focus(), true`);
+    await frames();
+    assert.equal(await tab.eval(`document.querySelectorAll(".fm-reads, .fm-read, .is-reading").length`), 0);
   });
 
   test("an outcome's tag and when stay in the page's accessibility tree, as do the version and how the screen was checked", async () => {

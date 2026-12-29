@@ -204,8 +204,9 @@ describe("the talk box and adding a number", { skip: SKIP, timeout: 180000 }, ()
   // What was written is sent: the server has it, and the box no longer shows it as being sent.
   const sentAll = `document.querySelector(".fm-talk-me") && !document.querySelector(".fm-talk-me.is-sending")`;
   // The blocks of the spec on a ground of their own: the screen's (own), a part's by its number;
-  // each with the rule down its left and its first line's ground.
-  const grounds = () => tab.eval(`[...document.querySelectorAll(".fm-own, .fm-table .fm-row")].filter((el) => getComputedStyle(el).backgroundColor !== "rgba(0, 0, 0, 0)").map((el) => {
+  // each with the rule down its left and its first line's ground. Not the part being read, unless it
+  // is picked: its amber is reading.test.mjs's.
+  const grounds = () => tab.eval(`[...document.querySelectorAll(".fm-own, .fm-table .fm-row")].filter((el) => !el.matches(".is-reading:not(.is-picked)") && getComputedStyle(el).backgroundColor !== "rgba(0, 0, 0, 0)").map((el) => {
     const head = el.querySelector(":scope > .fm-row-head");
     return [el.getAttribute("data-row") || "own", getComputedStyle(el).backgroundColor, getComputedStyle(el).boxShadow, head && getComputedStyle(head).backgroundColor];
   })`);

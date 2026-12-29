@@ -15,6 +15,9 @@
 // unreachable.
 // An id that doesn't fit the unit's kind gets a warning: RULE- or JOB- on a screen, or any other on
 // a unit with no screen. S-, which older specs give every unit (S-01), gets none.
+// Any other capitals are an entry page's prefix (HOME-01, SEAT-02), each entry page's own: one warning
+// when two start at screens of one prefix; one when a spec has S-NN screens beside prefixed ones; and,
+// with two entry pages' prefixes or more and no S-NN, one for the screens whose prefix is no entry page's.
 // COMM-01, COMM-02… are the parts many screens share (a sidebar, a top bar), drawn and described once
 // on a screen of their own. Nothing need move to one or start there: the moves it writes count from
 // the start, and stand for a way on or back on every screen it is on. Screens named by area that
@@ -97,6 +100,12 @@ const STATUSES = new Set(["listed", "flow", "detailed"]);
 // an `na` may say can't happen: those, and a list's empty.
 const CASES = ["success", "failure", "back", "error", "exception"];
 const NA_CASES = [...CASES, "empty"];
+// The prefix a screen's id has of its entry page (SEAT of SEAT-01); null for one of a kind of its own
+// (RULE, JOB, COMM), for S-NN, and for any other id.
+const menuPrefix = (id) => {
+  const prefix = (id.match(/^([A-Z]+)-\d+$/) || [])[1];
+  return prefix && !["S", "RULE", "JOB", "COMM"].includes(prefix) ? prefix : null;
+};
 // The parts many screens share: COMM-01, COMM-02…
 const COMMON = /^COMM-\d+$/;
 const MANY_SCREENS = 4; // as many as the page counts a menu from (MENU_SCREENS in fermata.js)
@@ -1066,6 +1075,7 @@ for (const { id, o, cites } of moves) {
 
 let roots = null;
 const detailed = new Set(); // the screens of the features flows.js marks "detailed"
+const starts = new Map(); // an entry page's prefix → the entry pages that start at a screen of it, each { entry, start }
 if (hasFlows) {
   const { calls, failed } = load(join(dir, "flows.js"));
   const list = calls.flows[0];
@@ -1116,11 +1126,32 @@ if (hasFlows) {
           }
         });
         if (root) roots.push(root);
+        const prefix = start === null ? null : menuPrefix(start);
+        if (prefix) starts.set(prefix, [...(starts.get(prefix) ?? []), { entry: entryName, start }]);
       });
+      for (const [prefix, at] of starts) {
+        if (new Set(at.map(({ start }) => start)).size < 2) continue;
+        warn("flows.js", `entry pages ${at.map(({ entry, start }) => `${entry} (${start})`).join(", ")} start at screens of one prefix, ${prefix}-: give each entry page a prefix of its own, and its screens ids with it (version.mjs --rename)`);
+      }
       for (const sid of unwritten) warn("flows.js", `lists ${sid}, which isn't written yet`);
       for (const sid of written) {
         if (!listed.has(sid)) error("flows.js", `${sid} isn't in any feature`);
       }
+    }
+  }
+}
+
+// ---------- the screens' ids, by entry page ----------
+
+{
+  const old = [...specs.keys()].filter((id) => /^S-\d+$/.test(id));
+  const prefixed = [...specs.keys()].filter(menuPrefix);
+  if (old.length && prefixed.length) {
+    warn("screens", `${old.join(", ")} beside ${prefixed.join(", ")}: two kinds of ids in one spec. Give the S-NN ones their entry page's prefix too, all in one run of version.mjs --rename (see The screen file in references/format.md)`);
+  } else if (!old.length && starts.size >= 2) {
+    const strays = prefixed.filter((id) => !starts.has(menuPrefix(id)));
+    if (strays.length) {
+      warn("screens", `${strays.join(", ")}: ${strays.length === 1 ? "its prefix is" : "their prefixes are"} no entry page's (${[...starts.keys()].join(", ")}). Give ${strays.length === 1 ? "it" : "each"} the prefix of the entry page it mainly belongs to (version.mjs --rename), or add its entry page to flows.js`);
     }
   }
 }
