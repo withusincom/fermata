@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 (2026-12-30)
+
+- A sidebar, a top bar, a tab bar or a footer now always goes on a screen of its own under Shared (`COMM-01`, …), even in a draft of one screen, and no other screen numbers it.
+- A page that does several jobs (search and filters, a list and its bulk actions, a detail or edit panel, tabs, dialogs) is now split into a screen for each, with its entry page's letters (`SEAT-01`, `SEAT-02`…), as soon as it is drafted, detailed or changed. A screen has at most 8 numbered parts, down from 12.
+- The check warns when a screen has more than 8 numbered parts, and when two screens or more describe the same part with the same move, down from four, in a spec with `S-01`, `S-02`… too. It also warns when a screen numbers a sidebar, a top bar, a tab bar, a header or a footer of its own, by the part's name, in an `<aside>`, or in a `<nav>` that goes to another entry page's screens.
+
 ## 0.6.0 (2026-12-29)
 
 - Spec page: the part you are reading is tinted on the wireframe, its number ringed and its row marked in the same amber: the row under the pointer or the keyboard's focus, or else the part picked, or the one you have scrolled to. A press goes through the tint, and it is not on paper, in exports or in Look's images.

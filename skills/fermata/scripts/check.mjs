@@ -20,9 +20,12 @@
 // with two entry pages' prefixes or more and no S-NN, one for the screens whose prefix is no entry page's.
 // COMM-01, COMM-02… are the parts many screens share (a sidebar, a top bar), drawn and described once
 // on a screen of their own. Nothing need move to one or start there: the moves it writes count from
-// the start, and stand for a way on or back on every screen it is on. Screens named by area that
-// describe the same part, with the same move, on MANY_SCREENS of them or more get one warning, and a
-// screen with more than MOST_PARTS parts one of its own.
+// the start, and stand for a way on or back on every screen it is on. Any other screen that numbers
+// such a part gets a warning, even the only one of its spec: a part named as one (CHROME), one on or in
+// an <aside>, or one on or in a <nav> that moves to a screen of another prefix (tabs within one entry
+// page stay in it). Other screens, S-NN ones too, that describe the same part, with the same move, on
+// MANY_SCREENS of them or more get one warning, and a screen with more than MOST_PARTS parts one of
+// its own.
 // A `wf-rough` box holds the place of what a screen has but the spec doesn't write exactly yet. It
 // claims nothing, so it has no number and nothing in it is checked. A screen with no items is a
 // skeleton, and must have one; a skeleton is never compared with the app, so a `seen` on it gets
@@ -108,8 +111,10 @@ const menuPrefix = (id) => {
 };
 // The parts many screens share: COMM-01, COMM-02…
 const COMMON = /^COMM-\d+$/;
-const MANY_SCREENS = 4; // as many as the page counts a menu from (MENU_SCREENS in fermata.js)
-const MOST_PARTS = 12;
+// A part named as one of them, the whole name: Sidebar, Top bar, 하단 탭…
+const CHROME = /^(?:(?:global|app|main|공통|전역)\s+)?(?:side\s*(?:bar|nav(?:igation)?|menu)|top\s*(?:bar|nav(?:igation)?)|(?:bottom\s*)?tab\s*bar|bottom\s*(?:bar|nav(?:igation)?|tabs?)|nav(?:igation)?\s*bar|header|footer|gnb|lnb|사이드\s*(?:바|메뉴|내비게이션)?|상단\s*(?:바|메뉴|헤더)|(?:하단\s*)?탭\s*바|하단\s*(?:바|탭|메뉴)|헤더|푸터|내비게이션\s*바)$/iu;
+const MANY_SCREENS = 2;
+const MOST_PARTS = 8;
 
 // ---------- loading a file in a sandbox ----------
 
@@ -689,6 +694,9 @@ function checkKept(id, def) {
 const numbersIn = (text) => [...text.matchAll(/\bdata-n\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"'`]+))/g)]
   .map((m) => m[1] ?? m[2] ?? m[3])
   .filter((value) => !value.includes("${"));
+// The numbers on or in each <tag>…</tag> of some markup.
+const numbersWithin = (text, tag) => numbersIn(
+  (text.match(new RegExp(`<${tag}\\b[^<>]*>(?:(?!<${tag}\\b)[\\s\\S])*?</${tag}\\s*>`, "gi")) || []).join("\n"));
 const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const graph = new Map(); // screen id → go targets
 const broken = new Set(); // screens that couldn't be read
@@ -806,6 +814,28 @@ for (const name of files) {
     warn(id, `has ${keys.length} parts, more than ${MOST_PARTS}: split it by feature or area into screens of their own, each numbering only its own parts, and describe what many screens share once, on COMM-01 (see A screen that holds a lot in references/format.md)`);
   }
 
+  // Shared chrome numbered here rather than on a COMM screen: each such part's number → how it was
+  // told, "" by its name.
+  const chrome = new Map();
+  if (!none && !COMMON.test(id)) {
+    const within = (tag) => new Set([html, setup].flatMap((text) => numbersWithin(text, tag)));
+    const inAside = within("aside");
+    const inNav = within("nav");
+    const prefixOf = (sid) => sid.replace(/-\d+$/, "");
+    for (const key of keys.filter((k) => isObject(items[k]))) {
+      const { name, outcomes: list } = items[key];
+      const away = (Array.isArray(list) ? list.filter(isObject) : [])
+        .find((o) => o.go != null && o.type !== "back" && prefixOf(String(o.go)) !== prefixOf(id));
+      if (nonEmpty(name) && CHROME.test(name.trim())) chrome.set(key, "");
+      else if (inAside.has(key)) chrome.set(key, " (in an <aside>)");
+      else if (inNav.has(key) && away) chrome.set(key, ` (in a <nav>, goes to ${away.go})`);
+    }
+    if (chrome.size) {
+      const parts = [...chrome].map(([key, how]) => `${key}${nonEmpty(items[key].name) ? ` ${quote(items[key].name.trim())}` : ""}${how}`);
+      warn(id, `numbers shared chrome: ${parts.join(", ")}. Describe it once, on COMM-01 under the entry page Shared, even when this is the only screen, and draw it here with no number (see Shared parts in references/format.md)`);
+    }
+  }
+
   // The states a part or an outcome is in, of the screen's.
   const checkStates = (label, value) => {
     if (value === undefined) return;
@@ -909,7 +939,7 @@ for (const name of files) {
 
   // The rest is about a screen: what setup runs, message slots, moves, markup and states.
   if (none) continue;
-  specs.set(id, { def, items });
+  specs.set(id, { def, items, chrome });
 
   // What setup runs. A non-literal argument (e.g. screen.outcome(screen.state)) hides the rest.
   const literal = [...setup.matchAll(/\.outcome\(\s*(["'`])((?:(?!\1)[^\\$]|\\.)*)\1\s*[,)]/g)].map((m) => m[2]);
@@ -972,26 +1002,29 @@ for (const name of files) {
 }
 
 // A part many screens describe, of one name and kind, moving to the same screen: once is enough, on
-// a COMM screen. Back moves aside, and units with no screen; not in a spec whose ids are S-NN.
+// a COMM screen. Back moves aside, and units with no screen; and a part each of those screens already
+// has a warning for as shared chrome.
 {
-  const parts = new Map(); // a part's name and kind → a target → the screens it moves there from
-  for (const [id, { items }] of specs) {
-    if (/^(RULE|JOB|COMM|S)-\d+$/.test(id)) continue;
-    for (const item of Object.values(items).filter(isObject)) {
-      if (!nonEmpty(item.name)) continue;
+  const parts = new Map(); // a part's name and kind → a target → the screens it moves there from → whether warned about there
+  for (const [id, { items, chrome }] of specs) {
+    if (/^(RULE|JOB|COMM)-\d+$/.test(id)) continue;
+    for (const [n, item] of Object.entries(items)) {
+      if (!isObject(item) || !nonEmpty(item.name)) continue;
       const key = JSON.stringify([item.name.trim(), item.kind ?? null]);
       for (const o of Array.isArray(item.outcomes) ? item.outcomes.filter(isObject) : []) {
         if (o.go == null || o.type === "back") continue;
         if (!parts.has(key)) parts.set(key, new Map());
         const targets = parts.get(key);
-        targets.set(String(o.go), (targets.get(String(o.go)) ?? new Set()).add(id));
+        targets.set(String(o.go), (targets.get(String(o.go)) ?? new Map()).set(id, chrome.has(n)));
       }
     }
   }
-  const repeated = [...parts].map(([key, targets]) => ({ name: JSON.parse(key)[0], on: [...targets.values()].sort((a, b) => b.size - a.size)[0] }))
-    .filter(({ on }) => on.size >= MANY_SCREENS);
+  const repeated = [...parts].map(([key, targets]) => ({
+    name: JSON.parse(key)[0],
+    on: [...targets.values()].filter((on) => on.size >= MANY_SCREENS && [...on.values()].includes(false)).sort((a, b) => b.size - a.size)[0],
+  })).filter(({ on }) => on);
   if (repeated.length) {
-    warn("screens", `${repeated.map(({ name, on }) => `${quote(name)} on ${on.size} (${[...on].join(", ")})`).join("; ")}: the same part, with the same move, on ${MANY_SCREENS} screens or more. Describe it once, on COMM-01 under the entry page Shared, and draw it on the others with no number (see Shared parts in references/format.md)`);
+    warn("screens", `${repeated.map(({ name, on }) => `${quote(name)} on ${on.size} (${[...on.keys()].join(", ")})`).join("; ")}: the same part, with the same move, on ${MANY_SCREENS} screens or more. Describe it once, on COMM-01 under the entry page Shared, and draw it on the others with no number (see Shared parts in references/format.md)`);
   }
 }
 
