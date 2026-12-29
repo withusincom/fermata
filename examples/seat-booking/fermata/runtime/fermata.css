@@ -13,6 +13,8 @@
    (unsure) has no answer, the number of its part and the id of its screen carry a small "?" on
    their top right, a "!" for one to answer before building. No other part of a wireframe is
    dashed.
+   Amber marks the part being read, on the wireframe, its badge and its row: where the reader is, not
+   a state of the spec, so what the colors stand for (fm-key) leaves it out.
    A dotted underline in a wireframe (wf-sample) marks a sample value: made-up data, not the app's.
    The wireframe parts' sizes and grays follow Figma's Simple Design System (github.com/figma/sds,
    MIT). */
@@ -566,6 +568,31 @@ body {
   .fm-row.is-picked .fm-row-head,
   .fm-own.is-picked { background: var(--fm-fill); box-shadow: inset 3px 0 0 var(--fm-ink); }
   .fm-row.is-picked .fm-row-head.is-stuck { box-shadow: inset 3px 0 0 var(--fm-ink), 0 1px 0 var(--fm-line); }
+}
+
+/* The part being read (fermata.js, readingPart), on screen only: an amber tint 2px outside each of
+   its elements, inside the boxes above and with a press going through it; a thin ring round its
+   badge; and in the spec an amber rule down its block's left, on a faint ground of the same, but
+   for a block on a version's tint. One picked keeps its own. */
+@media screen {
+  html:not(.fm-look) .fm-reads { pointer-events: none; }
+  html:not(.fm-look) .fm-read {
+    position: absolute;
+    box-sizing: content-box;
+    margin: -2px 0 0 -2px;
+    padding: 2px;
+    border-radius: 4px;
+    background: rgba(250, 196, 0, 0.18);
+    box-shadow: inset 0 0 0 1.5px rgba(202, 138, 4, 0.55);
+    pointer-events: none;
+  }
+  html:not(.fm-look) .fm-badge.is-reading:not(.is-picked):not(.is-hot) { z-index: 1; box-shadow: 0 0 0 2px var(--fm-paper), 0 0 0 3.5px rgba(202, 138, 4, 0.85); }
+  html:not(.fm-look) .fm-row.is-reading:not(.is-picked),
+  html:not(.fm-look) .fm-row.is-reading:not(.is-picked) > .fm-row-head { box-shadow: inset 3px 0 0 rgba(202, 138, 4, 0.85); }
+  html:not(.fm-look) .fm-row.is-reading:not(.is-picked) > .fm-row-head.is-stuck { box-shadow: inset 3px 0 0 rgba(202, 138, 4, 0.85), 0 1px 0 var(--fm-line); }
+  html:not(.fm-look) .fm-row.is-reading:not(.is-picked, .is-ver-add, .is-ver-del, .fm-row-del) { background: rgba(250, 196, 0, 0.07); }
+  /* Its first line over the paper: what scrolls under it must not show. */
+  html:not(.fm-look) .fm-row.is-reading:not(.is-picked, .is-ver-add, .is-ver-del, .fm-row-del) > .fm-row-head { background: linear-gradient(rgba(250, 196, 0, 0.07), rgba(250, 196, 0, 0.07)) var(--fm-paper); }
 }
 
 /* ---------- toast: fixed to the window; fermata.js places it when it shows ---------- */
@@ -1744,7 +1771,7 @@ del.fm-ov-part { color: var(--fm-del); }
 
 /* Printed: the states above the device, as they show; not Spec | Live, nor a toolbar with no states. */
 @media print {
-  .fm-switch, .fm-states::before, .fm-bar, .fm-undo, .fm-reply:empty, .fm-add, .fm-ask, .fm-tip, .fm-hover, .fm-news, .fm-unsure-bar { display: none; }
+  .fm-switch, .fm-states::before, .fm-bar, .fm-undo, .fm-reply:empty, .fm-add, .fm-ask, .fm-tip, .fm-hover, .fm-reads, .fm-news, .fm-unsure-bar { display: none; }
   .fm-tools:not(:has(.fm-states)), .fm-stage.is-live .fm-tools { display: none; }
   /* A menu many screens share, a line each, its screens' ids in small type under it. */
   .fm-menus { display: block; }
