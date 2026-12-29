@@ -64,16 +64,17 @@ function files() {
       html: button(1, "Books"), items: move(1, "Books", "S-01"),
       setup: 'screen.on(1, "click", () => screen.outcome("to-S-01"));',
     }),
-    // A pre and nothing for when it isn't true.
+    // A pre and nothing for when it isn't true. Its way to S-01, and S-04's, has a name of its own:
+    // one name on two screens is a part they share, which the check warns about.
     "fermata/screens/S-03.js": screen("S-03", {
       name: "Club", purpose: "See the club.", pre: "A member of the club", device: "phone",
-      html: button(1, "Books"), items: move(1, "Books", "S-01"),
+      html: button(1, "All books"), items: move(1, "All books", "S-01"),
       setup: 'screen.on(1, "click", () => screen.outcome("to-S-01"));',
     }),
     // A pre, and why it can't be untrue.
     "fermata/screens/S-04.js": screen("S-04", {
       name: "Desk", purpose: "See the desk.", pre: "Opened from Books", na: { exception: "Only Books opens it" }, device: "phone",
-      html: button(1, "Books"), items: move(1, "Books", "S-01"),
+      html: button(1, "Other books"), items: move(1, "Other books", "S-01"),
       setup: 'screen.on(1, "click", () => screen.outcome("to-S-01"));',
     }),
     // The shared rules: a pre, and nothing for when it isn't true, yet not held to it.
