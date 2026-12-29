@@ -1,8 +1,9 @@
 // check.mjs and what isn't described over and over: COMM-01, COMM-02…, the parts many screens share
 // (a sidebar, a top bar) on a screen of their own under the entry page Shared, which nothing need
-// move to and whose moves count from the start and on every screen; a warning when screens named by
-// area describe the same part, with the same move, on four of them or more, and on a screen with more
-// than 12 parts. And the `states` a part or an outcome names: keys of its screen's, an error otherwise.
+// move to and whose moves count from the start and on every screen; a warning when any other screen,
+// the only one of its spec too, numbers such a part, by its name, its <aside> or its <nav>; one when
+// two screens or more describe the same part, with the same move; and one on a screen with more than
+// 8 parts. And the `states` a part or an outcome names: keys of its screen's, an error otherwise.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -103,41 +104,141 @@ function menus(ids, part, home = "HOME-01") {
   for (const id of ids) screens[id] = screen(id, [part ? part(id) : move("Home menu", home)]);
   return check(screens, { Home: [["Look around", [home, ...ids]]] });
 }
-const SAME = "the same part, with the same move, on 4 screens or more. Describe it once, on COMM-01 under the entry page Shared, and draw it on the others with no number (see Shared parts in references/format.md)";
+const SAME = "the same part, with the same move, on 2 screens or more. Describe it once, on COMM-01 under the entry page Shared, and draw it on the others with no number (see Shared parts in references/format.md)";
 
-test("the same part with the same move on four screens or more: one warning for all such parts", () => {
-  clean(menus(["CLUB-01", "CLUB-02", "SEAT-01"]));
+test("the same part with the same move on two screens or more, S-NN ones too: one warning for all such parts", () => {
+  clean(menus(["CLUB-01"]));
+  const two = menus(["CLUB-01", "SEAT-01"]);
+  assert.equal(two.code, 0, two.out);
+  assert.deepEqual(two.findings, [`WARN   screens  "Home menu" on 2 (CLUB-01, SEAT-01): ${SAME}`], two.out);
   const four = menus(["CLUB-01", "CLUB-02", "MY-01", "SEAT-01"]);
-  assert.equal(four.code, 0, four.out);
   assert.deepEqual(four.findings, [`WARN   screens  "Home menu" on 4 (CLUB-01, CLUB-02, MY-01, SEAT-01): ${SAME}`], four.out);
+  clean(menus(["S-01"], undefined, "S-02"));
+  const old = menus(["S-01", "S-02"], undefined, "S-03");
+  assert.deepEqual(old.findings, [`WARN   screens  "Home menu" on 2 (S-01, S-02): ${SAME}`], old.out);
   // Two such parts, one with a move more: still one warning.
   const both = check({
     "HOME-01": screen("HOME-01", ["A-01", "B-01", "C-01", "D-01"].map((id) => move(`To ${id}`, id))),
     ...Object.fromEntries(["A-01", "B-01", "C-01", "D-01"].map((id) => [id, screen(id, [
-      { name: "Sidebar", kind: "area", outcomes: [{ id: "side-home", type: "success", when: "Home", go: "HOME-01" }, { id: "side-a", type: "other", when: "A", go: id === "A-01" ? "B-01" : "A-01" }] },
+      { name: "Places", kind: "area", outcomes: [{ id: "side-home", type: "success", when: "Home", go: "HOME-01" }, { id: "side-a", type: "other", when: "A", go: id === "A-01" ? "B-01" : "A-01" }] },
       move("Logo", "HOME-01"),
     ])])),
   }, { Home: [["Look around", ["HOME-01", "A-01", "B-01", "C-01", "D-01"]]] });
-  assert.deepEqual(both.findings, [`WARN   screens  "Sidebar" on 4 (A-01, B-01, C-01, D-01); "Logo" on 4 (A-01, B-01, C-01, D-01): ${SAME}`], both.out);
+  assert.deepEqual(both.findings, [`WARN   screens  "Places" on 4 (A-01, B-01, C-01, D-01); "Logo" on 4 (A-01, B-01, C-01, D-01): ${SAME}`], both.out);
 });
 
-test("no such warning on back moves, on parts of another name, kind or target, nor in a spec whose ids are S-NN", () => {
-  const ids = ["CLUB-01", "CLUB-02", "MY-01", "SEAT-01"];
-  clean(menus(ids, () => ({ name: "Back", kind: "link", outcomes: [{ id: "back", type: "back", when: "pressed", go: "HOME-01" }] })));
+test("no such warning on back moves, nor on parts of another name, kind or target", () => {
+  const ids = ["CLUB-01", "MY-01"];
+  clean(menus([...ids, "SEAT-01"], () => ({ name: "Back", kind: "link", outcomes: [{ id: "back", type: "back", when: "pressed", go: "HOME-01" }] })));
   clean(menus(ids, (id) => move(id === "MY-01" ? "Start" : "Home menu", "HOME-01")));
   clean(menus(ids, (id) => move("Home menu", "HOME-01", id === "MY-01" ? { kind: "button" } : {})));
   clean(menus(ids, (id) => move("Home menu", id === "MY-01" ? "CLUB-01" : "HOME-01")));
-  clean(menus(["S-01", "S-02", "S-03", "S-04", "S-05"], undefined, "S-06"));
 });
 
-test("a screen with more than 12 parts: a warning to split it; 12, or a unit with no screen, none", () => {
+// The warning on shared chrome numbered on a screen: its parts, as the check lists them.
+const chrome = (id, parts) => `WARN   ${id}  numbers shared chrome: ${parts}. Describe it once, on COMM-01 under the entry page Shared, even when this is the only screen, and draw it here with no number (see Shared parts in references/format.md)`;
+const button = (n) => `<button type="button" class="wf-button" data-n="${n}">${n}</button>`;
+// A spec of one screen, its parts' markup as given.
+const only = (id, parts, html) => check({ [id]: screen(id, parts, html === undefined ? {} : { html }) }, { Home: [["Look around", [id]]] });
+
+test("a part named as a sidebar, a top bar, a tab bar, a header or a footer: a warning, even on a spec's only screen; none on COMM-01", () => {
+  const names = [
+    "Sidebar", "side bar", "Side navigation", "Global sidebar", "Top bar", "Main nav bar", "Tab bar", "Bottom tab bar", "Bottom tabs", "HEADER", "Footer", "GNB",
+    "사이드바", "사이드 메뉴", "공통 사이드바", "상단 바", "상단 메뉴", "탭 바", "하단 탭", "하단 탭바", "헤더", "푸터", "내비게이션 바", " Sidebar ",
+  ];
+  for (const name of names) {
+    const run = only("HOME-01", [words("Title"), words(name)]);
+    assert.equal(run.code, 0, run.out);
+    assert.deepEqual(run.findings, [chrome("HOME-01", `2 ${q(name.trim())}`)], run.out);
+  }
+  assert.deepEqual(only("S-01", [words("Sidebar")]).findings, [chrome("S-01", '1 "Sidebar"')]);
+  clean(check({ ...HOME, "COMM-01": screen("COMM-01", [move("Home", "HOME-01"), ...names.slice(0, 5).map(words)]) }, PAGES(["Sidebar", ["COMM-01"]])));
+  // The whole name: a part that only has the word in its name is one of the screen's own.
+  for (const name of ["Header image", "Sidebar toggle", "Tabs", "Top books", "Footer note", "Main", "탭", "상단 배너", "하단 버튼", "사이드바 접기 버튼"]) clean(only("HOME-01", [words(name)]), name);
+});
+
+test("a number on or in an <aside>: a warning, drawn by setup too; an <aside> with no number in it, or on COMM-01, none", () => {
+  const title = `<h1 class="wf-title">Home</h1>`;
+  const parts = [words("Title"), words("Clubs"), words("Me")];
+  const inside = only("HOME-01", parts, `${button(1)}<aside class="wf-list">${button(2)}<p>${button(3)}</p></aside>`);
+  assert.equal(inside.code, 0, inside.out);
+  assert.deepEqual(inside.findings, [chrome("HOME-01", '2 "Clubs" (in an <aside>), 3 "Me" (in an <aside>)')], inside.out);
+  assert.deepEqual(only("HOME-01", [words("Clubs"), words("Title")], `<aside data-n="1">Clubs</aside>${button(2)}`).findings, [chrome("HOME-01", '1 "Clubs" (in an <aside>)')]);
+  // A part is listed once, by its name when that says it.
+  assert.deepEqual(only("HOME-01", [words("Sidebar")], `<aside data-n="1">Clubs</aside>`).findings, [chrome("HOME-01", '1 "Sidebar"')]);
+  const drawn = check({
+    "HOME-01": screen("HOME-01", parts, { html: `${button(1)}<div></div>` })
+      .replace("setup(screen) {", `setup(screen) { screen.els(1)[0].nextElementSibling.innerHTML = \`<aside>${button(2)}</aside>${button(3)}\`;`),
+  }, { Home: [["Look around", ["HOME-01"]]] });
+  assert.deepEqual(drawn.findings, [chrome("HOME-01", '2 "Clubs" (in an <aside>)')], drawn.out);
+
+  for (const aside of [
+    `<aside>Clubs</aside>`, `<aside><button type="button" class="wf-link">Clubs</button></aside>`,
+    `<aside><div class="wf-rough">Sidebar (COMM-01)</div></aside>`, `<div class="wf-rough">Sidebar (COMM-01)</div>`,
+  ]) {
+    clean(only("HOME-01", [words("Title")], `${aside}${title}${button(1)}`), aside);
+    clean(only("HOME-01", [words("Title")], `${button(1)}${aside}`), aside);
+  }
+  // Between two of them is in neither.
+  clean(only("HOME-01", [words("Title")], `<aside>Clubs</aside>${button(1)}<aside>Me</aside>`));
+  clean(check({ ...HOME, "COMM-01": screen("COMM-01", [move("Home", "HOME-01")], { html: `<aside>${button(1)}</aside>` }) }, PAGES(["Sidebar", ["COMM-01"]])));
+});
+
+test("a number on or in a <nav> that moves to another entry page's screens: a warning; tabs within one, back moves, or no number, none", () => {
+  // HOME-01 with a <nav>, and the screens it goes to, each with a way back.
+  const nav = (parts, html, ids, home = "HOME-01") => check({
+    [home]: screen(home, parts, { html }),
+    ...Object.fromEntries(ids.map((id) => [id, screen(id, [{ name: "Back", kind: "link", outcomes: [{ id: "back", type: "back", when: "pressed", go: home }] }])])),
+  }, { Home: [["Look around", [home, ...ids]]] });
+  const inNav = `<nav>${button(1)}${button(2)}</nav>`;
+
+  const away = nav([move("Books", "HOME-02"), move("Clubs", "CLUB-01")], inNav, ["HOME-02", "CLUB-01"]);
+  assert.equal(away.code, 0, away.out);
+  assert.deepEqual(away.findings, [chrome("HOME-01", '2 "Clubs" (in a <nav>, goes to CLUB-01)')], away.out);
+  const on = nav([move("Menu", "CLUB-01")], `<nav data-n="1">Menu</nav>`, ["CLUB-01"]);
+  assert.deepEqual(on.findings, [chrome("HOME-01", '1 "Menu" (in a <nav>, goes to CLUB-01)')], on.out);
+  // The screen it goes to needn't be written yet.
+  const alone = only("HOME-01", [move("Clubs", "CLUB-01")], `<nav>${button(1)}</nav>`);
+  assert.deepEqual(alone.findings, [chrome("HOME-01", '1 "Clubs" (in a <nav>, goes to CLUB-01)'), 'WARN   HOME-01  outcome "to-club-01" goes to CLUB-01, which isn\'t written yet'], alone.out);
+
+  clean(nav([move("Books", "HOME-02"), move("Authors", "HOME-03")], inNav, ["HOME-02", "HOME-03"]), "tabs of one page");
+  clean(nav([move("Books", "S-02"), move("Clubs", "S-03")], inNav, ["S-02", "S-03"], "S-01"), "S-NN ids don't say the entry page");
+  clean(nav([move("Books", "HOME-02"), words("Now")], inNav, ["HOME-02"]), "a part that moves nowhere");
+  clean(nav([move("Clubs", "CLUB-01")], `<nav>Home, Clubs</nav>${button(1)}`, ["CLUB-01"]), "beside a <nav> with no number");
+  clean(check({
+    "HOME-01": screen("HOME-01", [move("Clubs", "CLUB-01")]),
+    "CLUB-01": screen("CLUB-01", [{ name: "Home", kind: "link", outcomes: [{ id: "back", type: "back", when: "pressed", go: "HOME-01" }] }], { html: `<nav>${button(1)}</nav>` }),
+  }, { Home: [["Look around", ["HOME-01", "CLUB-01"]]] }), "a back move");
+});
+
+test("shared chrome on several screens: a warning on each, and none again for a part all of them have it for", () => {
+  const home = (ids) => screen("HOME-01", ids.map((id) => move(`To ${id}`, id)));
+  const flow = (...ids) => ({ Home: [["Look around", ids]] });
+  const bars = check({
+    "HOME-01": home(["CLUB-01", "MY-01"]),
+    ...Object.fromEntries(["CLUB-01", "MY-01"].map((id) => [id, screen(id, [move("Sidebar", "HOME-01"), move("Logo", "HOME-01", { outcomes: [{ id: "logo", type: "success", when: "pressed", go: "HOME-01" }] })])])),
+  }, flow("HOME-01", "CLUB-01", "MY-01"));
+  assert.deepEqual(bars.findings, [
+    chrome("CLUB-01", '1 "Sidebar"'), chrome("MY-01", '1 "Sidebar"'), `WARN   screens  "Logo" on 2 (CLUB-01, MY-01): ${SAME}`,
+  ], bars.out);
+  // The menu on CLUB-02 stays in its entry page, so only the warning on them all says it is there too.
+  const menu = check({
+    "HOME-01": home(["CLUB-02", "MY-01"]),
+    ...Object.fromEntries(["CLUB-01", "CLUB-02", "MY-01"].map((id) => [id, id === "CLUB-01"
+      ? screen(id, [{ name: "Back", kind: "link", outcomes: [{ id: "back", type: "back", when: "pressed", go: "HOME-01" }] }])
+      : screen(id, [move("Clubs", "CLUB-01")], { html: `<nav>${button(1)}</nav>` })])),
+  }, flow("HOME-01", "CLUB-02", "MY-01", "CLUB-01"));
+  assert.deepEqual(menu.findings, [chrome("MY-01", '1 "Clubs" (in a <nav>, goes to CLUB-01)'), `WARN   screens  "Clubs" on 2 (CLUB-02, MY-01): ${SAME}`], menu.out);
+});
+
+test("a screen with more than 8 parts: a warning to split it; 8, or a unit with no screen, none", () => {
   const parts = (n) => Array.from({ length: n }, (_, i) => words(`Part ${i + 1}`));
   const run = (n, id = "HOME-01") => check({ [id]: screen(id, parts(n)) }, { Home: [["Look around", [id]]] });
-  clean(run(12));
-  const text = (id, n) => `WARN   ${id}  has ${n} parts, more than 12: split it by feature or area into screens of their own, each numbering only its own parts, and describe what many screens share once, on COMM-01 (see A screen that holds a lot in references/format.md)`;
-  assert.deepEqual(run(13).findings, [text("HOME-01", 13)]);
+  clean(run(8));
+  const text = (id, n) => `WARN   ${id}  has ${n} parts, more than 8: split it by feature or area into screens of their own, each numbering only its own parts, and describe what many screens share once, on COMM-01 (see A screen that holds a lot in references/format.md)`;
+  assert.deepEqual(run(9).findings, [text("HOME-01", 9)]);
   assert.deepEqual(run(20, "S-01").findings, [text("S-01", 20)]);
-  assert.equal(run(13).code, 0);
+  assert.equal(run(9).code, 0);
   clean(check({
     ...{ "HOME-01": screen("HOME-01", parts(1)) },
     "RULE-01": `fermata.screen("RULE-01", ${q({ name: "Shared rules", purpose: "Alike.", device: "none", version: 1, updated: "2026-12-26", items: Object.fromEntries(parts(15).map((part, i) => [i + 1, { name: part.name }])) })});\n`,
