@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 (2026-12-30)
 
 - A sidebar, a top bar, a tab bar or a footer now always goes on a screen of its own under Shared (`COMM-01`, …), even in a draft of one screen, and no other screen numbers it.
 - A page that does several jobs (search and filters, a list and its bulk actions, a detail or edit panel, tabs, dialogs) is now split into a screen for each, with its entry page's letters (`SEAT-01`, `SEAT-02`…), as soon as it is drafted, detailed or changed. A screen has at most 8 numbered parts, down from 12.
