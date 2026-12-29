@@ -1,4 +1,4 @@
-/* fermata 0.5.0 */
+/* fermata 0.6.0 */
 /*
  * fermata runtime: one screen spec page.
  * Top: from flows.js, the entry pages as tabs; under the selected one, its features, the selected
@@ -55,6 +55,10 @@
  * (inStateOf). On paper and in look mode, all of it.
  * A mouse or a pen on a badge, not pressed, shows its part's row in a card beside it, to read only:
  * no undo, choices or line to write in (showTip).
+ * The part being read (readingPart) is tinted amber on the wireframe, under the boxes above, and its
+ * badge ringed and its row marked in the same color: the part whose row the pointer or the
+ * keyboard's focus is on, else the one picked, else the one at the reading line as the spec scrolls.
+ * None at the spec's top, on paper or in look mode.
  * What isn't in the app yet shows in the page's color (--fm-want in fermata.css): the `want`
  * tag, the number of a part with a `want` on itself or an outcome, a box around a part with its
  * own, and a dot beside the id of a screen that has a `want` or is new. Look mode shows none of it.
@@ -2056,6 +2060,9 @@
       hotTimer: 0,
       pick: sameScreen ? current.pick : null, // the part picked (pick), kept from state to state
       picks: null,     // the boxes around its elements, once one is picked
+      hoverPart: null, // the part whose row the pointer or the keyboard's focus is on (listenForReading)
+      reading: null,   // the part being read, as it is marked now (showReading)
+      reads: null,     // the tint on its elements, once one is read
       handled: new Set(), // the numbers setup listens on (screen.on), which a walk can press
       news: null,      // the numbers to add, dashed, and their boxes (drawNews)
       newPlaces: new Map(), // each of those numbers → the talk box's place
@@ -2559,6 +2566,8 @@
   // and the stage (trackPart). The stage scrolled on its own stays where the user puts it. A badge's
   // card goes at once; as the page itself brings something into view (movePane), only with its
   // badge: the pointer may be on the next badge while the row of the one pressed is on its way.
+  // The part being read goes with the spec too (showReading), the row that comes under a pointer at
+  // rest left out.
   function listenForScroll() {
     let frame = 0;
     let read = false; // whether the spec's pane scrolled
@@ -2578,6 +2587,10 @@
         markStuck(current);
         markHere(current);
         if (inPane) { keepReading(current); trackPart(current); }
+        if (current.spec && (inPane || paneOf(current, current.spec) === document.documentElement)) {
+          current.hoverPart = focusedPart(current);
+          showReading(current);
+        }
       });
     }, { capture: true, passive: true });
     // In panes the window scrolls nothing: a key that would scroll it goes to the spec, or, while
@@ -2728,6 +2741,67 @@
       if (badge && !badge.hidden && !s.off.has(at)) n = at;
     }
     return n;
+  }
+
+  // The part being read: the one whose row the pointer or the keyboard's focus is on, when it shows
+  // on the wireframe; else the one picked, the one that stands out (spotlight), or the one at the
+  // reading line (readPart), which a folded spec has none of. Null when there is none.
+  function readingPart(s) {
+    const on = (n) => n != null && !s.off.has(n);
+    const badge = on(s.hoverPart) && s.badges.get(s.hoverPart);
+    if (badge && !badge.hidden) return s.hoverPart;
+    const n = [s.pick, s.hot].find(on);
+    if (n != null) return n;
+    return s.folded ? null : readPart(s);
+  }
+
+  // The part being read marked: its row and its badge (is-reading), and a tint on each of its
+  // elements that shows, first in the layer, under the boxes and the badges; made the first time a
+  // part is read. When it is another than before, or with the badges placed (placed), as its
+  // elements may have moved. Not in look mode, nor for a unit with no screen.
+  function showReading(s, placed) {
+    if (LOOK || !s.root || !s.spec) return;
+    const n = readingPart(s);
+    if (n === s.reading && !placed) return;
+    s.reading = n;
+    for (const row of s.spec.querySelectorAll(".fm-table > .fm-row[data-row]")) row.classList.toggle("is-reading", row.getAttribute("data-row") === n);
+    for (const [at, badge] of s.badges) badge.classList.toggle("is-reading", at === n);
+    const els = n == null ? [] : Array.from(s.root.querySelectorAll(numSelector(n))).filter((el) => el.getClientRects().length > 0);
+    if (els.length && !s.reads) {
+      s.reads = h("div", { class: "fm-reads" });
+      s.layer.prepend(s.reads);
+    }
+    if (!s.reads) return;
+    const local = inLayer(s, s.layer.getBoundingClientRect());
+    drawBoxes(s.reads, els.map((el) => ({ r: local(el.getBoundingClientRect()), kind: "fm-read" })));
+  }
+
+  // The part whose row has the keyboard's focus, while the row shows in the spec, or null.
+  function focusedPart(s) {
+    const el = document.activeElement;
+    const row = el && s.spec.contains(el) && el.matches(":focus-visible") ? el.closest(".fm-table > .fm-row[data-row]") : null;
+    if (!row) return null;
+    const r = row.getBoundingClientRect();
+    const { top, bottom } = shownIn(paneOf(s, s.spec));
+    return r.bottom > top && r.top < bottom ? row.getAttribute("data-row") : null;
+  }
+
+  // The row a mouse or a pen moves onto, not a finger, or else the one with the keyboard's focus,
+  // is the one read. As the spec scrolls the reading line says it again (listenForScroll).
+  function listenForReading() {
+    const rowAt = (target) => {
+      const row = target instanceof Element && current && current.spec && current.spec.contains(target) ? target.closest(".fm-table > .fm-row[data-row]") : null;
+      return row && row.getAttribute("data-row");
+    };
+    const read = (n) => {
+      if (!current || !current.spec) return;
+      current.hoverPart = n == null ? focusedPart(current) : n;
+      showReading(current);
+    };
+    document.addEventListener("pointermove", (event) => { if (event.pointerType !== "touch") read(rowAt(event.target)); });
+    document.addEventListener("pointerout", (event) => { if (!event.relatedTarget) read(null); }); // out of the window
+    document.addEventListener("focusin", () => { if (current && current.spec && focusedPart(current) != null) read(null); });
+    document.addEventListener("focusout", (event) => { if (current && rowAt(event.target) != null && rowAt(event.target) === current.hoverPart) read(null); });
   }
 
   // Where part n is in the window, to show it in `view`: its first element showing and its badge,
@@ -3021,11 +3095,13 @@
     }
 
     // Write phase. The boxes of the part picked go after the others, further out, and under the
-    // badges; made the first time a part is picked.
+    // badges; made the first time a part is picked. The tint of the part being read goes under them
+    // all (showReading).
     if (s.outlines) drawBoxes(s.outlines, owned);
     if (picked.length && !s.picks) {
       s.picks = h("div", { class: "fm-picks" });
-      if (s.outlines) s.outlines.after(s.picks);
+      const under = s.outlines || s.reads;
+      if (under) under.after(s.picks);
       else s.layer.prepend(s.picks);
     }
     if (s.picks) drawBoxes(s.picks, picked);
@@ -3047,6 +3123,7 @@
       }
     }
     keepTip();
+    showReading(s, true);
     drawNews(s, base);
     if (s.hover && !s.hover.hidden) tint(s, s.tinted && s.tinted.isConnected ? s.tinted : adding ? addingEl(s) : null);
     if (s.due != null) showPart(s, s.due);
@@ -3474,6 +3551,7 @@
         if (s.hot !== n) return;
         s.hot = null;
         for (const el of s.page.querySelectorAll(".is-hot")) el.classList.remove("is-hot");
+        if (s === current) showReading(s);
       }, HOT_MS);
     };
     cool();
@@ -3843,6 +3921,7 @@
     markPick(s);
     readOn(s);
     markStuck(s);
+    showReading(s, true);
   }
 
   // The questions of the whole spec that take an answer on this page, each as its place and
@@ -5335,6 +5414,7 @@
     if (!LOOK) {
       listenForPicks();
       listenForTips();
+      listenForReading();
       listenForScroll();
       listenForOverview();
     }

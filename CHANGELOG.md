@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 (2026-12-29)
+
+- Spec page: the part you are reading is tinted on the wireframe, its number ringed and its row marked in the same amber: the row under the pointer or the keyboard's focus, or else the part picked, or the one you have scrolled to. A press goes through the tint, and it is not on paper, in exports or in Look's images.
+- A screen's id now starts with the letters of its entry page, one for each of the app's top-level menus and each entry screen outside them (`HOME-01`, `SEAT-01`, `AUTH-01`), and no two entry pages share them. A screen that several features use has one id, under the entry page it mainly belongs to.
+- `version.mjs --rename S-01=HOME-01 S-02=SEAT-01 …` changes the ids of a spec's screens in one run, two that change places too: the screen files, `index.html`, `flows.js`, every move, `context.md`, the page's talk and every version kept. It makes no new version, and with anything wrong, or notes from the page still waiting, it writes nothing. For a spec with `S-01`, `S-02`… the agent offers it once; say no and the spec keeps its ids.
+- The check warns when two entry pages share their letters, when a spec mixes `S-01`, `S-02`… with the new ids, and when a screen's letters are no entry page's.
+
 ## 0.5.0 (2026-12-26)
 
 - Spec page: the line at the top says what the colors on the page stand for, a dot and a word each (Added, Changed, Removed, Confirmed · Unbuilt, Planned): only those the screen or the overview shows now, and none where it shows none. In the overview, the counts of what is unbuilt and planned have their colors' dots too.

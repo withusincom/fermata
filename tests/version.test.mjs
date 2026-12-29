@@ -441,3 +441,241 @@ test("bad arguments, or no spec there: exit 2 and the usage", () => {
     assert.equal(script("version.mjs", [], p.root).code, 0, "without a folder it is ./fermata");
   });
 });
+
+// ---------- --rename ----------
+
+// The spec with an id in each place it can be: the parts of S-01 below, context.md, the page's talk,
+// S-09 in flows.js and a go with no file yet, two versions kept (S-01 changed in v2, the others
+// reused) and S-05 taken out of the spec, still to take out of the app.
+function everywhere(p) {
+  p.edit("fermata/screens/S-01.js", "\n  html: `\n", `
+  // S-03 in a comment
+  html: \`
+    <div class="wf-rough is-wide">Sidebar (S-03) <b>S-03은</b> S-03. <i class="wf-meta wf-sample">S-03</i><br>src/S-03.js, S-03.svg, S-03-2<!-- S-03 --> <img alt="S-03"> S-03</div>
+    <p title="S-03">S-03 <span class='wf-rough'>S-03</span> S-03</p>
+`);
+  p.edit("fermata/screens/S-01.js", 'data: "The plans on offer"', 'data: "The plans on offer, as on S-03"');
+  p.edit("fermata/screens/S-01.js", 'id: "compare", type: "success", when: "pressed", go: "S-03"', 'id: "S-03", type: "success", when: "pressed", message: "S-03", go: \'S-03\'');
+  p.edit("fermata/screens/S-01.js", 'screen.outcome("compare")', 'screen.outcome("S-03")');
+  p.edit("fermata/screens/S-04.js", "  setup(screen) {", '  outcomes: [{ id: "none", type: "failure", when: "there are no plans", go: "S-09" }],\n  setup(screen) {');
+  p.edit("fermata/flows.js", 'screens: ["S-04"]', 'screens: ["S-04", "S-09"]');
+  p.write("fermata/context.md", "# S-03\n\nS-03은 (S-03), S-03. screens/S-03.js #S-03 #S-03/failed\nsrc/S-03.js S-03.svg S-03-2 myscreens/S-03.js XS-03 a_S-03\n");
+  p.write("fermata/.serve/talk.json", `${JSON.stringify({ talk: [
+    { id: 1, at: "2026-12-26T00:00:00.000Z", screen: "S-03", part: "S-03", memo: "S-03?", replies: [{ at: "2026-12-26T00:01:00.000Z", text: "S-03" }], done: "2026-12-26T00:02:00.000Z" },
+    { id: 2, at: "2026-12-26T00:03:00.000Z", screen: "S-04", memo: "Wider" },
+  ] }, null, 2)}\n`);
+  assert.equal(version(p, "--note", "S-03 as well").code, 0);
+  p.edit("fermata/screens/S-01.js", 'name: "Start"', 'name: "Begin"');
+  assert.equal(version(p, "--note", "No S-05").code, 0);
+  rmSync(p.path("fermata/screens/S-05.js"));
+  p.edit("fermata/index.html", '  <script src="screens/S-05.js"></script>\n', "");
+  p.edit("fermata/index.html", 'src="screens/S-04.js"', 'src="./screens/S-04.js"');
+  p.edit("fermata/flows.js", '"S-01", "S-03", "S-05"', '"S-01", "S-03"');
+  assert.equal(version(p, "--unbuilt", "S-05", "Take S-05 out of S-03").code, 0);
+}
+const at = (path) => join("fermata", ...path.split("/"));
+
+test("--rename changes each id where it is one, and nothing else, with no new version", () => {
+  withProject("spec", (p) => {
+    everywhere(p);
+    const before = files(p);
+    const done = version(p, "--rename", "S-03=PLAN-02", "S-05=JOB-01", "--rename=S-09=DESK-02", "--rename", "S-04=DESK-01");
+    assert.equal(done.code, 0, done.err);
+    assert.deepEqual(done.lines, ["fermata version: renamed S-03 → PLAN-02, S-05 → JOB-01, S-09 → DESK-02, S-04 → DESK-01 in fermata/ (8 files); no new version"]);
+    const after = files(p);
+    const moved = { [at("screens/S-03.js")]: at("screens/PLAN-02.js"), [at("screens/S-04.js")]: at("screens/DESK-01.js") };
+    assert.deepEqual(Object.keys(after).sort(), Object.keys(before).map((path) => moved[path] ?? path).sort());
+
+    assert.equal(after[at("screens/S-01.js")], before[at("screens/S-01.js")]
+      .replace("Sidebar (S-03) <b>S-03은</b> S-03. <i", "Sidebar (PLAN-02) <b>PLAN-02은</b> PLAN-02. <i")
+      .replace('<img alt="S-03"> S-03</div>', '<img alt="S-03"> PLAN-02</div>')
+      .replace("<span class='wf-rough'>S-03</span>", "<span class='wf-rough'>PLAN-02</span>")
+      .replace("go: 'S-03'", "go: 'PLAN-02'"));
+    assert.equal(after[at("screens/PLAN-02.js")], before[at("screens/S-03.js")].replace('screen("S-03"', 'screen("PLAN-02"'));
+    assert.equal(after[at("screens/DESK-01.js")], before[at("screens/S-04.js")].replace('screen("S-04"', 'screen("DESK-01"').replace('go: "S-09"', 'go: "DESK-02"'));
+    assert.equal(after[at("screens/S-02.js")], before[at("screens/S-02.js")]);
+    assert.equal(after[at("flows.js")], before[at("flows.js")].replace('"S-01", "S-03"', '"S-01", "PLAN-02"').replace('"S-04", "S-09"', '"DESK-01", "DESK-02"'));
+    assert.equal(after[at("index.html")], before[at("index.html")].replace('"screens/S-03.js"', '"screens/PLAN-02.js"').replace('"./screens/S-04.js"', '"./screens/DESK-01.js"'));
+    assert.equal(after[at("context.md")], "# PLAN-02\n\nPLAN-02은 (PLAN-02), PLAN-02. screens/PLAN-02.js #PLAN-02 #PLAN-02/failed\nsrc/S-03.js S-03.svg S-03-2 myscreens/S-03.js XS-03 a_S-03\n");
+    assert.equal(after[at(".serve/talk.json")], before[at(".serve/talk.json")].replace('"screen": "S-03"', '"screen": "PLAN-02"').replace('"screen": "S-04"', '"screen": "DESK-01"'));
+
+    const { current, history, snapshots } = kept(p);
+    assert.deepEqual(current, { version: 3, updated: today(), note: "No JOB-01", unbuilt: [{ screen: "JOB-01", text: "Take JOB-01 out of PLAN-02" }] });
+    assert.deepEqual(history.map(({ note, order }) => [note, order]), [
+      [undefined, ["S-01", "S-02", "PLAN-02", "DESK-01", "JOB-01"]],
+      ["PLAN-02 as well", ["S-01", "S-02", "PLAN-02", "DESK-01", "JOB-01"]],
+    ]);
+    assert.match(p.read(VERSIONS), /v\.reuse\(1, \["S-02", "PLAN-02", "DESK-01", "JOB-01"\]\);/);
+    for (const n of [1, 2]) {
+      const { flows, screens } = snapshots.get(n);
+      assert.deepEqual(flows.flatMap((entry) => entry.features.map((feature) => feature.screens)), [["S-01", "S-02"], ["S-01", "PLAN-02", "JOB-01"], ["DESK-01", "DESK-02"]]);
+      assert.equal(screens.get("S-01").def.items[4].outcomes[0].go, "PLAN-02");
+      assert.match(screens.get("S-01").def.html, /Sidebar \(PLAN-02\)/);
+      assert.equal(screens.get("DESK-01").def.outcomes[0].go, "DESK-02");
+    }
+  });
+});
+
+test("--rename and back gives every file as it was, byte for byte, \\r\\n line ends too", () => {
+  withProject("spec", (p) => {
+    p.write("fermata/screens/S-02.js", p.read("fermata/screens/S-02.js").replace(/\n/g, "\r\n"));
+    everywhere(p);
+    const before = files(p);
+    assert.equal(version(p, "--rename", "S-01=PLAN-01", "S-02=PLAN-03", "S-03=PLAN-02", "S-04=DESK-01", "S-05=JOB-01", "S-09=DESK-02").code, 0);
+    assert.ok(!Object.keys(files(p)).some((path) => /S-\d/.test(path)));
+    assert.equal(version(p, "--rename", "PLAN-01=S-01", "PLAN-03=S-02", "PLAN-02=S-03", "DESK-01=S-04", "JOB-01=S-05", "DESK-02=S-09").code, 0);
+    assert.deepEqual(files(p), before);
+  });
+});
+
+test("right after --rename nothing changed since the last version, and check.mjs says what it said", () => {
+  withProject("spec", (p) => {
+    const found = p.check().findings;
+    version(p);
+    assert.equal(version(p, "--rename", "S-01=PLAN-01", "S-02=PLAN-02", "S-03=PLAN-03", "S-04=DESK-01", "S-05=JOB-01").code, 0);
+    assert.deepEqual(version(p).lines, ["fermata version: nothing changed since v1, so fermata/ is still v2"]);
+    const names = { "PLAN-01": "S-01", "PLAN-02": "S-02", "PLAN-03": "S-03", "DESK-01": "S-04", "JOB-01": "S-05" };
+    assert.deepEqual(p.check().findings.map((line) => line.replace(/[A-Z]+-\d\d/g, (id) => names[id] ?? id)), found);
+  });
+});
+
+test("--rename in one pass: ids that change places, one that takes another's, and one that changes only in case", () => {
+  withProject("spec", (p) => {
+    version(p);
+    const before = files(p);
+    const name = (id) => p.read(`fermata/screens/${id}.js`).match(/^fermata\.screen\("([^"]+)"[\s\S]*?name: "([^"]+)"/m).slice(1).join(" ");
+    const there = () => readdirSync(p.path("fermata/screens")).sort();
+
+    assert.equal(version(p, "--rename", "S-01=S-02", "S-02=S-01").code, 0);
+    assert.deepEqual([name("S-01"), name("S-02")], ["S-01 Saved", "S-02 Start"]);
+    assert.match(p.read("fermata/screens/S-02.js"), /go: "S-01"/);
+    assert.match(p.read("fermata/screens/S-01.js"), /go: "S-02"/);
+    assert.equal(version(p, "--rename", "S-01=S-02", "S-02=S-01").code, 0);
+    assert.deepEqual(files(p), before);
+
+    assert.equal(version(p, "--rename", "S-01=S-02", "S-02=S-03", "S-03=S-13").code, 0);
+    assert.deepEqual(there(), ["S-02.js", "S-03.js", "S-04.js", "S-05.js", "S-13.js"]);
+    assert.deepEqual([name("S-02"), name("S-03"), name("S-13")], ["S-02 Start", "S-03 Saved", "S-13 Compare"]);
+    assert.equal(version(p, "--rename", "S-13=S-03", "S-03=S-02", "S-02=S-01").code, 0);
+    assert.deepEqual(files(p), before);
+
+    assert.equal(version(p, "--rename", "S-01=s-01").code, 0);
+    assert.deepEqual(there(), ["S-02.js", "S-03.js", "S-04.js", "S-05.js", "s-01.js"]);
+    assert.equal(name("s-01"), "s-01 Start");
+    assert.equal(version(p, "--rename", "s-01=S-01").code, 0);
+    assert.deepEqual(files(p), before);
+  });
+});
+
+test("--rename of an id only flows.js or a go has, in a spec with no versions, flows or screens too", () => {
+  withProject("spec", (p) => {
+    p.edit("fermata/flows.js", 'screens: ["S-04"]', 'screens: ["S-04", "S-08"]');
+    p.edit("fermata/screens/S-04.js", 'go: "S-01"', 'go: "S-09"');
+    assert.equal(version(p, "--rename", "S-08=DESK-02", "S-09=PLAN-01").code, 0);
+    assert.match(p.read("fermata/flows.js"), /screens: \["S-04", "DESK-02"\]/);
+    assert.match(p.read("fermata/screens/S-04.js"), /go: "PLAN-01"/);
+    rmSync(p.path("fermata/flows.js"));
+    p.edit("fermata/index.html", '  <script src="flows.js"></script>\n', "");
+    assert.equal(version(p, "--rename", "S-04=DESK-01").code, 0);
+    assert.ok(!(at("versions.js") in files(p)));
+  });
+  withProject(null, (p) => {
+    assert.equal(version(p, "--rename", "S-01=HOME-01").code, 0);
+    assert.match(p.read("fermata/flows.js"), /screens: \["HOME-01"\]/);
+  }, {
+    "fermata/index.html": '<!doctype html>\n<script src="runtime/fermata.js"></script>\n<script src="flows.js"></script>\n',
+    "fermata/flows.js": 'fermata.flows([{ name: "Start", features: [{ name: "One", screens: ["S-01"] }] }]);\n',
+  });
+});
+
+test("--rename reads where an id is one from what the file says: a constant, a helper and an id that is a word of the code", () => {
+  withProject("spec", (p) => {
+    p.write("fermata/screens/S-03.js", `const HOME = "S-01";
+const to = (go) => ({ id: "back", type: "back", when: "S-01", go });
+const x = ["a"].map((y) => y);
+fermata.screen("S-03", { name: "x", html: "<div class=\\"wf-rough\\">" + x + " x S-01</div>", items: { 1: { name: "x", outcomes: [to(HOME)] }, 2: { name: "Two", outcomes: [to("x")] } } });
+`);
+    const before = p.read("fermata/screens/S-03.js");
+    const done = version(p, "--rename", "S-01=HOME-01", "x=PLAN-09");
+    assert.equal(done.code, 0, done.err);
+    assert.equal(p.read("fermata/screens/S-03.js"), before.replace('HOME = "S-01"', 'HOME = "HOME-01"').replace(" x S-01</div>", " PLAN-09 HOME-01</div>").replace('to("x")', 'to("PLAN-09")'));
+  });
+});
+
+test("--rename that can't be done: exit 2, why, and nothing written", () => {
+  withProject("spec", (p) => {
+    everywhere(p);
+    const refused = (args, why, change = () => {}) => {
+      change();
+      const before = files(p);
+      const done = version(p, ...args);
+      assert.equal(done.code, 2, `${args.join(" ")}: ${done.out}`);
+      assert.match(done.err, why, args.join(" "));
+      assert.match(done.err, /^nothing was written$/m, args.join(" "));
+      assert.equal(done.out, "", args.join(" "));
+      assert.deepEqual(files(p), before, args.join(" "));
+    };
+    refused(["--rename"], /--rename needs at least one <old-id>=<new-id>/);
+    refused(["--rename", "S-01"], /--rename takes <old-id>=<new-id>, not "S-01"/);
+    refused(["--rename=S-01=A=B"], /not "S-01=A=B"/);
+    refused(["--rename", "S-01="], /"" can't be a screen's id/);
+    refused(["--rename", "S-01=A B"], /"A B" can't be a screen's id/);
+    refused(["--rename", "S-01=__proto__"], /"__proto__" can't be a screen's id/);
+    refused(["--rename", "S-01=S-01"], /the new id is the old one/);
+    refused(["--rename", "S-01=A-01", "s-01=A-02"], /--rename has the old id s-01 more than once/);
+    refused(["--rename", "S-01=A-01", "S-02=a-01"], /--rename has the new id a-01 more than once/);
+    for (const option of [["--note", "x"], ["--list"], ["--unbuilt", "S-05", "x"], ["--built", "S-05"]]) {
+      refused(["--rename", "S-01=A-01", ...option], /--rename makes no version, so it takes no --note, --list, --unbuilt or --built/);
+    }
+    refused(["--rename", "S-07=A-01"], /has no screen S-07, now or in a version kept before/);
+    refused(["--rename", "s-01=A-01"], /has no screen s-01/);
+    refused(["--rename", "S-01=S-02"], /S-01=S-02: S-02 is in use already/);
+    refused(["--rename", "S-01=s-02"], /S-02 is in use already/);
+    refused(["--rename", "S-01=S-05"], /S-05 is in use already, now or in a version kept before/);
+    refused(["--rename", "S-01=S-09"], /S-09 is in use already/);
+
+    const NOTES = "fermata/.serve/notes.json";
+    const note = JSON.stringify({ notes: [{ id: 3, screen: "S-01", memo: "x" }] });
+    refused(["--rename", "S-01=A-01"], /notes\.json: notes from the page wait, .+ apply them first \(node <skill>\/scripts\/serve\.mjs --notes\)/, () => p.write(NOTES, note));
+    refused(["--rename", "S-01=A-01"], /notes\.json: can't read it: /, () => p.write(NOTES, note.slice(0, -4)));
+    refused(["--rename", "S-01=A-01"], /notes\.json: can't read it: it should hold \{ "notes": \[\.\.\.\] \}/, () => p.write(NOTES, "[]"));
+    p.write(NOTES, '{ "notes": [] }\n');
+    const talk = p.read("fermata/.serve/talk.json");
+    refused(["--rename", "S-01=A-01"], /talk\.json: can't read it: /, () => p.write("fermata/.serve/talk.json", "{"));
+    p.write("fermata/.serve/talk.json", talk);
+
+    // An id put together in code, and one written where another text says it too.
+    refused(["--rename", "S-04=A-01"], /S-02\.js: its ids can't be renamed without changing something else in it/, () => p.edit("fermata/screens/S-02.js", 'go: "S-01"', 'go: "S-0" + 4'));
+    p.edit("fermata/screens/S-02.js", 'go: "S-0" + 4', 'go: "S-01"');
+    refused(["--rename", "S-04=A-01"], /S-02\.js: its ids can't be renamed/, () => {
+      p.write("fermata/screens/S-02.js", `const DESK = "S-04";\n${p.read("fermata/screens/S-02.js").replace('go: "S-01"', "go: DESK, message: DESK")}`);
+    });
+  });
+});
+
+test("--rename that fails as it writes puts every file back", () => {
+  // Loaded before version.mjs: the nth call of a function of fs that changes a file fails.
+  const FAILS = `const fs = require("node:fs");
+const [name, nth] = process.env.FAIL.split(" ");
+const real = fs[name];
+let n = 0;
+fs[name] = (...args) => { if (++n === Number(nth)) throw new Error("the disk is full"); return real(...args); };
+require("node:module").syncBuiltinESMExports();
+`;
+  withProject("spec", (p) => {
+    everywhere(p);
+    p.write("fails.cjs", FAILS);
+    const before = files(p);
+    const env = (fail) => ({ NODE_OPTIONS: "--require ./fails.cjs", FAIL: fail });
+    const pairs = ["--rename", "S-01=S-02", "S-02=S-01", "S-03=s-03", "S-04=DESK-01"];
+    // 9 files, 4 of them screens, each by another name.
+    for (const fail of ["writeFileSync 1", "writeFileSync 5", "rmSync 1", "rmSync 3", "renameSync 1", "renameSync 3", "renameSync 5", "renameSync 9"]) {
+      const done = script("version.mjs", ["fermata", ...pairs], p.root, { env: env(fail) });
+      assert.equal(done.code, 2, `${fail}: ${done.out}${done.err}`);
+      assert.match(done.err, /^fermata version: can't write fermata\S+: the disk is full$/m, fail);
+      assert.match(done.err, /^nothing was written$/m, fail);
+      assert.deepEqual(files(p), before, fail);
+    }
+    assert.equal(script("version.mjs", ["fermata", ...pairs], p.root, { env: env("renameSync 99") }).code, 0);
+  });
+});

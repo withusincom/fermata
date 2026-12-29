@@ -12,7 +12,7 @@
  *   head, table: the spec beside the device, as HTML: its table apart, in `table`; the rest, the
  *           screen's own block (its purpose, conditions, ways in and own outcomes), in `head`.
  * What the user may write on the page (changed texts, answers, numbers to add) and the page's own
- * buttons, picks and talk box stay out: a question shows its choices with none picked and no line to write an answer in. The
+ * buttons, picks, tint of the part being read and talk box stay out: a question shows its choices with none picked and no line to write an answer in. The
  * page's marks stay, as it draws them: a number dashed while its part's row isn't whole, a "?" on
  * a number or an id while a question has no answer (the copy's browser has none).
  * A classic script, run as it is: the runtime never changes for it.
@@ -86,7 +86,7 @@ function fermataExport(options) {
     for (const text of copy.querySelectorAll(".fm-edit.is-noted")) {
       if (text.hasAttribute("title")) text.textContent = text.getAttribute("title");
     }
-    for (const gone of copy.querySelectorAll(".fm-undo, .fm-reply, .fm-toast, .fm-live, .fm-views, .fm-states, .fm-bar, .fm-tip, .fm-news, .fm-hover, .fm-picks, .fm-island-grip, .fm-ver-bar, .fm-ver-pick, .fm-diff-btn, .fm-unsure-bar, .fm-del-more, .fm-key, script")) gone.remove();
+    for (const gone of copy.querySelectorAll(".fm-undo, .fm-reply, .fm-toast, .fm-live, .fm-views, .fm-states, .fm-bar, .fm-tip, .fm-news, .fm-hover, .fm-reads, .fm-picks, .fm-island-grip, .fm-ver-bar, .fm-ver-pick, .fm-diff-btn, .fm-unsure-bar, .fm-del-more, .fm-key, script")) gone.remove();
     // A line's full stop, which the page hides on screen in a span of its own: text again, as the
     // line was written, so paper sets it as before.
     for (const stop of copy.querySelectorAll(".fm-stop")) stop.replaceWith(stop.textContent);
@@ -97,7 +97,7 @@ function fermataExport(options) {
       for (const attr of Array.from(node.attributes)) {
         if (/^on/i.test(attr.name) || attr.name === "contenteditable" || attr.name === "spellcheck" || attr.name === "aria-pressed") node.removeAttribute(attr.name);
       }
-      node.classList.remove("is-noted", "is-sent", "is-hot", "is-picked", "is-folded", "is-unfolded", "is-state-off");
+      node.classList.remove("is-noted", "is-sent", "is-hot", "is-picked", "is-reading", "is-folded", "is-unfolded", "is-state-off");
       if (node.classList.contains("fm-edit")) node.removeAttribute("title");
     }
     return copy;
