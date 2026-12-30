@@ -1,10 +1,15 @@
 #!/usr/bin/env node
 // fermata look: a screenshot of each screen in each of its states, for the agent to look at.
 //   node <skill>/scripts/look.mjs [dir] [--feature "name"] [--screens S-01,S-02]
+//   node <skill>/scripts/look.mjs [dir] --screens S-01[/state] --parts 3,4
 //   node <skill>/scripts/look.mjs [dir] --walk S-03[/state] [--press "@512,830,@500,412=text"]
 //   node <skill>/scripts/look.mjs [dir] --app http://localhost:5173 [--feature "name" | --screens S-01,S-02]
 //        [--sign-in "/#/login" [--press "@500,390=text,@500,520=text,@500,640"]]
 // dir defaults to ./fermata; with no option it shoots every screen. Shots go to <dir>/.look/.
+// --parts clips one screen to the slice that holds those numbered parts, as wide as the whole
+// image, with a little of what is above and below them, to <dir>/.look/parts/, keeping every
+// earlier image: in the state named, or else in the first state, the default one first, that
+// shows any of them.
 // --walk starts at a screen, or in one of its states (S-04/loggedout), presses in order and
 // shoots where that leads, with no badges, to <dir>/.look/walk/, keeping earlier walks' images.
 // A press is a place on the image of the walk so far (@512,830: 512/1000 of its width from the
@@ -36,11 +41,11 @@
 // A unit with no screen (device "none") has nothing to shoot: it is skipped with a note, and a
 // walk can't start there.
 // Exit codes: 0 all shots ok, or nothing to shoot (a walk: its image was shot, even if a press
-// missed; a sign-in: its image was shot, even if it didn't sign in), 1 some shots failed, or the
-// sign-in page couldn't be opened or shot, 2 bad arguments, or the folder, index.html, a feature
-// or a screen can't be found, or no screen in scope is written yet, or a walk starts at a unit
-// with no screen or in a state its screen doesn't have, or its runtime isn't the skill's, or the
-// app can't be reached, 3 no browser.
+// missed; a sign-in: its image was shot, even if it didn't sign in), 1 some shots failed, or none
+// of the parts asked for shows, or the sign-in page couldn't be opened or shot, 2 bad arguments,
+// or the folder, index.html, a feature or a screen can't be found, or no screen in scope is
+// written yet, or a walk or --parts names a unit with no screen or a state its screen doesn't
+// have, or a walk's runtime isn't the skill's, or the app can't be reached, 3 no browser.
 // Node 18+, no dependencies; uses Chrome, Chromium, Edge or Brave (or FERMATA_BROWSER).
 
 import { spawn } from "node:child_process";
@@ -53,6 +58,7 @@ import { loadSpecFile } from "./sandbox.mjs";
 
 const USAGE = [
   'usage: node <skill>/scripts/look.mjs [dir] [--feature "name" | --screens S-01,S-02]',
+  '       node <skill>/scripts/look.mjs [dir] --screens S-01[/state] --parts 3,4',
   '       node <skill>/scripts/look.mjs [dir] --walk S-01[/state] [--press "@512,830,@500,412=text"]',
   '       node <skill>/scripts/look.mjs [dir] --app http://localhost:5173 [--feature "name" | --screens S-01,S-02] [--sign-in "/#/login" [--press "@500,390=text,@500,640"]]',
 ].join("\n");
@@ -67,6 +73,11 @@ const WIDTH = { phone: 500, desktop: 1100 };
 const PROBE_HEIGHT = 600;
 const FALLBACK_HEIGHT = { phone: 1400, desktop: 1300 }; // when the page doesn't say its height
 const MAX_HEIGHT = 5000;
+// A clip around parts (--parts), in CSS px: what it takes above and below them, how near the
+// image's top or bottom it goes all the way there, and the least of its height.
+const PARTS_PAD = 36;
+const PARTS_SNAP = 48;
+const PARTS_MIN = 80;
 // The running app (--app): a window of the spec's device (the width of .fm-device and the
 // min-height of .fm-screen in fermata.css), grown to the page's height for the shot.
 const APP_SIZE = { phone: [375, 640], desktop: [1024, 600] };
@@ -152,6 +163,7 @@ async function main() {
   let dirArg = null;
   let feature = null;
   let screenList = null;
+  let partList = null;
   let walkFrom = null;
   let pressList = null;
   let app = null;
@@ -163,6 +175,7 @@ async function main() {
     const value = () => (inline !== undefined ? inline : args[++i]);
     if (flag === "--feature") feature = value();
     else if (flag === "--screens") screenList = value();
+    else if (flag === "--parts") partList = value();
     else if (flag === "--walk") walkFrom = value();
     else if (flag === "--press") pressList = value();
     else if (flag === "--app") app = value();
@@ -173,6 +186,27 @@ async function main() {
   if (feature === undefined || screenList === undefined || feature === "" || screenList === "") stop(2, "fermata look: an option is missing its value", USAGE);
   if (walkFrom === undefined || walkFrom === "" || pressList === undefined) stop(2, "fermata look: an option is missing its value", USAGE);
   if (signIn === undefined || signIn === "") stop(2, "fermata look: an option is missing its value", USAGE);
+  if (partList === undefined || partList === "") stop(2, "fermata look: an option is missing its value", USAGE);
+  // --parts 3,4: the numbers in order, each once. --screens S-04/loggedout then names one screen,
+  // and a state of it after the first /, as a walk's start does.
+  let partNums = null;
+  let partId = null;
+  let partState = null;
+  if (partList !== null) {
+    if (screenList === null || [feature, walkFrom, app, signIn, pressList].some((option) => option !== null)) {
+      stop(2, "fermata look: --parts needs --screens <id>[/<state>] alone (without --feature, --walk or --app)", USAGE);
+    }
+    if (screenList.includes(",")) stop(2, `fermata look: with --parts, --screens takes one screen (<id> or <id>/<state>), not ${JSON.stringify(screenList)}`, USAGE);
+    const numbers = partList.split(",").map((n) => n.trim()).filter(Boolean);
+    const bad = numbers.length ? numbers.find((n) => !/^[1-9]\d*$/.test(n)) : partList;
+    if (bad !== undefined) stop(2, `fermata look: --parts takes part numbers such as 3 or 3,4, not ${JSON.stringify(bad)}`, USAGE);
+    partNums = [...new Set(numbers)].sort((a, b) => a - b);
+    const at = screenList.indexOf("/");
+    partId = (at < 0 ? screenList : screenList.slice(0, at)).trim();
+    partState = at < 0 ? null : screenList.slice(at + 1);
+    if (partState === "") stop(2, `fermata look: missing state after / in ${JSON.stringify(screenList)}`, USAGE);
+  }
+  const partsText = partNums && `parts ${partNums.join(", ")}`;
   if (feature !== null && screenList !== null) stop(2, "fermata look: use --feature or --screens, not both", USAGE);
   if (walkFrom !== null && (feature !== null || screenList !== null)) stop(2, "fermata look: use --walk without --feature or --screens", USAGE);
   if (pressList !== null && walkFrom === null && signIn === null) stop(2, "fermata look: --press needs --walk or --sign-in", USAGE);
@@ -218,6 +252,14 @@ async function main() {
     .map((m) => m[1]).filter((id) => written.has(id));
   const allScreens = [...new Set([...inIndex, ...[...written].sort()])];
 
+  // A state named after a screen's id must be one of the screen's.
+  function needState(id, def, state) {
+    const { states } = def;
+    const keys = states && typeof states === "object" && !Array.isArray(states) ? Object.keys(states) : [];
+    if (!keys.length) stop(2, `fermata look: ${id} has no states`);
+    if (!keys.includes(state)) stop(2, `fermata look: ${id} has no state ${JSON.stringify(state)}; its states: ${keys.join(", ")}`);
+  }
+
   let targets;
   let scope;
   const notes = [];
@@ -239,6 +281,13 @@ async function main() {
       else notes.push(`SKIP  ${id}  not written yet`);
     }
     scope = `feature ${JSON.stringify(feature)}`;
+  } else if (partNums !== null) {
+    if (!written.has(partId)) stop(2, `fermata look: no screen file for ${partId} in ${shown(screenDir)}`);
+    const from = load(join(screenDir, `${partId}.js`)).calls.screen[0];
+    if (from && from.def && from.def.device === "none") stop(2, `fermata look: ${partId} has no screen to shoot`);
+    if (partState !== null && from && from.def && typeof from.def === "object") needState(partId, from.def, partState);
+    targets = [partId];
+    scope = `screen ${partId}${partState === null ? "" : `/${partState}`}, ${partsText}`;
   } else if (screenList !== null) {
     targets = [...new Set(screenList.split(",").map((id) => id.trim()).filter(Boolean))];
     const unknown = targets.filter((id) => !written.has(id));
@@ -248,13 +297,7 @@ async function main() {
     if (!written.has(walkId)) stop(2, `fermata look: no screen file for ${walkId} in ${shown(screenDir)}`);
     const from = load(join(screenDir, `${walkId}.js`)).calls.screen[0];
     if (from && from.def && from.def.device === "none") stop(2, `fermata look: ${walkId} has no screen to walk`);
-    // The state it starts in must be one of the screen's.
-    if (walkState !== null && from && from.def && typeof from.def === "object") {
-      const { states } = from.def;
-      const keys = states && typeof states === "object" && !Array.isArray(states) ? Object.keys(states) : [];
-      if (!keys.length) stop(2, `fermata look: ${walkId} has no states`);
-      if (!keys.includes(walkState)) stop(2, `fermata look: ${walkId} has no state ${JSON.stringify(walkState)}; its states: ${keys.join(", ")}`);
-    }
+    if (walkState !== null && from && from.def && typeof from.def === "object") needState(walkId, from.def, walkState);
     // Only the skill's own runtime replays presses: init.mjs brings the spec's up to date.
     const firstLine = (file) => { const text = read(file); return text == null ? null : text.split(/\r?\n/, 1)[0].trim(); };
     const versionOf = (line) => ((line || "").match(/^\/\*\s*fermata\s+(\S+)\s*\*\/$/) || [])[1] || "(no version)";
@@ -326,6 +369,21 @@ async function main() {
     url: `${page}?look&max=${MAX_HEIGHT}&press=${steps.map(encodeURIComponent).join(",")}#${encodeURIComponent(id)}${walkState === null ? "" : `/${encodeURIComponent(walkState)}`}`,
     file: join(lookDir, "walk", `${safe(id)}-${createHash("sha1").update(JSON.stringify(walkState === null ? [id, steps] : [id, walkState, steps])).digest("hex").slice(0, 10)}.png`),
   });
+  // The one shot of --parts: the states to look for the parts in, in order, each with its own
+  // address and image; the first that shows any of them is shot (partsShot). Its file is known
+  // before that only when there is one state to look in.
+  const partsOf = (id, desktop, keys, named) => {
+    const files = stateNames(keys.slice(1));
+    const tries = (partState !== null ? [partState] : keys.length ? keys : [null]).map((key) => {
+      const other = key !== null && key !== keys[0];
+      return {
+        label: key === null ? "" : named(key),
+        url: `${page}?look#${encodeURIComponent(id)}${other ? `/${encodeURIComponent(key)}` : ""}`,
+        file: join(lookDir, "parts", `${safe(id)}--${other ? `${files.get(key)}--` : ""}parts-${partNums.join("-")}.png`),
+      };
+    });
+    return { id, label: partState === null ? "" : tries[0].label, desktop, tries, file: tries.length === 1 ? tries[0].file : null };
+  };
   // The app's address for a screen it has today: --app plus `url`, or a `route` that starts with /
   // and has no parameters; null when there is neither.
   const appBase = app === null ? "" : app.replace(/\/+$/, "");
@@ -352,6 +410,7 @@ async function main() {
     const desktop = def.device === "desktop";
     if (walkFrom !== null) { shots.push(walkShot(id, desktop)); continue; }
     const named = (key) => `${states[key]} (${key})`;
+    if (partNums !== null) { shots.push(partsOf(id, desktop, keys, named)); continue; }
     // The parts a press may take to another screen, to tell apart states that look the same: those
     // with an outcome that has a `go`, in order.
     const items = def.items && typeof def.items === "object" && !Array.isArray(def.items) ? def.items : {};
@@ -669,25 +728,63 @@ async function main() {
     return Object.assign(tab, { send, start, close, inTurn, evaluate, resize, runFor, settle, go, screenshot });
   }
 
-  // A spec shot, in two passes: the first reads the page's height (data-fm-height on <html>, set
-  // by the runtime in look mode) and a walk's report (data-fm-walk); the second shoots in a
-  // window that tall, so the whole device shows.
-  const specShot = (tab) => async (shot) => {
-    const device = shot.desktop ? "desktop" : "phone";
-    const budget = shot.budget ?? BUDGET_MS;
+  // A spec page opened for its shot, in two passes: the first reads the page's height
+  // (data-fm-height on <html>, set by the runtime in look mode) and a walk's report
+  // (data-fm-walk); the second opens it in a window that tall, so the whole device shows.
+  async function openSpec(tab, url, device, budget) {
     const loadAt = async (height) => {
-      const error = await tab.go(shot.url, WIDTH[device], height, true);
+      const error = await tab.go(url, WIDTH[device], height, true);
       if (error) throw new Error(`can't open the page: ${error}`);
       if (!(await tab.runFor(budget, WAIT_MS))) throw new Error(`the page didn't finish in ${WAIT_MS / 1000} s`);
     };
     await loadAt(PROBE_HEIGHT);
     const [said, walk] = await tab.evaluate(`["data-fm-height", "data-fm-walk"].map((name) => document.documentElement.getAttribute(name))`);
     const measured = Number(said) || 0;
-    await loadAt(Math.min(measured || FALLBACK_HEIGHT[device], MAX_HEIGHT));
-    const bytes = await tab.screenshot(shot.file);
+    const height = Math.min(measured || FALLBACK_HEIGHT[device], MAX_HEIGHT);
+    await loadAt(height);
     const note = !measured ? "WARN height not measured, may be cut off"
       : measured > MAX_HEIGHT ? `WARN cut off at ${MAX_HEIGHT}px of ${measured}px` : null;
+    return { height, note, walk };
+  }
+  const specShot = (tab) => async (shot) => {
+    const { note, walk } = await openSpec(tab, shot.url, shot.desktop ? "desktop" : "phone", shot.budget ?? BUDGET_MS);
+    const bytes = await tab.screenshot(shot.file);
     return { ...shot, bytes, note, walk, problem: null };
+  };
+  // Where the parts with these numbers show on the page, their badges included: the top of the
+  // highest and the bottom of the lowest, or null when none shows on an image `height` tall.
+  const PARTS_AT = (nums, height) => `(() => {
+    const nums = ${JSON.stringify(nums)};
+    const all = (selector) => Array.from(document.querySelectorAll(selector));
+    const rects = [
+      ...all(".fm-device .fm-screen [data-n]").filter((el) => nums.includes(el.getAttribute("data-n"))),
+      ...all(".fm-device .fm-badges .fm-badge:not(.is-new)").filter((el) => !el.hidden && nums.includes(el.textContent.trim())),
+    ].filter((el) => getComputedStyle(el).visibility !== "hidden").map((el) => el.getBoundingClientRect())
+      .filter((r) => r.width > 0 && r.height > 0 && r.top + window.scrollY < ${height});
+    return rects.length ? {
+      top: Math.min(...rects.map((r) => r.top + window.scrollY)),
+      bottom: Math.max(...rects.map((r) => r.bottom + window.scrollY)),
+    } : null;
+  })()`;
+  // A shot of parts: the first of its states that shows any of them, clipped to the slice around
+  // those that show, as wide as the whole image.
+  const partsShot = (tab) => async (shot) => {
+    const device = shot.desktop ? "desktop" : "phone";
+    for (const { label, url, file } of shot.tries) {
+      const { height, note } = await openSpec(tab, url, device, BUDGET_MS);
+      const at = await tab.evaluate(PARTS_AT(partNums, height));
+      if (!at) continue;
+      let y0 = Math.max(0, Math.floor(at.top - PARTS_PAD));
+      let y1 = Math.min(height, Math.ceil(at.bottom + PARTS_PAD));
+      if (y0 <= PARTS_SNAP) y0 = 0;
+      if (height - y1 <= PARTS_SNAP) y1 = height;
+      const h = Math.min(height - y0, Math.max(y1 - y0, Math.min(PARTS_MIN, height)));
+      unlink(file);
+      const bytes = await tab.screenshot(file, { x: 0, y: y0, width: WIDTH[device], height: h, scale: 1 });
+      // A slice of an image is blank at fewer bytes than the whole of it.
+      return { ...shot, label, file, bytes, blank: (BLANK_BYTES * h) / height, note, problem: null };
+    }
+    return { ...shot, problem: `${partsText} not visible` };
   };
 
   // The shots of r's screen before it, the default state or another state, whose image is r's
@@ -964,18 +1061,18 @@ async function main() {
 
   // ---------- run ----------
 
-  mkdirSync(walkFrom === null ? lookDir : join(lookDir, "walk"), { recursive: true });
+  mkdirSync(walkFrom !== null ? join(lookDir, "walk") : partNums !== null ? join(lookDir, "parts") : lookDir, { recursive: true });
   if (app !== null) mkdirSync(join(lookDir, "app"), { recursive: true });
   const signInFile = join(lookDir, "app", "sign-in.png");
   const unlink = (file) => { try { unlinkSync(file); } catch { /* not there */ } };
   const pngs = (folder) => readdirSync(folder).filter((name) => name.toLowerCase().endsWith(".png"));
   // This run's own images go first, so a shot that fails leaves no older image in its place.
-  for (const shot of shots) unlink(shot.file);
+  for (const shot of shots) if (shot.file) unlink(shot.file);
   if (signIn !== null) unlink(signInFile);
-  // Then, but never in a walk (walks can run at once, and earlier images stay): the spec's images
-  // of the screens shot, all of them for the whole spec, so a screen taken out leaves none. Beside
-  // the app only the default states are shot: the other states' images stay.
-  if (walkFrom === null) {
+  // Then, but never in a walk (walks can run at once, and earlier images stay) nor for parts: the
+  // spec's images of the screens shot, all of them for the whole spec, so a screen taken out
+  // leaves none. Beside the app only the default states are shot: the other states' images stay.
+  if (walkFrom === null && partNums === null) {
     const whole = feature === null && screenList === null;
     const ofTargets = (name, withStates) => targets.some((id) => name === `${id}.png` || (withStates && name.startsWith(`${id}--`)));
     if (app === null) {
@@ -996,7 +1093,7 @@ async function main() {
     const drive = driveBrowser();
     try {
       const specTab = tabIn(drive);
-      await specTab.inTurn(shots.filter((shot) => !shot.app), specShot(specTab));
+      await specTab.inTurn(shots.filter((shot) => !shot.app), (partNums === null ? specShot : partsShot)(specTab));
       if (app === null && walkFrom === null) await tellApart(drive, specTab);
       await specTab.close();
       const appShots = shots.filter((shot) => shot.app);
@@ -1075,11 +1172,10 @@ async function main() {
 
   console.log(`fermata look: ${shown(dir)}/ — ${scope}, ${shots.length} shot${shots.length === 1 ? "" : "s"}`);
   for (const r of results) {
-    const columns = [r.id, r.label, shown(r.file)].filter(Boolean).join("  ");
     if (r.problem) failures.push(`FAIL  ${r.id}${r.label ? `  ${r.label}` : ""}  ${r.problem}`);
-    else console.log([columns, r.bytes < BLANK_BYTES ? `WARN possibly blank (${r.bytes} bytes)` : r.note, sameAs.get(r)].filter(Boolean).join("  "));
+    else console.log([r.id, r.label, partsText, shown(r.file), r.bytes < (r.blank ?? BLANK_BYTES) ? `WARN possibly blank (${r.bytes} bytes)` : r.note, sameAs.get(r)].filter(Boolean).join("  "));
   }
   for (const line of [...notes, ...failures]) console.log(line);
-  console.log("Look at every image listed above, one by one, before reporting.");
+  if (partNums === null) console.log("Look at every image listed above, one by one, before reporting.");
   return failures.length ? 1 : 0;
 }

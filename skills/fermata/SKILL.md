@@ -51,7 +51,7 @@ Then:
 
 ## Draft first
 
-Asked to build, change, fix or design something in the app (a feature, a screen, a rule, a message, a background job, a redesign), show it in the spec first. Write no app code until the user has seen the draft and said to go ahead. A go-ahead that comes before the draft exists ("만들어줘", "진행해", "go ahead") asks for the work, not for skipping the draft. Never replace the draft with a description in chat: the draft is for the user to try.
+Asked to build, change, fix or design something in the app (a feature, a screen, a rule, a message, a background job, a redesign), show it in the spec first. Write no app code until the user has seen the draft and said to go ahead. A go-ahead that comes before the draft exists ("만들어줘", "진행해", "go ahead") asks for the work, not for skipping the draft. Never let chat alone stand in for the draft: write it in `fermata/` first, for the user to try, and when you stop, also show in chat a preview of just what changed (step 5).
 
 Skip the draft only when one of these holds; say so in one line and do the work:
 
@@ -87,8 +87,23 @@ Otherwise:
    - A move to a screen the app has and the spec doesn't: say where it goes in `text`, with no `go`. Write that screen only if the request touches it.
    - Fill in what changes in detail, as Stage 3 step 1 does: each part a row, its five cases settled, each message once, `states` and `how`. Bump `version` and set `updated` on each changed screen. In `flows.js`, a feature whose screens the draft fills in whole is "detailed"; one it changes only in part keeps its status, or is "listed" in a `flows.js` written anew.
    - A redesign: the blocks, their order, the words and the states, in grayscale. The colors and style you'd build it with go in the report, in words.
-4. Run the check (see Check) and Look (see Look).
-5. Finish, then stop: what the draft shows; that the page marks what it adds in green, what it changes in blue with what that said before, and what it takes out in red, struck through, with the version before to open at the top; that a dashed box or circle (`wf-rough`, the number of a part not whole yet) is rough, while a dotted underline (`wf-sample`) is a sample value, made-up data; each changed screen's address (`fermata/index.html#AUTH-01`), the `how` lines to try, the check result in one line, the Look findings, the open questions left, and ask whether to build it or what to change. Write no app code in this turn.
+4. Run the check (see Check) and Look (see Look). When your chat shows local images (or inline HTML or widgets), also clip the changed screens for step 5's preview, up to three (past that, the one to three main ones), each around the parts added or changed (for a part taken out, the ones beside it): `node <path to this skill>/scripts/look.mjs fermata --screens CLUB-01 --parts 3,4`, or `--screens CLUB-01/full` for parts in one of its states. The images go to `fermata/.look/parts/`.
+5. Finish, then stop. First the preview in chat: only what changed, one screen after another, up to three; past that, the one to three main ones, and the rest by address, so chat stays short.
+   - The part of the screen: only the slice that holds the parts added or changed, and one line or block beside them to show where they are. Embed the image step 4 clipped, or draw the slice inline in grayscale. In a terminal, a chat where a markdown image shows as its path, or with no browser to clip with, draw it in a code block with a rail on its left and no border on its right (Korean, Chinese or Japanese text would push it out of line), each part the draft touched marked in the user's language ("← 추가", "← 수정", "← 삭제"):
+
+     ```
+     ┌ CLUB-01 Club (full)
+     │ The Left Hand of Darkness
+     │ 3  12 of 12 members            ← changed
+     │ 4  [ Join the waiting list ]   ← added
+     │ 5  Share                       ← removed
+     ```
+   - Right below it, those parts' spec, and none of a part left as it was: each one's number and name, what changed ("추가", "수정 — 기존: 10명까지", "삭제"), and its main rules, process, outcomes and messages. A unit with no screen has this alone.
+   - The questions still open: each `unsure` on a part or screen the draft touched, and each open question about the draft, right on its part there, with its choices and the recommended one marked ("(추천)", "(Recommended)").
+
+   With it, in a few lines: what the draft shows; that the page marks what it adds in green, what it changes in blue with what that said before, and what it takes out in red, struck through, with the version before to open at the top; that a dashed box or circle (`wf-rough`, the number of a part not whole yet) is rough, while a dotted underline (`wf-sample`) is a sample value, made-up data; each changed screen's address (`fermata/index.html#AUTH-01`), the `how` lines to try, the check result in one line, and the Look findings.
+
+   Then ask whether to build it or what to change, and with it the questions still open: in your question tool, up to four, the ones that change the most first; without one, in chat, numbered with their choices, so the user can answer without opening the page. An answer given in chat, your recommendations taken included, goes under Decisions in `context.md`; take its `unsure` out, bring the spec in line, and go on, into Build when they also said to build. Write no app code until they do.
 
 ### Confirmed, to build later
 
@@ -256,7 +271,7 @@ For the spec only: as add a feature in Where you are. To build it: Draft first. 
 
 ## Refining
 
-Any time the user reports a gap in the spec or asks for a change to it, change only that; a change to the app goes through Draft first. Run version.mjs first (see Where you are), bump `version` and set `updated` on each changed screen, and run the check (see Check). Decisions go under Decisions in `context.md`. Never edit `fermata/runtime/` by hand; only replace it as in Where you are.
+Any time the user reports a gap in the spec or asks for a change to it, change only that; a change to the app goes through Draft first. Run version.mjs first (see Where you are), bump `version` and set `updated` on each changed screen, and run the check (see Check). When parts were added, changed or taken out, finish with the preview in chat a draft ends with (see Draft first steps 4 and 5): the part of the screen, the spec of those parts only, and the questions open on them, shown in place and asked. Decisions go under Decisions in `context.md`. Never edit `fermata/runtime/` by hand; only replace it as in Where you are.
 
 - A new screen gets an id with the prefix of the entry page it mainly belongs to and the number after the highest in use there (`SEAT-03` → `SEAT-04`; numbers are never reused, and an id changes only with `--rename`, below), its own file and one script line in `index.html`. Add it to the `screens` of every feature in `flows.js` whose flow passes through it, at its place in the walk.
 - A change that takes a screen past 8 numbered parts, or shows two or more major branches on one page, splits it into `<PREFIX>-01`, `<PREFIX>-02`, …, and shared chrome numbered on a content screen moves to `COMM-01`, … under `Shared`, as Stage 3 step 1 says. Never crowd one screen's table instead.
@@ -276,7 +291,7 @@ On the page the user can change the table's texts and answer the questions writt
 - An answer: what the user picked or wrote for the `unsure` it names. Apply it as the step that wrote the question says, then take that `unsure` out. In an existing app: the record's or note's side, or a change to today's behavior → a `want`; today's side → a line under Decisions in `context.md`; a fact the code can't tell → written where it belongs, with a line under Decisions. An answer that asks for more than the question did is also a memo.
 - Asked to build while notes wait: a text they change is built with the draft; a memo that changes a part, case or move is drafted and shown first, and nothing is built until then.
 
-Then run the check, answer each memo with `--reply`, run `node <path to this skill>/scripts/serve.mjs --done fermata`, and say how you applied each note. Change no app code here; only Build does.
+Then run the check, answer each memo with `--reply`, run `node <path to this skill>/scripts/serve.mjs --done fermata`, and say how you applied each note, with the same preview in chat as Refining when parts were added, changed or taken out. Change no app code here; only Build does.
 
 When you stop with the served page's address, say in one line that the user can answer the questions and change texts there, press a number to ask about that part, or turn on + above the screen to give an element a number. If your tool can run a command in the background and wake you when it ends (Claude Code's background Bash), first start the command with `--wait` that way, once. If it ends with notes, apply them; with none, don't start it again unless asked. Never wait in the foreground.
 
@@ -298,7 +313,7 @@ How to ask:
 - With the question tool, when the stage shows a list or map: one line on what you found, the questions, then the list or map once, with the answers in it (see Stage 1 step 4).
 - Only when your tool has no question tool, ask in chat: all of the stage's questions in one message (below the list or map, if the stage shows one), numbered, each with your recommendation and what the other answer changes. Then stop until the user answers.
 - A question with no likely choices (what the app is) goes in chat.
-- On the page: in an existing app's Flow and Detail, a question about one screen or part is never asked in your tool or in chat. Write it on that screen, part or outcome as an `unsure` (see Existing screens in `references/format.md`): the question in one or two sentences, and, when it has likely answers, `choices` as in a question window: two to four, short, the value in use (today's behavior) first and marked as recommended. The page shows it there with its choices; the user picks one or writes an answer and sends it, and it comes back as a note (see Notes from the page). Don't wait for the answer: finish the stage, and say how many questions wait on the page.
+- On the page: in an existing app's Flow and Detail, a question about one screen or part is never asked in your tool or in chat. Write it on that screen, part or outcome as an `unsure` (see Existing screens in `references/format.md`): the question in one or two sentences, and, when it has likely answers, `choices` as in a question window: two to four, short, the value in use (today's behavior) first and marked as recommended. The page shows it there with its choices; the user picks one or writes an answer and sends it, and it comes back as a note (see Notes from the page). Don't wait for the answer: finish the stage, and say how many questions wait on the page. In Draft first and Refining, an `unsure` on a part you touched is written on the page the same way, but also shown in the chat preview and asked there (see Draft first step 5).
 
 Ask only at these moments, and only that moment's kind of question.
 
@@ -321,16 +336,16 @@ Ask only at these moments, and only that moment's kind of question.
    - Ask about the numbers, periods and limits, what happens on failure, empty or cancel, and the policies (no-shows, cancel deadlines) that nothing settles yet, each with the value you'd use: "How late can members join? — recommended: until 23:59 the day before the meeting".
    - Then fill them in with the answers.
 4. Existing app: Existing app's Map, Flow and Detail say what to ask: Map about screens and features, Flow about each screen's blocks and wording, Detail about rules, messages and policies. Map's questions, and one that spans several screens, you ask yourself; Flow's and Detail's about one screen or part go on the page.
-5. Draft first: before writing a draft: for a new feature, the Big-flow questions it raises (as in 2), then the Details questions about what the request changes (as in 3); and, only when you can't tell where a person would run, control or see the work, where that is, with the screen you'd add or change as a choice ("+ 내 예약 화면에 '시간 종료' 상태") and "no screen" as a choice ("화면 없음: 설계서만").
+5. Draft first: before writing a draft: for a new feature, the Big-flow questions it raises (as in 2), then the Details questions about what the request changes (as in 3); and, only when you can't tell where a person would run, control or see the work, where that is, with the screen you'd add or change as a choice ("+ 내 예약 화면에 '시간 종료' 상태") and "no screen" as a choice ("화면 없음: 설계서만"). Then, as a draft or a refinement stops, the questions still open on the parts it touched (see Draft first step 5).
 6. Build: what building needs and the draft doesn't settle (in a new app, what to build it with and how it runs), and every risky question still open on its parts, before building it; and, when the draft can't stand as written, how to change it (see Build).
 
 At every moment:
 
 - Only you ask the user; helper agents (subagents) can't. When you give helpers screens to read or write, tell them to report what's open instead of deciding it; then ask it yourself before you finish the stage, the same way (in an existing app's Flow and Detail, on the page), and apply the answers.
-- With a question tool, ask every question in it before your report, except one with no likely choices and those that go on the page. The report lists only what stays open (open questions, `unsure`), never questions for the user to answer in chat; asking what's missing or what comes next is fine.
+- With a question tool, ask every question in it before your report, except one with no likely choices, those an existing app's Flow and Detail leave on the page for each screen, and those a draft or a refinement leaves open, which you show in its chat preview and then ask (see Draft first step 5). Elsewhere the report lists only what stays open (open questions, `unsure`), never questions for the user to answer in chat; asking what's missing or what comes next is fine.
 - A go-ahead ("진행", "써줘", "go ahead") moves on to the next stage; it doesn't answer that stage's questions. Ask them as usual, unless the user says not to ask.
 - A go-ahead to build that comes before any draft ("만들어줘", "진행해") is not a go-ahead to skip the draft (see Draft first).
-- At most four questions per stage or draft, in one window, the ones that change the most first: a screen or part that appears or goes, a risky value, a number with no default; none when nothing is open. Past that, use your recommendations (see below). Only Build asks more: every risky question left, four to a window. Questions on the page don't count.
+- At most four questions per stage or draft, in one window, the ones that change the most first: a screen or part that appears or goes, a risky value, a number with no default; none when nothing is open. Past that, use your recommendations (see below). Only Build asks more: every risky question left, four to a window. Questions on the page don't count, nor do those a draft or a refinement asks as it stops, up to four more.
 - Risky values (money, deletion, rights, what others see or get, the law) take the safe side until answered: money moves only after its amount is shown and confirmed once more; deleting goes through a confirm and only hides, keeping the data; rights as narrow as can be; nothing shown or sent to others; optional consent off. They are asked before building (see Build). Write such a question with `risky: true`.
 - When you asked in chat and the user takes your recommendations ("추천대로", "go with yours"), use them for every question you asked, and write.
 - Never ask what the request, the project's docs, `context.md` or the conversation already answer.
@@ -360,6 +375,8 @@ Look for:
 - failure, empty or loading without a visible message
 - a screen with no visible way on or back, where no `wf-rough` may hold one
 - labels or messages that don't follow `context.md`'s tone and terms
+
+`--screens CLUB-01 --parts 3,4` clips one screen around those numbered parts instead, for a preview in chat (see Draft first step 5): one image in `fermata/.look/parts/`, earlier ones kept, in the first state that shows any of them, or in the one named (`--screens CLUB-01/full`). It exits 1 when none of them shows.
 
 To check a `how` line, an outcome or a move by pressing it, walk from a screen: from the project root, `node <path to this skill>/scripts/look.mjs fermata --walk SEAT-01 --press "4,1=text"` starts at SEAT-01, presses in order and shoots where that leads, with no badges, into `fermata/.look/walk/`; without `--press`, it shoots the first screen only. `--walk SEAT-02/loggedout` starts in that state, for a `how` that picks a state and then presses. A press is a numbered part (`4`; `4.2` for the second of them; `1=text` types into 1) or a place on the image (`@512,830`, `@512,830=text`, 0 to 1000 across and down); write a comma in the text as `\,`. Each press prints where it led (`4  SEAT-01 → SEAT-02`); a place also prints the part it hit (`@512,830  hit 4  SEAT-01 → SEAT-02`, with `(near)` when beside it), or that there is nothing to press there. A walk needs the skill's own runtime, so run `node <path to this skill>/scripts/init.mjs fermata` first, and it can't start at a unit with no screen.
 
