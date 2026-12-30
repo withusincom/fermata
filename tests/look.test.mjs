@@ -49,6 +49,71 @@ describe("look.mjs without a browser", () => {
     assert.match(look("--nope").err, /^usage: node <skill>\/scripts\/look\.mjs/m);
   });
 
+  test("--parts takes part numbers, and goes with --screens and one screen alone: else exit 2 and the usage", () => {
+    const alone = /^fermata look: --parts needs --screens <id>\[\/<state>\] alone \(without --feature, --walk or --app\)$/m;
+    const one = (list) => new RegExp(`^fermata look: with --parts, --screens takes one screen \\(<id> or <id>/<state>\\), not "${list}"$`, "m");
+    const numbers = (bad) => new RegExp(`^fermata look: --parts takes part numbers such as 3 or 3,4, not "${bad}"$`, "m");
+    const app = "http://127.0.0.1:9";
+    const cases = [
+      [["--screens", "S-01", "--parts"], /^fermata look: an option is missing its value$/m],
+      [["--screens", "S-01", "--parts", ""], /^fermata look: an option is missing its value$/m],
+      [["--screens", "S-01", "--parts="], /^fermata look: an option is missing its value$/m],
+      [["--parts", "3"], alone],
+      [["--feature", "Save a plan", "--parts", "3"], alone],
+      [["--walk", "S-01", "--parts", "3"], alone],
+      [["--screens", "S-01", "--parts", "3", "--feature", "Save a plan"], alone],
+      [["--screens", "S-01", "--parts", "3", "--walk", "S-01"], alone],
+      [["--screens", "S-01", "--parts", "3", "--app", app], alone],
+      [["--screens", "S-01", "--parts", "3", "--app", app, "--sign-in", "/login"], alone],
+      [["--screens", "S-01", "--parts", "3", "--sign-in", "/login"], alone],
+      [["--screens", "S-01", "--parts", "3", "--press", "2"], alone],
+      [["--screens", "S-01,S-02", "--parts", "3"], one("S-01,S-02")],
+      [["--screens", "S-02/failed,S-01", "--parts", "3"], one("S-02/failed,S-01")],
+      [["--screens", "S-01", "--parts", "next"], numbers("next")],
+      [["--screens", "S-01", "--parts", "3,x"], numbers("x")],
+      [["--screens", "S-01", "--parts", "0"], numbers("0")],
+      [["--screens", "S-01", "--parts", "03"], numbers("03")],
+      [["--screens", "S-01", "--parts", "4.2"], numbers("4\\.2")],
+      [["--screens", "S-01", "--parts", "3-5"], numbers("3-5")],
+      [["--screens", "S-01", "--parts", " , "], numbers(" , ")],
+      [["--screens", "S-02/", "--parts", "3"], /^fermata look: missing state after \/ in "S-02\/"$/m],
+    ];
+    for (const [args, message] of cases) {
+      const run = look(...args);
+      assert.equal(run.code, 2, `${args.join(" ")}: ${run.out}${run.err}`);
+      assert.match(run.err, message, args.join(" "));
+      assert.match(run.err, /^ {7}node <skill>\/scripts\/look\.mjs \[dir\] --screens S-01\[\/state\] --parts 3,4$/m, args.join(" "));
+    }
+  });
+
+  test("--parts of a screen with no file, a unit with no screen, or a state its screen doesn't have: exit 2", () => {
+    const cases = [
+      ["S-99", /^fermata look: no screen file for S-99 in fermata[\\/]screens$/m],
+      ["S-99/ok", /^fermata look: no screen file for S-99 in fermata[\\/]screens$/m],
+      ["S-05", /^fermata look: S-05 has no screen to shoot$/m],
+      ["S-02/gone", /^fermata look: S-02 has no state "gone"; its states: ok, same, failed, failedSame$/m],
+      ["S-01/ok", /^fermata look: S-01 has no states$/m],
+    ];
+    for (const [screen, message] of cases) {
+      const run = look("--screens", screen, "--parts", "1");
+      assert.equal(run.code, 2, `${screen}: ${run.out}${run.err}`);
+      assert.match(run.err, message, screen);
+      assert.ok(!run.err.includes("usage:"), screen);
+    }
+  });
+
+  test("--parts it can read goes on to the browser: with none, exit 3, and earlier images stay", () => {
+    p.write("fermata/.look/S-02.png", "an earlier image");
+    p.write("fermata/.look/parts/S-02--parts-3-4.png", "an earlier clip");
+    for (const args of [["S-02", "4, 3, 3"], ["S-02/ok", "3,4"], ["S-02/failed", "3"]]) {
+      const run = look("--screens", args[0], "--parts", args[1]);
+      assert.equal(run.code, 3, `${args.join(" ")}: ${run.out}${run.err}`);
+      assert.match(run.err, /^fermata look: FERMATA_BROWSER points to nothing/m);
+    }
+    assert.equal(p.read("fermata/.look/S-02.png"), "an earlier image");
+    assert.equal(p.read("fermata/.look/parts/S-02--parts-3-4.png"), "an earlier clip");
+  });
+
   test("a press it can't read while signing in is shown without the text typed", () => {
     const run = look("--app", "http://127.0.0.1:9", "--sign-in", "/login", "--press", "@1001,5=hunter2");
     assert.equal(run.code, 2);

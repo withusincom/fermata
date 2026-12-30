@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0 (2026-12-30)
+
+- A draft, and a later change to the spec, now ends with a preview in chat of only what changed: the part of the screen it is on, as an image or, in a terminal, as lines of text, and under it the spec of the parts added, changed or removed. The questions still open show on their parts there, each with its choices and a recommendation, and the agent asks them as it stops, so you can answer in chat without opening the page. The draft itself is still written in `fermata/` first.
+- `look.mjs fermata --screens CLUB-01 --parts 3,4` clips a screen's image around the parts with those numbers, into `fermata/.look/parts/`, and keeps the images already there. Name a state to clip it in that one (`--screens CLUB-01/full`); without one it takes the first state that shows any of them.
+
 ## 0.7.0 (2026-12-30)
 
 - A sidebar, a top bar, a tab bar or a footer now always goes on a screen of its own under Shared (`COMM-01`, …), even in a draft of one screen, and no other screen numbers it.
