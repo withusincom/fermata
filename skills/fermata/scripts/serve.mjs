@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // fermata serve: the spec page on a local server, beside the running app.
-//   node <skill>/scripts/serve.mjs [dir] [--app http://localhost:5173 [--run "npm run dev"]] [--port 4747] [--background]
+//   node <skill>/scripts/serve.mjs [dir] [--app http://localhost:5173 [--run "npm run dev"]] [--port 4747] [--background] [--open]
 //   node <skill>/scripts/serve.mjs --show http://localhost:4747/#S-04 [--n 3]
 //   node <skill>/scripts/serve.mjs --stop [dir]
 //   node <skill>/scripts/serve.mjs --notes [dir]
@@ -11,8 +11,8 @@
 // starts with a dot (.serve/, .look/), on 127.0.0.1, at port 4747 or the next free one, prints
 // the page's address and runs until Ctrl+C. index.html goes out with a meta
 // tag that lets the page follow --show and send notes, and with --app another that holds the
-// app's address (the file itself stays as it is): screens the app has today then get Spec | Live
-// above the device, and Live shows the app at the screen's `url` (or its `route`, when it starts
+// app's address (the file itself stays as it is): screens the app has today then get Spec | App
+// above the device, and App shows the app at the screen's `url` (or its `route`, when it starts
 // with / and has no parameters). With an app on localhost or 127.0.0.1 the page's address uses
 // the same name, so the app in the frame is on the page's site and keeps its login cookies.
 // --run starts the app with that shell command, from this folder, when nothing answers at --app,
@@ -22,8 +22,25 @@
 // --background starts the server apart from this command and the tool that ran it, prints what it
 // would print, and returns. The server's own output goes to dir/.serve/serve.log, and it stops,
 // with the app it started, once no page has been open for 30 minutes. A server already serving
-// dir beside the same app, with the app answering, is used as it is; one started with
-// --background for another app, or whose app is down, is stopped first.
+// dir beside the same app, with the app answering, is used as it is; with no --app, so is one beside
+// any app that answers, else one beside none. One started with --background for another app than the
+// --app given, or whose app is down, or by a version without Watch, is stopped first.
+// --open opens the page in the browser once the server answers, with --background too, unless a
+// page is open at that server already. A page open at a server --background stopped goes to the
+// new one by itself, so that one isn't opened again. FERMATA_NO_OPEN=1 in the environment opens
+// nothing.
+// Watch: the open pages show the spec's files as they are written, with no reload. The server looks
+// at flows.js, versions.js, screens/ and index.html when the system says something changed there,
+// and every 1.5 s, and tells the pages what is there now: each file by the
+// SHA-256 of what it holds, the title, and the screens in their order ({ watch }). A page asks for
+// the files that changed at /__fermata/watch?file=screens/S-04.js&hash=<sha256>, which gives the
+// file in a block of its own, so a const at its top can be declared again. index.html goes out
+// with the same list in a meta tag, and with a script tag for each of those files it doesn't load
+// yet (the file itself stays as it is). Another runtime/ makes the pages reload.
+// Replay: the server keeps each step the spec went through since it started, with a page open or
+// not: what it told the pages, at most 200 of them, and what each file held then, once each and at
+// most 16 MB in all; the oldest go first, and all of them with another runtime/. A page gets them,
+// the oldest first, at /__fermata/watch?steps=1 ({ steps }), and their files as Watch's.
 // --show moves every open page to a screen (the printed address plus #S-04), and a page opened
 // later starts there; --n makes a numbered part stand out.
 // --stop stops every server serving dir, with the apps they started, and waits for their
@@ -74,14 +91,15 @@
 // Node 18+, no dependencies.
 
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { connect } from "node:net";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const USAGE = [
-  "usage: node <skill>/scripts/serve.mjs [dir] [--app http://localhost:5173 [--run \"npm run dev\"]] [--port 4747] [--background]",
+  "usage: node <skill>/scripts/serve.mjs [dir] [--app http://localhost:5173 [--run \"npm run dev\"]] [--port 4747] [--background] [--open]",
   "       node <skill>/scripts/serve.mjs --show http://localhost:4747/#S-04 [--n 3]",
   "       node <skill>/scripts/serve.mjs --stop [dir]",
   "       node <skill>/scripts/serve.mjs --notes [dir]",
@@ -98,7 +116,14 @@ const IDLE_MS = 30 * 60 * 1000; // a background server stops once no page has be
 const IDLE_TEXT = IDLE_MS % 60000 ? `${IDLE_MS / 1000} s` : `${IDLE_MS / 60000} minutes`;
 const APP_WAIT_MS = 60000; // for the app --run started; --background as a whole fits a tool's 2 minutes
 const START_WAIT_MS = 90000; // for the server --background started
+const PAGE_WAIT_MS = 5000; // for the page of a server --background stopped, which tries again every 2 s
+const WATCH_MS = 80; // from the last write to the look: one file is a few events, and files come in a row
+const WATCH_POLL_MS = 1500; // the look where the system tells nothing (WSL, Docker, a network drive)
+const REPLAY_MOST = 200; // the steps of the spec kept, for Replay
+const REPLAY_BYTES = 16 * 1024 * 1024; // and the most their files hold, each kept once
+const WATCH_AGAIN_MS = 1000; // before watching a folder again that the system stopped watching
 const EVENTS = "/__fermata/events";
+const WATCH = "/__fermata/watch";
 const SHOW = "/__fermata/show";
 const INFO = "/__fermata/info";
 const STOP = "/__fermata/stop";
@@ -154,6 +179,7 @@ function stop(code, ...lines) { throw new Stop(code, lines); }
 
 const shown = (path) => relative(process.cwd(), path) || ".";
 const read = (file) => { try { return readFileSync(file); } catch { return null; } };
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 try {
@@ -176,6 +202,7 @@ async function main() {
   let run = null;
   let portArg = null;
   let background = false;
+  let open = false;
   let stopping = false;
   let show = null;
   let n = null;
@@ -191,6 +218,7 @@ async function main() {
     else if (flag === "--run") run = value();
     else if (flag === "--port") portArg = value();
     else if (arg === "--background") background = true;
+    else if (arg === "--open") open = true;
     else if (arg === "--stop") stopping = true;
     else if (flag === "--show") show = value();
     else if (flag === "--n") n = value();
@@ -210,7 +238,7 @@ async function main() {
   if (forArg !== null && noting !== "wait") stop(2, "fermata serve: --for needs --wait", USAGE);
   if (forArg !== null && (!/^\d{1,5}$/.test(forArg) || Number(forArg) > WAIT_MOST_S)) stop(2, `fermata serve: --for takes seconds, from 0 to ${WAIT_MOST_S}, not ${JSON.stringify(forArg)}`, USAGE);
   if (noting !== null) {
-    if (app !== null || run !== null || portArg !== null || background || stopping || show !== null) {
+    if (app !== null || run !== null || portArg !== null || background || open || stopping || show !== null) {
       stop(2, `fermata serve: use --${noting} with the folder only${noting === "wait" ? " and --for" : ""}`, USAGE);
     }
     const dir = resolve(dirArg || "fermata");
@@ -221,11 +249,11 @@ async function main() {
     return doneWithNotes(dir);
   }
   if (show !== null) {
-    if (dirArg !== null || app !== null || run !== null || portArg !== null || background || stopping) stop(2, "fermata serve: use --show with --n only", USAGE);
+    if (dirArg !== null || app !== null || run !== null || portArg !== null || background || open || stopping) stop(2, "fermata serve: use --show with --n only", USAGE);
     return showScreen(show, n);
   }
   if (stopping) {
-    if (app !== null || run !== null || portArg !== null || background) stop(2, "fermata serve: use --stop with the folder only", USAGE);
+    if (app !== null || run !== null || portArg !== null || background || open) stop(2, "fermata serve: use --stop with the folder only", USAGE);
     return stopServers(resolve(dirArg || "fermata"));
   }
   if (run !== null && app === null) stop(2, "fermata serve: --run needs --app, the address the app answers at", USAGE);
@@ -240,20 +268,42 @@ async function main() {
   const root = realpathSync(dir);
   const index = realpathSync(join(dir, "index.html"));
   const appBase = app === null ? "" : app.replace(/\/+$/, "");
+  if (process.env.FERMATA_NO_OPEN === "1") open = false;
 
-  if (background) return startBackground({ dir, root, app, appBase, run, portArg, port });
+  if (background) return startBackground({ dir, root, app, appBase, run, portArg, port, open });
 
-  // index.html as sent: the meta tags right after <head>.
+  // index.html as sent: the meta tags right after <head>. Watch's has what was there when this was
+  // sent, so the page knows what it loaded.
   const escape = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-  const metas = [
-    `<meta name="fermata-events" content="${EVENTS}">`,
-    appBase && `<meta name="fermata-app" content="${escape(appBase)}">`,
-  ].filter(Boolean).join("\n  ");
   const withMetas = (html) => {
+    const metas = [
+      `<meta name="fermata-events" content="${EVENTS}">`,
+      appBase && `<meta name="fermata-app" content="${escape(appBase)}">`,
+      `<meta name="fermata-watch" content="${escape(JSON.stringify({ url: WATCH, key, ...steps.at(-1) }))}">`,
+    ].filter(Boolean).join("\n  ");
     const head = html.match(/<head\b[^>]*>/i);
     if (!head) return `${metas}\n${html}`;
     const at = head.index + head[0].length;
     return `${html.slice(0, at)}\n  ${metas}${html.slice(at)}`;
+  };
+  // And a script tag for each of the spec's files it doesn't load yet: flows.js after the runtime,
+  // versions.js after that, then the screens, each on a line indented as the one before it. A
+  // screen's file may be there a while before its line is.
+  const withScripts = (html) => {
+    const { flows, versions, order } = steps.at(-1);
+    const put = (names, ...places) => {
+      const scripts = scriptsIn(html);
+      const after = places.map((place) => scripts.filter(({ src }) => src.startsWith(place)).at(-1)).find(Boolean);
+      if (!after) return;
+      const indent = html.slice(html.lastIndexOf("\n", after.start - 1) + 1, after.start).match(/^[ \t]*/)[0];
+      const eol = html.includes("\r\n") ? "\r\n" : "\n";
+      const tags = names.filter((name) => !scripts.some(({ src }) => src === name)).map((name) => `${eol}${indent}<script src="${name}"></script>`);
+      html = `${html.slice(0, after.end)}${tags.join("")}${html.slice(after.end)}`;
+    };
+    put(flows ? ["flows.js"] : [], "runtime/fermata.js");
+    put(versions ? ["versions.js"] : [], "flows.js", "runtime/fermata.js");
+    put(order.map((id) => `screens/${id}.js`), "screens/", "versions.js", "flows.js", "runtime/fermata.js");
+    return html;
   };
 
   // ---------- requests ----------
@@ -308,19 +358,29 @@ async function main() {
   };
 
   // A page that opens gets the last event at once; a page coming back after a break (its
-  // Last-Event-ID) gets it only if it missed it, so a screen the user moved to since stays.
-  function follow(req, res) {
+  // Last-Event-ID) gets it only if it missed it, so a screen the user moved to since stays. Then
+  // what the spec's files hold now, with no id, which is the last event's alone.
+  // A page that was open at another server on this port says so by its key. Another spec's stays
+  // as it is: no content, and a browser asks no more. This spec's, at another address or beside
+  // another app, goes to the address to use now.
+  function follow(req, res, url) {
+    const from = url.searchParams.get("key");
+    if (from && from.split(".")[0] !== key.split(".")[0]) { res.writeHead(204); return res.end(); }
     res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", Connection: "keep-alive" });
     res.write("retry: 2000\n\n");
+    if (from && from !== key) return res.end(`data: ${JSON.stringify({ move: address })}\n\n`);
     if (lastEvent && req.headers["last-event-id"] !== String(lastEvent.id)) res.write(lastEvent.text);
+    scanWatch();
+    if (steps.length) res.write(watchText());
     pages.add(res);
     idleFromNow();
     res.on("close", () => { pages.delete(res); idleFromNow(); });
   }
 
   // /__fermata/show?screen=S-04&n=3: tells every open page, keeps it for pages opened later, and
-  // answers how many are open.
+  // answers how many are open. A screen just written goes to them first.
   function showOnPages(req, res, url) {
+    scanWatch();
     const screen = url.searchParams.get("screen") || "";
     const part = url.searchParams.get("n");
     if (!/^[\w.-]{1,40}$/.test(screen) || !existsSync(join(root, "screens", `${screen}.js`))) {
@@ -338,6 +398,154 @@ async function main() {
   function stopOnRequest(req, res) {
     res.once("finish", () => close("asked to stop"));
     sendJson(req, res, 200, { stopping: true, app: appRunning() ? appBase : null });
+  }
+
+  // ---------- Watch: the spec's files as they are written ----------
+
+  // The steps the spec went through, the oldest first and the last as it is now: each the manifest the
+  // pages were told. And what the files in them hold, for a page to ask for: each once, by its name and
+  // hash (blobKey).
+  let steps = [];
+  const blobs = new Map();
+  let seen = null; // what stat said of the files at the last look
+  const watchText = () => `data: ${JSON.stringify({ watch: steps.at(-1) })}\n\n`;
+  const blobKey = (name, hash) => `${name}\0${hash}`;
+  const filesIn = ({ flows, versions, screens }) => [["flows.js", flows], ["versions.js", versions], ...Object.entries(screens).map(([id, hash]) => [`screens/${id}.js`, hash])].filter(([, hash]) => hash);
+
+  // The screens with a file, by the ids --show takes.
+  function screenIds() {
+    let names = [];
+    try { names = readdirSync(join(root, "screens")); } catch { /* no screen yet */ }
+    return names.filter((name) => name.endsWith(".js")).map((name) => name.slice(0, -3)).filter((id) => SCREEN_ID.test(id)).sort();
+  }
+
+  // What stat says of the files, to tell that one changed without reading them.
+  function stamp() {
+    const names = ["index.html", "flows.js", "versions.js", "runtime/fermata.js", "runtime/fermata.css", ...screenIds().map((id) => `screens/${id}.js`)];
+    return names.map((name) => {
+      try { const { mtimeMs, size } = statSync(join(root, name)); return `${name} ${mtimeMs} ${size}`; } catch { return name; }
+    }).join("\n");
+  }
+
+  // The manifest of the files as they are now, none from outside dir (fileFor), what they hold kept
+  // in `blobs`: runtime, flows and versions, and screens by id, the SHA-256 of what each holds
+  // (runtime's two files as one; null with no flows.js or versions.js); title, index.html's; order,
+  // the screens as index.html loads them, then those it doesn't yet. A file that is there but can't
+  // be read just now, and an index.html empty for a moment as it is written, count as they were.
+  function readSpec(html, was) {
+    const had = new Map(was ? filesIn(was) : []);
+    const take = (name) => {
+      const file = fileFor(`/${name}`);
+      const bytes = file && read(file);
+      if (!bytes) return file && blobs.has(blobKey(name, had.get(name))) ? had.get(name) : null;
+      const hash = sha256(bytes);
+      blobs.set(blobKey(name, hash), bytes);
+      return hash;
+    };
+    const [js, css] = ["js", "css"].map((kind) => fileFor(`/runtime/fermata.${kind}`)).map((file) => file && read(file));
+    const screens = new Map(screenIds().map((id) => [id, take(`screens/${id}.js`)]).filter(([, hash]) => hash));
+    const empty = was && !html.trim();
+    const loaded = empty ? was.order : scriptsIn(html).map(({ src }) => src.match(/^screens\/(.+)\.js$/)?.[1]);
+    return {
+      runtime: js && css ? sha256(Buffer.concat([js, Buffer.from("\0"), css])) : was ? was.runtime : "",
+      title: empty ? was.title : titleIn(html),
+      flows: take("flows.js"),
+      versions: take("versions.js"),
+      screens: Object.fromEntries(screens),
+      order: [...new Set([...loaded, ...screens.keys()])].filter((id) => screens.has(id)),
+    };
+  }
+
+  // Lets the oldest steps go, past REPLAY_MOST, or while the files hold more than REPLAY_BYTES, and
+  // with them the files no step left has. The last two stay whatever they hold, for a page still
+  // asking for a file of the one before.
+  function pruneSteps() {
+    const dropFiles = () => {
+      const used = new Set(steps.flatMap(filesIn).map(([name, hash]) => blobKey(name, hash)));
+      for (const key of blobs.keys()) if (!used.has(key)) blobs.delete(key);
+    };
+    const held = () => [...blobs.values()].reduce((sum, bytes) => sum + bytes.length, 0);
+    steps = steps.slice(-REPLAY_MOST);
+    dropFiles();
+    while (steps.length > 2 && held() > REPLAY_BYTES) { steps.shift(); dropFiles(); }
+  }
+
+  // Looks at the files and, when one changed, keeps the step and tells every open page: what is there
+  // now or, with another runtime/, to reload, the steps before let go. Gives index.html's text; null
+  // when it isn't there, as while git changes branches, and then the pages keep what they show.
+  function scanWatch() {
+    clearTimeout(soon);
+    watchFolders();
+    seen = stamp();
+    const bytes = read(index);
+    if (bytes == null) return null;
+    const html = bytes.toString("utf8");
+    const was = steps.at(-1) ?? null;
+    const now = readSpec(html, was);
+    if (was && JSON.stringify(now) === JSON.stringify(was)) return html;
+    const reload = was !== null && was.runtime !== now.runtime;
+    steps = reload ? [now] : [...steps, now];
+    pruneSteps();
+    const text = reload ? `data: ${JSON.stringify({ reload })}\n\n` : watchText();
+    for (const page of pages) page.write(text);
+    return html;
+  }
+
+  // GET /__fermata/watch?steps=1: the steps kept. ?file=screens/S-04.js&hash=<sha256>: one of their
+  // files (no other name or hash is there to find), in a block: a const, let or class at its top is
+  // then the block's, so it can be declared again at the next change. The block ends on a line of its
+  // own, as the file's last may be a comment.
+  function sendWatched(req, res, url) {
+    const [name, hash] = ["file", "hash"].map((key) => url.searchParams.get(key));
+    if (url.searchParams.get("steps") === "1" && name === null && hash === null) return sendJson(req, res, 200, { steps });
+    const bytes = name && hash ? blobs.get(blobKey(name, hash)) : null;
+    if (!bytes) return sendText(req, res, 404, "fermata serve: no such file with that hash");
+    return send(req, res, 200, TYPES[".js"], `{\n${bytes.toString("utf8")}\n;\n}\n`);
+  }
+
+  // When to look: once the system says something was written in dir or screens/ and, with a page open
+  // or not, whenever stat says a file changed, as the system may not.
+  const watchers = new Map(); // by the folder's place in dir: "" or "screens"
+  let soon = null;
+  let again = null;
+  let poll = null;
+
+  function watchFolders() {
+    for (const place of closing ? [] : ["", "screens"]) {
+      if (watchers.has(place)) continue;
+      try {
+        const folder = realpathSync(join(root, place));
+        if (folder !== root && (!folder.startsWith(root + sep) || hidden(folder))) continue;
+        const watcher = watch(folder, { persistent: false }, (_, name) => onWritten(place, name));
+        watchers.set(place, watcher);
+        watcher.on("error", () => {
+          unwatch(place);
+          clearTimeout(again);
+          if (!closing) again = setTimeout(scanWatch, WATCH_AGAIN_MS);
+        });
+      } catch { /* not there yet, or the system can't watch it */ }
+    }
+  }
+  function unwatch(place) {
+    watchers.get(place)?.close();
+    watchers.delete(place);
+  }
+
+  // A look once the writes pause. The server's own files (.serve/, notes.md, .gitignore) and
+  // temporary ones don't count, and a screens/ that was made again is watched anew.
+  function onWritten(place, name) {
+    if (!place && (name == null || name === "screens")) unwatch("screens");
+    if (name != null && (name.startsWith(".") || name.endsWith(".tmp") || (!place && name === "notes.md"))) return;
+    clearTimeout(soon);
+    soon = setTimeout(scanWatch, WATCH_MS);
+  }
+
+  // No folder stays open: on Windows one that is can't be removed.
+  function stopWatching() {
+    for (const place of [...watchers.keys()]) unwatch(place);
+    clearTimeout(soon);
+    clearTimeout(again);
+    clearInterval(poll);
   }
 
   // ---------- notes from the page ----------
@@ -516,16 +724,17 @@ async function main() {
     let url;
     try { url = new URL(req.url, "http://localhost"); } catch { return sendText(req, res, 400, "fermata serve: can't read that address"); }
     if (url.pathname === SHOW || url.pathname === INFO) idleFromNow();
-    if (url.pathname === EVENTS) return req.method === "GET" ? follow(req, res) : send(req, res, 200, "text/event-stream", "");
+    if (url.pathname === EVENTS) return req.method === "GET" ? follow(req, res, url) : send(req, res, 200, "text/event-stream", "");
+    if (url.pathname === WATCH) return sendWatched(req, res, url);
     if (url.pathname === SHOW) return showOnPages(req, res, url);
     if (url.pathname === NOTES) return listNotes(req, res, url);
     if (url.pathname === TALK) return listTalk(req, res);
-    if (url.pathname === INFO) return sendJson(req, res, 200, { dir: root, app: appBase || null, address, background: BACKGROUND, pid: process.pid });
+    if (url.pathname === INFO) return sendJson(req, res, 200, { dir: root, app: appBase || null, address, background: BACKGROUND, pid: process.pid, watch: 1, pages: pages.size });
     const file = fileFor(url.pathname);
     if (!file) return sendText(req, res, 404, `fermata serve: no such file in ${shown(dir)}/`);
-    const body = read(file);
+    const body = file === index ? scanWatch() : read(file);
     if (body == null) return sendText(req, res, 404, `fermata serve: can't read that file in ${shown(dir)}/`);
-    if (file === index) return send(req, res, 200, TYPES[".html"], withMetas(body.toString("utf8")));
+    if (file === index) return send(req, res, 200, TYPES[".html"], withMetas(withScripts(body)));
     return send(req, res, 200, TYPES[extname(file).toLowerCase()] || "application/octet-stream", body);
   }
 
@@ -600,14 +809,20 @@ async function main() {
   }
   if (!server) stop(1, `fermata serve: ports ${port}–${last} are all in use${blocked ? ` or blocked (${blocked.message})` : ""}; pass another --port`);
   const address = `http://${host}:${at}/`;
+  // What an open page is of: the folder, then the address and the app beside it. A page sends it
+  // as it comes back, since another server may have this port by then.
+  const key = `${sha256(root).slice(0, 16)}.${sha256(`${address} ${appBase}`).slice(0, 16)}`;
   // The note that this server serves dir, at this port, so --stop, --wait and --done find it.
   noteServer(dir, at);
   process.once("exit", () => forgetServer(dir, at));
+  scanWatch();
+  poll = setInterval(() => { if (stamp() !== seen) scanWatch(); }, WATCH_POLL_MS);
 
   // Stopping: the app first, then the port, so a port that no longer answers means both are gone.
   const ping = setInterval(() => { for (const page of pages) page.write(": ping\n\n"); }, PING_MS);
   function close(why) {
     closing ??= (async () => {
+      stopWatching();
       clearInterval(ping);
       clearTimeout(idle);
       for (const page of pages) page.end();
@@ -632,9 +847,10 @@ async function main() {
   const say = (text, err = false) => { (err ? console.error : console.log)(text); told.push({ text, err }); };
 
   say(`fermata serve: ${address} serves ${shown(dir)}/${appBase ? ` beside the app at ${appBase}` : ""}`);
+  if (open && !pages.size) openPage(address, at);
 
-  // Warnings, after the address: a page with another runtime can't follow --show or show Live,
-  // and an app that doesn't answer leaves Live blank.
+  // Warnings, after the address: a page with another runtime can't follow --show or show App,
+  // and an app that doesn't answer leaves App blank.
   const own = read(join(dir, "runtime", "fermata.js"));
   const skill = read(join(SKILL, "assets", "runtime", "fermata.js"));
   if (!own || !skill || !own.equals(skill)) {
@@ -646,7 +862,7 @@ async function main() {
     const title = await titleAt(appBase, 5000);
     say(`fermata serve: ${appBase} already answers${title ? ` ("${title}")` : ""}, so --run started nothing; make sure it is this project's app`, true);
   } else if (appBase && !answering) {
-    if (run === null) say(`fermata serve: can't reach ${appBase} yet; Live stays blank until the app runs`, true);
+    if (run === null) say(`fermata serve: can't reach ${appBase} yet; App stays blank until the app runs`, true);
     else {
       startApp();
       let up = false;
@@ -663,23 +879,34 @@ async function main() {
   }
 
   if (BACKGROUND && process.connected) {
-    process.send({ code: 0, lines: told, app: appRunning() }, () => { if (process.connected) process.disconnect(); });
+    process.send({ code: 0, lines: told, app: appRunning(), address, port: at }, () => { if (process.connected) process.disconnect(); });
   }
   return 0;
 }
 
 // ---------- --background: the server apart from this command, then back ----------
 
-async function startBackground({ dir, root, app, appBase, run, portArg, port }) {
-  // A server serving dir beside this app, with the app answering: use it as it is.
+async function startBackground({ dir, root, app, appBase, run, portArg, port, open }) {
+  // A server serving dir beside this app, with the app answering, whose pages can Watch: use it as
+  // it is. With no --app, one beside whichever app answers, so neither it nor the app it started
+  // stops; else one beside none.
   const found = await findServers(root, port);
-  const same = found.find((info) => (info.app || "") === appBase);
-  if (same && (!appBase || await reaches(appBase, 5000))) {
-    console.log(`fermata serve: ${same.address} serves ${shown(dir)}/${appBase ? ` beside the app at ${appBase}` : ""} (already running)`);
+  let same = null;
+  for (const info of found.filter((it) => it.watch === 1 && it.app && (app === null || it.app === appBase))) {
+    if (await reaches(info.app, 5000)) { same = info; break; }
+  }
+  if (!same && app === null) same = found.find((info) => info.watch === 1 && !info.app);
+  if (same) {
+    console.log(`fermata serve: ${same.address} serves ${shown(dir)}/${same.app ? ` beside the app at ${same.app}` : ""} (already running)`);
+    if (open && !same.pages) openPage(same.address, same.port);
     return 0;
   }
-  // Else a new one, in place of those started this way; one started at a terminal stays.
-  await Promise.all(found.filter((info) => info.background).map(stopServer));
+  // Else a new one, in place of those started this way; one started at a terminal stays. A page
+  // open at one of those looks for it at the same port, so the new one starts there.
+  const replaced = found.filter((info) => info.background);
+  await Promise.all(replaced.map(stopServer));
+  const left = replaced.find((info) => info.watch === 1 && info.pages > 0);
+  const from = portArg ?? (left ? left.port : null);
 
   // This script again, in a process of its own: its output to a file, never this command's
   // stdout or stderr, which a tool waits on until every process holding them ends.
@@ -687,7 +914,7 @@ async function startBackground({ dir, root, app, appBase, run, portArg, port }) 
   const out = openSync(log, "w");
   const child = spawn(process.execPath, [
     SCRIPT, dir,
-    ...(app === null ? [] : [`--app=${app}`]), ...(run === null ? [] : [`--run=${run}`]), ...(portArg === null ? [] : [`--port=${portArg}`]),
+    ...(app === null ? [] : [`--app=${app}`]), ...(run === null ? [] : [`--run=${run}`]), ...(from === null ? [] : [`--port=${from}`]),
   ], {
     cwd: process.cwd(),
     detached: true,
@@ -697,7 +924,8 @@ async function startBackground({ dir, root, app, appBase, run, portArg, port }) 
   });
   closeSync(out);
 
-  return new Promise((done) => {
+  let started = null; // where the server answers
+  const code = await new Promise((done) => {
     let over = false;
     const end = (code, lines, withApp = false) => {
       if (over) return;
@@ -719,13 +947,43 @@ async function startBackground({ dir, root, app, appBase, run, portArg, port }) 
       child.kill();
       end(1, [{ text: `fermata serve: the server didn't start in ${START_WAIT_MS / 1000} s; see ${shown(log)}`, err: true }]);
     }, START_WAIT_MS);
-    child.once("message", (message) => end(message.code, message.lines, message.app));
+    child.once("message", (message) => { started = message; end(message.code, message.lines, message.app); });
     child.once("exit", (code) => {
       const lines = fromLog();
       end(code || 1, lines.length ? lines : [{ text: "fermata serve: the server didn't start", err: true }]);
     });
     child.once("error", (err) => end(1, [{ text: `fermata serve: can't start the server: ${err.message}`, err: true }]));
   });
+  if (open && code === 0 && !(left && left.port === started.port && await pageComes(started.port, PAGE_WAIT_MS))) {
+    openPage(started.address, started.port);
+  }
+  return code;
+}
+
+// A page is open at the server on that port, now or within `ms`.
+async function pageComes(port, ms) {
+  for (const until = Date.now() + ms; ;) {
+    const info = await infoAt(port, 1000);
+    if (info && info.pages > 0) return true;
+    if (Date.now() >= until) return false;
+    await sleep(200);
+  }
+}
+
+// --open: the page in the browser this system opens addresses with, not waited for; without one,
+// nothing opens, and the address is printed all the same. What the system is given is made here,
+// of a name for this machine and a port, whatever a server says of itself.
+function openPage(address, port) {
+  const host = /^https?:\/\/(localhost|127\.0\.0\.1):\d+\/$/i.exec(String(address))?.[1].toLowerCase() ?? "127.0.0.1";
+  const url = `http://${host}:${Number(port)}/`;
+  const [command, args] = process.platform === "darwin" ? ["open", [url]]
+    : process.platform === "win32" ? ["rundll32", ["url.dll,FileProtocolHandler", url]]
+      : ["xdg-open", [url]];
+  try {
+    const child = spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true });
+    child.on("error", () => { /* no such command here */ });
+    child.unref();
+  } catch { /* nothing opens */ }
 }
 
 // ---------- --stop: every server serving a folder ----------
@@ -866,7 +1124,6 @@ async function reaches(address, ms) {
 // The <title> of the page at an address, on one line and at most 60 characters, or null. Reads
 // only as far as the title: a page may be long, or never end.
 async function titleAt(address, ms) {
-  const entities = { quot: '"', amp: "&", lt: "<", gt: ">", "#39": "'", nbsp: "\u00a0" };
   try {
     const reply = await fetch(address, { signal: AbortSignal.timeout(ms) });
     const reader = reply.body.getReader();
@@ -876,12 +1133,33 @@ async function titleAt(address, ms) {
       head += decoder.decode(part.value, { stream: true });
     }
     reader.cancel().catch(() => {});
-    const m = head.match(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i);
-    const text = m ? m[1].replace(/&(quot|amp|lt|gt|#39|nbsp);/g, (_, entity) => entities[entity]).replace(/\s+/g, " ").trim() : "";
+    const text = titleIn(head).replace(/\s+/g, " ");
     return !text ? null : text.length > 60 ? `${text.slice(0, 59)}…` : text;
   } catch {
     return null;
   }
+}
+
+// A page's html with its comments blanked, each place in it where it was.
+function withoutComments(html) { return html.replace(/<!--[\s\S]*?(?:-->|$)/g, (comment) => " ".repeat(comment.length)); }
+
+// The title in a page's html, as document.title gives it (with the entities a title is likely to
+// have), or "".
+function titleIn(html) {
+  const named = { quot: '"', amp: "&", lt: "<", gt: ">", apos: "'", nbsp: "\u00a0" };
+  const m = withoutComments(html).match(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i);
+  return !m ? "" : m[1].replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(quot|amp|lt|gt|apos|nbsp));/gi, (all, tens, hex, name) => {
+    if (name) return named[name.toLowerCase()];
+    const code = tens ? Number(tens) : parseInt(hex, 16);
+    return code <= 0x10ffff ? String.fromCodePoint(code) : all;
+  }).replace(/[\t\n\f\r ]+/g, " ").trim();
+}
+
+// The scripts a page's html loads: each one's src, without ./ or / before it or a ? or # after it,
+// and where its tag starts and ends.
+function scriptsIn(html) {
+  return [...withoutComments(html).matchAll(/<script\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))[^>]*>\s*<\/script\s*>/gi)]
+    .map((m) => ({ src: (m[1] ?? m[2] ?? m[3]).trim().replace(/^\.?\//, "").replace(/[?#].*$/, ""), start: m.index, end: m.index + m[0].length }));
 }
 
 // dir/.serve/, for the logs, kept out of the user's repository as Look keeps .look/.

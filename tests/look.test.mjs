@@ -1,13 +1,13 @@
-// look.mjs, as far as it goes without a browser: its arguments, a folder or screen it can't find,
-// no browser to start, a run with nothing to shoot, and an app that doesn't answer. The browser
-// tests are in browser/.
+// look.mjs, as far as it goes without a browser: its arguments, a folder, a screen or an earlier
+// version it can't find, a runtime that isn't the skill's, no browser to start, a run with nothing
+// to shoot, and an app that doesn't answer. The browser tests are in browser/.
 // Every run here has FERMATA_BROWSER set to a file that isn't there, so one that would start a
 // browser ends with exit 3 instead.
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { after, before, describe, test } from "node:test";
-import { RUNTIME_VERSION, freePort, httpServer, project, script, scriptAsync } from "./helpers.mjs";
+import { RUNTIME_VERSION, freePort, httpServer, project, script, scriptAsync, versionsProject } from "./helpers.mjs";
 
 describe("look.mjs without a browser", () => {
   let p;
@@ -82,11 +82,43 @@ describe("look.mjs without a browser", () => {
       const run = look(...args);
       assert.equal(run.code, 2, `${args.join(" ")}: ${run.out}${run.err}`);
       assert.match(run.err, message, args.join(" "));
-      assert.match(run.err, /^ {7}node <skill>\/scripts\/look\.mjs \[dir\] --screens S-01\[\/state\] --parts 3,4$/m, args.join(" "));
+      assert.match(run.err, /^ {7}node <skill>\/scripts\/look\.mjs \[dir\] --screens S-01\[\/state\] --parts 3,4 \[--before\]$/m, args.join(" "));
     }
   });
 
-  test("--parts of a screen with no file, a unit with no screen, or a state its screen doesn't have: exit 2", () => {
+  test("--preview goes with --screens or --feature alone, and --before with --parts or --preview: else exit 2 and the usage", () => {
+    const preview = /^fermata look: --preview needs --screens <id>\[\/<state>\] or --feature "name" \(without --parts, --walk or --app\)$/m;
+    const before = /^fermata look: --before needs --parts or --preview$/m;
+    const app = "http://127.0.0.1:9";
+    const cases = [
+      [["--preview"], preview],
+      [["--preview", "--before"], preview],
+      [["--preview", "--walk", "S-01"], preview],
+      [["--preview", "--app", app], preview],
+      [["--screens", "S-01", "--preview", "--parts", "3"], preview],
+      [["--screens", "S-01", "--preview", "--walk", "S-01"], preview],
+      [["--screens", "S-01", "--preview", "--app", app], preview],
+      [["--screens", "S-01", "--preview", "--sign-in", "/login"], preview],
+      [["--screens", "S-01", "--preview", "--press", "2"], preview],
+      [["--before"], before],
+      [["--screens", "S-01", "--before"], before],
+      [["--feature", "Save a plan", "--before"], before],
+      [["--walk", "S-01", "--before"], before],
+      [["--app", app, "--before"], before],
+      [["--screens", "S-01", "--preview=S-02"], /^fermata look: unknown argument --preview=S-02$/m],
+      [["--screens", "S-01", "--parts", "3", "--before=1"], /^fermata look: unknown argument --before=1$/m],
+      [["--screens", "S-01", "--feature", "Save a plan", "--preview"], /^fermata look: use --feature or --screens, not both$/m],
+      [["--screens", "S-01,S-02/", "--preview"], /^fermata look: missing state after \/ in "S-02\/"$/m],
+    ];
+    for (const [args, message] of cases) {
+      const run = look(...args);
+      assert.equal(run.code, 2, `${args.join(" ")}: ${run.out}${run.err}`);
+      assert.match(run.err, message, args.join(" "));
+      assert.match(run.err, /^ {7}node <skill>\/scripts\/look\.mjs \[dir\] \(--feature "name" \| --screens S-01\[\/state\]\[,S-02\[\/state\]\]\) --preview \[--before\]$/m, args.join(" "));
+    }
+  });
+
+  test("--parts or --preview of a screen with no file, a unit with no screen, or a state its screen doesn't have: exit 2", () => {
     const cases = [
       ["S-99", /^fermata look: no screen file for S-99 in fermata[\\/]screens$/m],
       ["S-99/ok", /^fermata look: no screen file for S-99 in fermata[\\/]screens$/m],
@@ -95,10 +127,12 @@ describe("look.mjs without a browser", () => {
       ["S-01/ok", /^fermata look: S-01 has no states$/m],
     ];
     for (const [screen, message] of cases) {
-      const run = look("--screens", screen, "--parts", "1");
-      assert.equal(run.code, 2, `${screen}: ${run.out}${run.err}`);
-      assert.match(run.err, message, screen);
-      assert.ok(!run.err.includes("usage:"), screen);
+      for (const args of [["--screens", screen, "--parts", "1"], ["--screens", `S-01,${screen}`, "--preview"]]) {
+        const run = look(...args);
+        assert.equal(run.code, 2, `${args.join(" ")}: ${run.out}${run.err}`);
+        assert.match(run.err, message, args.join(" "));
+        assert.ok(!run.err.includes("usage:"), args.join(" "));
+      }
     }
   });
 
@@ -112,6 +146,18 @@ describe("look.mjs without a browser", () => {
     }
     assert.equal(p.read("fermata/.look/S-02.png"), "an earlier image");
     assert.equal(p.read("fermata/.look/parts/S-02--parts-3-4.png"), "an earlier clip");
+  });
+
+  test("--preview it can read goes on to the browser: with none, exit 3, and earlier images stay", () => {
+    p.write("fermata/.look/S-02.png", "an earlier image");
+    p.write("fermata/.look/preview/S-02.png", "an earlier preview");
+    for (const args of [["--screens", "S-01, S-02/failed,S-02"], ["--feature", "Compare plans"]]) {
+      const run = look(...args, "--preview");
+      assert.equal(run.code, 3, `${args.join(" ")}: ${run.out}${run.err}`);
+      assert.match(run.err, /^fermata look: FERMATA_BROWSER points to nothing/m);
+    }
+    assert.equal(p.read("fermata/.look/S-02.png"), "an earlier image");
+    assert.equal(p.read("fermata/.look/preview/S-02.png"), "an earlier preview");
   });
 
   test("a press it can't read while signing in is shown without the text typed", () => {
@@ -190,6 +236,27 @@ describe("look.mjs without a browser", () => {
     }
   });
 
+  test("--parts and --preview need the skill's own runtime to the byte, and say how to bring the spec's up to date; a plain run doesn't", () => {
+    const file = p.path("fermata/runtime/fermata.js");
+    const runtime = readFileSync(file);
+    const ways = { "--parts": ["--parts", "1"], "--preview": ["--preview"] };
+    const init = 'run node (\\S*init\\.mjs|"[^"]*init\\.mjs") fermata$';
+    const says = (args, message) => {
+      const run = look("--screens", "S-01", ...args);
+      assert.equal(run.code, 2, `${args.join(" ")}: ${run.out}${run.err}`);
+      assert.match(run.err, new RegExp(`^fermata look: runtime/fermata\\.js ${message}: ${init}`, "m"));
+    };
+    try {
+      writeFileSync(file, Buffer.concat([runtime, Buffer.from("\n")])); // its first line says the same version
+      for (const [flag, args] of Object.entries(ways)) says(args, `isn't the same as the skill's, which ${flag} needs`);
+      assert.equal(look("--screens", "S-01").code, 3, "it goes on to the browser");
+      rmSync(file);
+      for (const args of Object.values(ways)) says(args, "is missing");
+    } finally {
+      writeFileSync(file, runtime);
+    }
+  });
+
   test("FERMATA_BROWSER pointing to nothing ends with exit 3, says how to fix it, and leaves earlier images", () => {
     p.write("fermata/.look/S-01.png", "an earlier image");
     const run = look("--screens", "S-01");
@@ -247,6 +314,94 @@ describe("look.mjs without a browser", () => {
       assert.equal(run.lines[0], `fermata look: fermata/ — screens S-05, against ${app.url} ("Plans & more"), 0 shots`);
     } finally {
       await app.close();
+    }
+  });
+});
+
+// The fixture "versions" as v2: S-03 taken out since v1, and S-04 added.
+describe("look.mjs --before, and --preview of a screen taken out, without a browser", () => {
+  let p;
+  const look = (...args) => script("look.mjs", ["fermata", ...args], p.root, { env: { FERMATA_BROWSER: p.path("no-such-browser") } });
+  // Each case is [args, exit code, message]: 3 went on to the browser, so look.mjs took what was asked.
+  const noBrowser = /^fermata look: FERMATA_BROWSER points to nothing/m;
+  const all = (cases) => {
+    for (const [args, code, message] of cases) {
+      const run = look(...args);
+      assert.equal(run.code, code, `${args.join(" ")}: ${run.out}${run.err}`);
+      assert.match(run.err, message, args.join(" "));
+      assert.ok(!run.err.includes("usage:"), args.join(" "));
+    }
+  };
+  before(() => { p = versionsProject(); });
+  after(() => p?.remove());
+
+  test("--before shoots the screens of the version before, and no other: exit 2", () => {
+    const added = /^fermata look: no S-04 in version 1$/m;
+    all([
+      [["--screens", "S-01", "--parts", "2", "--before"], 3, noBrowser],
+      [["--screens", "S-03", "--parts", "1", "--before"], 3, noBrowser],
+      [["--screens", "S-01,S-03", "--preview", "--before"], 3, noBrowser],
+      [["--feature", "Save a plan", "--preview", "--before"], 3, noBrowser],
+      [["--screens", "S-04", "--parts", "1", "--before"], 2, added],
+      [["--screens", "S-01,S-04", "--preview", "--before"], 2, added],
+      [["--feature", "Pay", "--preview", "--before"], 2, /^fermata look: no feature "Pay" in flows\.js in version 1\. Features by entry page:\r?\n {2}Plans: Save a plan$/m],
+    ]);
+  });
+
+  test("--preview shoots a screen taken out since too; --parts, without --before, doesn't", () => {
+    const gone = /^fermata look: no screen file for S-03 in fermata[\\/]screens$/m;
+    all([
+      [["--screens", "S-03", "--preview"], 3, noBrowser],
+      [["--screens", "S-04,S-03", "--preview"], 3, noBrowser],
+      [["--screens", "S-03/ok", "--preview"], 2, /^fermata look: S-03 has no states$/m],
+      [["--screens", "S-03", "--parts", "1"], 2, gone],
+      [["--screens", "S-03"], 2, gone],
+      [["--screens", "S-99", "--preview"], 2, /^fermata look: no screen file for S-99 in fermata[\\/]screens$/m],
+    ]);
+  });
+
+  test("a state, and a unit with no screen, are those the version before had", () => {
+    const text = p.read("fermata/versions.js");
+    // In v1 the screen S-02 has two states, and S-03 is a unit with no screen.
+    p.edit("fermata/versions.js", 'purpose: "Shows the plan saved.",', 'purpose: "Shows the plan saved.", states: { ok: "Saved", late: "Saved late" },');
+    p.edit("fermata/versions.js", 'html: `\n    <h1 class="wf-title">Compare</h1>', 'device: "none",\n  html: `\n    <h1 class="wf-title">Compare</h1>');
+    try {
+      const none = /^fermata look: S-03 has no screen to shoot$/m;
+      all([
+        [["--screens", "S-02/late", "--preview", "--before"], 3, noBrowser],
+        [["--screens", "S-02/late", "--parts", "1", "--before"], 3, noBrowser],
+        [["--screens", "S-02/late", "--preview"], 2, /^fermata look: S-02 has no states$/m],
+        [["--screens", "S-02/early", "--preview", "--before"], 2, /^fermata look: S-02 has no state "early"; its states: ok, late$/m],
+        [["--screens", "S-03", "--parts", "1", "--before"], 2, none],
+        [["--screens", "S-03", "--preview"], 2, none],
+      ]);
+    } finally {
+      p.write("fermata/versions.js", text);
+    }
+  });
+
+  test("with no version kept before this one, or one the page doesn't load or look.mjs can't read: exit 2", () => {
+    const ways = [["--screens", "S-01", "--parts", "1", "--before"], ["--screens", "S-01", "--preview", "--before"]];
+    const both = (message) => all(ways.map((args) => [args, 2, message]));
+    const none = /^fermata look: --before needs a version kept before this one, in a versions\.js that fermata\/index\.html loads$/m;
+    const unread = /^fermata look: can't read fermata[\\/]versions\.js: /m;
+    const index = p.read("fermata/index.html");
+    const versions = p.read("fermata/versions.js");
+    try {
+      p.edit("fermata/index.html", '<script src="versions.js"></script>', '<!-- <script src="versions.js"></script> -->');
+      both(none);
+      all([[["--screens", "S-03", "--preview"], 2, /^fermata look: no screen file for S-03 in /m]]);
+      p.write("fermata/index.html", index);
+      p.write("fermata/versions.js", 'fermata.versions({ current: { version: 1, updated: "2026-12-26" }, history: [] });\n');
+      both(none);
+      p.write("fermata/versions.js", versions.replace("fermata._snapshot(1)", "fermata._snapshot(1"));
+      both(unread);
+      all([[["--screens", "S-03", "--preview"], 2, unread], [["--screens", "S-01", "--preview"], 3, noBrowser]]);
+      rmSync(p.path("fermata/versions.js"));
+      both(none);
+    } finally {
+      p.write("fermata/index.html", index);
+      p.write("fermata/versions.js", versions);
     }
   });
 });

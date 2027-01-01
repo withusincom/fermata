@@ -3,16 +3,19 @@
  * fermata runtime: one screen spec page.
  * Top: from flows.js, the entry pages as tabs; under the selected one, its features, the selected
  *      feature's `goal` in a faint line, and the
- *      current screen between the screens of the selected feature that lead to it and those it
- *      leads to, each a card with a small preview (and the units with no screen right beside it
- *      in the list, each a card without one),
+ *      current screen between the screens that lead to it and those it leads to, of any feature,
+ *      the selected one's first (waysRound), and the units with no screen right beside it in a
+ *      feature's list. They stand in the height of one card on every screen, a line to each: one
+ *      with a small preview, two or three stacked without, and of more, two and how many more
+ *      (+N), which opens them all in a box over the page (openMore);
  *      or else a tab per screen (when there are two or more). `#S-01` in the address opens that screen.
  *      It all stays at the window's top, on the line of entry pages, or of tabs, the spec's title
- *      first, which opens the overview (below), after it the spec's versions (with versions.js,
- *      below) and what the colors on the page now stand for (markKey), and at its right end the
- *      current screen's id and name once the screen's head has scrolled out of view.
+ *      first, which opens the overview (below), after it the flow page (below), the spec's versions
+ *      (with versions.js, below), Watch (served by serve.mjs, below) and what the colors on the page now stand for
+ *      (markKey), and at its right end the current screen's id and name once the screen's head has
+ *      scrolled out of view.
  * Left: the screen's wireframe in a device frame, with numbered badges, and a toolbar above it:
- *       Spec | Live (below), then its `states`, and last the button that adds a number (below);
+ *       Spec | App (below), then its `states`, and last the button that adds a number (below);
  *       on a desktop's wireframe shown smaller, before that button, how much of its size it shows.
  * Right: the screen's own block, as a part's: its id, name and version on the first line; under
  *        them its fields (what it does, its `purpose`; what must be true for it, `pre`; where it is
@@ -61,12 +64,13 @@
  * None at the spec's top, on paper or in look mode.
  * What isn't in the app yet shows in the page's color (--fm-want in fermata.css): the `want`
  * tag, the number of a part with a `want` on itself or an outcome, a box around a part with its
- * own, and a dot beside the id of a screen that has a `want` or is new. Look mode shows none of it.
+ * own, and a dot beside the id of a screen that has a `want` or is new. Look mode shows none of it
+ * but with `&marks` (below).
  * A change confirmed and still to be built (`unbuilt`) shows the same way in a color of its own: a
  * tag alone when it is `true`, a tagged box when it says what is left.
  * With versions.js (version.mjs writes it), the line at the top has the versions of the spec. One
  * kept before opens to read only: no text to change, question to answer, talk box, number to add
- * or Live (canNote), and what the user wrote on the spec as it is now stays as it was. What a
+ * or App (canNote), and what the user wrote on the spec as it is now stays as it was. What a
  * version changed since the one before shows until it is turned off: what it added in green, what
  * it changed in blue with what that said before, and what it took out in red, struck through. A
  * part is the same one by its outcomes' ids, its kind and name, or its number (twinsOf), so a
@@ -87,19 +91,47 @@
  * (one of its own), in its head, its card and its tab; a "!" in its place while one of them is to
  * be answered before building (`risky: true`). Once each of those questions has an answer, sent
  * or not, the mark goes. First in the spec, those numbers and that id again, each pressed to go to
- * its question (unsureBar). None of it in look mode.
+ * its question (unsureBar). None of it in look mode, but the badges' with `&marks` (below).
  * A unit with no screen (`device: "none"`) shows only the right side, centred: no device, badges,
- * states or Spec | Live, and its setup never runs.
+ * states or Spec | App, and its setup never runs.
  * The overview (`#/`, an address no screen can have): in place of a screen, the spec's title and a
  * line of counts, what the version changed, what is confirmed and not built, what is planned and
  * what is to confirm, by screen, and a table of every screen.
+ * The flow page (`#/flow`): in place of a screen, all of them as small cards, by entry page, each to
+ * the right of those that lead to it, with the edges between them (edgesOf) as lines: a move a
+ * solid one, two screens no move joins yet a dashed one. Right beside a card, a tag for each type of
+ * outcome it has, from which the line of a move of that type leaves. At first only the lines to each
+ * screen's next ones show (thinFlow), with no numbers. The screen pointed at, or focused, stands out
+ * with all its edges, a tag with those of its type, each with its part's number and its `when`; a
+ * button shows every line at once (flowLines). A card opens its screen, a tag the first outcome of
+ * its type there, a number that part of the screen it is on. There the entry pages over it choose
+ * what it shows, one of them or all.
  * Look mode (`index.html?look#S-01`): only the device, for look.mjs's screenshots. With
  * `&press=…` it first presses parts in order, by number (`4`, `1=text`) or by place on the image
- * (`@512,830`, `@512,830=text`), and shows no badges (look.mjs --walk).
+ * (`@512,830`, `@512,830=text`), and shows no badges (look.mjs --walk). With `&marks` (look.mjs
+ * --parts and --preview) the badges have their colors, boxes, "?" and "!" as above, and a screen
+ * the version took out shows as it was; with `&marks=before` (--before) the version kept before
+ * shows in its place, the parts changed since in blue and those taken out since in red. A screen it
+ * doesn't have isn't replaced by the first: <html> says which shows, and a height of 0 for none.
  * Served by serve.mjs: with --app (<meta name="fermata-app">), a screen the app has today with an
- * address in it gets Spec | Live in the toolbar, and Live shows the app there in the device;
+ * address in it gets Spec | App in the toolbar, and App shows the app there in the device;
  * serve.mjs --show (<meta name="fermata-events">) moves the page to a screen. Opened as a file,
  * neither shows.
+ * Watch: served by serve.mjs (<meta name="fermata-watch">), the page shows the spec's files as they
+ * are written, with no reload, from the first one on: until then an empty device stands on it. While
+ * Watch, on the line at the top, is on, the page goes to the one screen that changed, and the first
+ * part of it that did stands out: a cursor goes to each part that is new or says otherwise, presses
+ * there, and the part shows, its text typed (actOnScreen), until the user presses, scrolls or types.
+ * It waits while the user is in the middle of something
+ * (isUserBusy), and is off once they go to another screen on their own: the screen they are on is
+ * then drawn again in place, and Watch names the one that changed; pressed, it goes there. Opened
+ * as a file, and in look mode, none of it.
+ * Replay: beside Watch, once the spec has gone through two steps or more since serve.mjs started, a
+ * button shows them in turn from the first, each on the screen it changed, in place of the spec as it
+ * is now, drawn by the same cursor: to read only, with the address, the title and what Watch has to
+ * say left as they were. In its place then a bar: play or pause, a step back and on, which step it
+ * is, how fast, and close.
+ * Closed, or once the user goes anywhere, the page is as it was, with what was written meanwhile.
  * Notes: the user can change the table's texts in place (names, purpose, the lines of a screen's
  * pre and of a part's desc, pre, default, rules, data, process and example, and an outcome's when,
  * text and message, a screen's own outcomes included), and answer a question (`unsure`) under it, by
@@ -135,6 +167,7 @@
   const BADGE = 22; // keep in sync with --fm-badge in fermata.css
   const NO_BUBBLE = new Set(["focus", "blur", "mouseenter", "mouseleave", "load", "error", "scroll"]);
   const CONTROLS = "input, select, textarea, button";
+  const AREA_H = 72; // an element this high is a region, not a row (placeBadges)
   // A route's parameters (:id, [id], [...slug], {id}, *), as look.mjs reads them.
   const ROUTE_PARAM = /:[\p{L}\p{N}_]+|\[[^\]]*\]|\{[^}]*\}|\*/u;
   const HOT_MS = 5000; // how long a part named by serve.mjs --show --n stands out
@@ -142,9 +175,14 @@
   // share (a sidebar, a tab bar): its ways in show once, not a line per screen.
   const MENU_SCREENS = 4;
 
-  // Look mode: fermata.css hides all but the device, and each badge placement writes
-  // the page's height to <html data-fm-height>, so look.mjs can size its screenshot.
-  const LOOK = new URLSearchParams(location.search).has("look");
+  // Look mode: fermata.css hides all but the device, and each badge placement writes what look.mjs
+  // reads on <html> (sayShown): the page's height, to size its screenshot, and the screen that shows.
+  const PARAMS = new URLSearchParams(location.search);
+  const LOOK = PARAMS.has("look");
+  // `&marks`: with the colors, boxes, "?" and "!" the device has on the page, which look mode leaves
+  // out. `&marks=before`: on the version kept before, what was changed or taken out since (useBefore).
+  const MARKS = LOOK && PARAMS.has("marks");
+  const BEFORE = MARKS && PARAMS.get("marks") === "before";
   if (LOOK) document.documentElement.classList.add("fm-look");
   // Badges are placed before the next frame; in look mode on a timer instead, because a
   // headless browser may read the page without drawing a frame (look.mjs's height pass).
@@ -152,6 +190,12 @@
   const cancelFrame = LOOK ? (id) => clearTimeout(id) : (id) => cancelAnimationFrame(id);
   // The page's height from its top, as look mode writes it.
   const pageHeight = (s) => Math.ceil(s.page.getBoundingClientRect().bottom + window.scrollY);
+  function sayShown(s, height) {
+    const html = document.documentElement;
+    html.setAttribute("data-fm-height", String(height));
+    html.setAttribute("data-fm-screen", s.id);
+    html.setAttribute("data-fm-state", s.state || "");
+  }
 
   const LABELS = {
     ko: {
@@ -167,9 +211,10 @@
       verDiff: "변경 표시", verWas: "이전", ver: { add: "추가", mod: "수정", del: "삭제" },
       delMore: "상세 보기", delLess: "접기", // the rest of what was taken out, shown and put away
       verChanges: (v) => `v${v} 변경 내역`,
-      spec: "설계서", live: "라이브", newTab: "새 탭에서 열기",
-      // The button that shows a desktop's wireframe at its own size, or fitted beside the spec again.
-      full: "실제 크기로 보기", fit: "설명 옆에 맞춰 보기",
+      spec: "설계서", live: "실제 앱", newTab: "새 탭에서 열기",
+      // The button that shows a desktop's wireframe at its own size, or fitted beside the spec again:
+      // the word on it, and what it does (its tooltip).
+      expand: "펼치기", collapse: "접기", full: "실제 크기로 보기", fit: "설명 옆에 맞춰 보기",
       fold: "설명 접고 펴기", // the grip of the spec under the device
       sample: "예시 문구", // the tooltip of a sample value in the wireframe (wf-sample)
       // The overview: its line of counts, the title over its table and the table's heads.
@@ -177,9 +222,11 @@
         screens: (n) => `화면 ${n}`, want: (n) => `변경 예정 ${n}`, unsure: (n) => `확인 필요 ${n}`,
         unbuilt: (n) => `미구현 ${n}`, changes: (n) => `변경 ${n}`,
       },
+      flow: "흐름", all: "전체", allLines: "모든 선", // the flow page, every entry page on it, and every line
       screenList: "화면", screen: "화면", parts: "항목", version: "버전", updated: "수정일",
       send: "보내기", copy: "복사", copied: "복사했어요", sendFailed: "보내지 못했어요", sent: "보냄", undo: "되돌리기",
       reply: "직접 입력", close: "닫기", addNumber: "번호 추가",
+      replay: "다시 보기", play: "재생", pause: "일시정지", prevStep: "이전 단계", nextStep: "다음 단계", speed: "재생 속도",
       ask: "묻거나 바꿀 것을 적어 주세요", askNew: "무슨 기능인지 적어 주세요", askHere: "여기에 더할 것을 적어 주세요",
       unread: "AI가 아직 읽지 않았어요. 채팅에서 'fermata 메모 확인해줘'라고 말해 주세요.", noAnswer: "처리됨, 답 없음",
       // What an element is, in a word, where a number to add can move (stepText).
@@ -210,17 +257,19 @@
       verDiff: "Changes", verWas: "Was", ver: { add: "Added", mod: "Changed", del: "Removed" },
       delMore: "Details", delLess: "Hide",
       verChanges: (v) => `Changes in v${v}`,
-      spec: "Spec", live: "Live", newTab: "Open in a new tab",
-      full: "Show at actual size", fit: "Fit beside the spec",
+      spec: "Spec", live: "App", newTab: "Open in a new tab",
+      expand: "Expand", collapse: "Collapse", full: "Show at actual size", fit: "Fit beside the spec",
       fold: "Fold or unfold the spec",
       sample: "Sample text",
       count: {
         screens: (n) => `${n} screen${n === 1 ? "" : "s"}`, want: (n) => `${n} planned`, unsure: (n) => `${n} to confirm`,
         unbuilt: (n) => `${n} unbuilt`, changes: (n) => `${n} changed`,
       },
+      flow: "Flow", all: "All", allLines: "All lines",
       screenList: "Screens", screen: "Screen", parts: "Parts", version: "Version", updated: "Updated",
       send: "Send", copy: "Copy", copied: "Copied", sendFailed: "Couldn't send", sent: "Sent", undo: "Undo",
       reply: "Your answer", close: "Close", addNumber: "Add a number",
+      replay: "Replay", play: "Play", pause: "Pause", prevStep: "Previous step", nextStep: "Next step", speed: "Playback speed",
       ask: "Ask, or say what to change", askNew: "Say what it does", askHere: "Say what to add here",
       unread: "Your agent hasn't read this yet. Tell it in chat: check the fermata notes.", noAnswer: "Done, no answer",
       step: {
@@ -249,17 +298,19 @@
       verDiff: "变更标记", verWas: "原为", ver: { add: "新加", mod: "修改", del: "删除" },
       delMore: "展开详情", delLess: "收起",
       verChanges: (v) => `v${v} 变更内容`,
-      spec: "设计稿", live: "实时", newTab: "在新标签页打开",
-      full: "按实际尺寸显示", fit: "适应说明栏并排显示",
+      spec: "设计稿", live: "实际应用", newTab: "在新标签页打开",
+      expand: "展开", collapse: "收起", full: "按实际尺寸显示", fit: "适应说明栏并排显示",
       fold: "折叠或展开说明栏",
       sample: "示例文本",
       count: {
         screens: (n) => `页面 ${n}`, want: (n) => `计划变更 ${n}`, unsure: (n) => `待确认 ${n}`,
         unbuilt: (n) => `未实现 ${n}`, changes: (n) => `变更 ${n}`,
       },
+      flow: "流程", all: "全部", allLines: "全部连线",
       screenList: "页面", screen: "页面", parts: "项目", version: "版本", updated: "更新日期",
       send: "发送", copy: "复制", copied: "已复制", sendFailed: "发送失败", sent: "已发送", undo: "撤销",
       reply: "直接输入", close: "关闭", addNumber: "添加编号",
+      replay: "回放", play: "播放", pause: "暂停", prevStep: "上一步", nextStep: "下一步", speed: "播放速度",
       ask: "输入问题或修改要求", askNew: "请说明它的功能", askHere: "请说明要在此处添加的内容",
       unread: "AI 尚未读取。请在聊天中告诉它：查看 fermata 备注。", noAnswer: "已处理，无回复",
       step: {
@@ -293,11 +344,16 @@
   let featureIndex = 0; // the selected feature of that entry page
   let flowBox = null;   // entry pages, features, the current screen and its neighbours
   let app = "";         // the running app's address (serve.mjs --app), or ""
-  let live = false;     // Live picked over Spec; kept from screen to screen
+  let live = false;     // App picked over Spec; kept from screen to screen
   let fullSize = false; // a desktop's wireframe at its own size, above the spec; kept from screen to screen
   let folded = false;   // the spec under the device folded to its first line; kept from screen to screen
   let overview = null;  // the overview, while it shows in place of a screen
-  let entryBar = null;  // flows.js's entry pages, on the line that stays at the window's top
+  let flowPage = null;  // the flow page, while it shows in place of a screen
+  let flowAll = true;   // it shows every entry page, not the selected one alone
+  let flowLines = false; // it shows every line, not each screen's next steps alone
+  let lastScreen = null; // the id of the screen shown last, which it points out
+  let blank = null;     // the empty stage, while a page that watches has no screen to show (showBlank)
+  let entryBar = null;  // the line that stays at the window's top, over flowBox
   const waysOpen = new Set(); // the screens whose ways in show all of them (WAYS)
   const goneOpen = new Set(); // what the version took out that shows all of it, by goneKey (goneRest)
 
@@ -315,6 +371,14 @@
       if (kid == null || kid === false || kid === "") continue;
       el.append(kid);
     }
+    return el;
+  }
+
+  // The same for an SVG's elements.
+  function svg(tag, props, ...kids) {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [key, value] of Object.entries(props || {})) if (value != null && value !== false) el.setAttribute(key, value);
+    el.append(...kids.flat().filter(Boolean));
     return el;
   }
 
@@ -366,9 +430,11 @@
   }
 
   // The color of a part's number, on its badge and in its row, as a class: what the version did to
-  // it (ver, as verOf gives it) first, then a `want` on it, then an `unbuilt`. None in look mode:
-  // its images show the screen, which has no color.
-  const colorOf = (item, ver) => (LOOK ? null : ver ? `is-ver-${ver.ver}` : wantOn(item) ? "is-want" : unbuiltOn(item) ? "is-unbuilt" : null);
+  // it (ver, as verOf gives it) first, then a `want` on it, then an `unbuilt`. None in look mode but
+  // with `&marks`: its images show the screen, which has no color; and on the version before
+  // (BEFORE) what was done to it since alone.
+  const colorOf = (item, ver) => (LOOK && !MARKS ? null : ver ? `is-ver-${ver.ver}` : BEFORE ? null
+    : wantOn(item) ? "is-want" : unbuiltOn(item) ? "is-unbuilt" : null);
 
   // The colors of a screen's parts by number: { num, box }, its number's (colorOf) and, as the
   // class of the boxes round its elements, that of what the version did to it, or of a `want` or
@@ -377,9 +443,10 @@
   function partColors(id, def) {
     const colors = new Map();
     const diff = diffOf(id);
-    for (const [n, item] of LOOK ? [] : Object.entries(def.items || {})) {
+    for (const [n, item] of LOOK && !MARKS ? [] : Object.entries(def.items || {})) {
       const ver = verOf(diff, n);
-      const box = ver ? !ver.whole && `fm-outline is-ver-${ver.ver}` : hasWant(item) ? "fm-outline" : hasUnbuilt(item) && "fm-outline is-unbuilt";
+      const box = ver ? !ver.whole && `fm-outline is-ver-${ver.ver}`
+        : !BEFORE && (hasWant(item) ? "fm-outline" : hasUnbuilt(item) && "fm-outline is-unbuilt");
       colors.set(n, { num: colorOf(item, ver), box: box || null });
     }
     return colors;
@@ -452,7 +519,7 @@
 
   // ---------- versions: the spec as version.mjs kept it before each change (versions.js) ----------
 
-  let versionsData = null;        // { current: { version, updated, note, unbuilt }, history: [{ version, updated, note, order }] }; null without versions.js, and in look mode
+  let versionsData = null;        // { current: { version, updated, note, unbuilt }, history: [{ version, updated, note, order }] }; null without versions.js, and in look mode without `&marks`
   const snapshots = new Map();    // the versions kept, by number: { list (its flows.js's), screens }
   let atVersion = null;           // the number of the version on the page
   let diffOn = true;              // whether what it changed since the one before shows
@@ -465,9 +532,9 @@
   // A screen the page can show: the version's, or one it took out.
   const defOf = (id) => screens.get(id) || deletedScreens.get(id);
   // Whether a screen takes notes: the texts to change, the questions to answer, the talk box, the
-  // numbers to add; and Live. Only the spec as it is now does: a version kept before, and a screen
-  // taken out, are to read.
-  const canNote = (id) => NOTES_ON && atLatest() && !isDeletedScreen(id);
+  // numbers to add; and App. Only the spec as it is now does: a version kept before, a screen taken
+  // out, and a step of a replay, are to read.
+  const canNote = (id) => NOTES_ON && !replay && atLatest() && !isDeletedScreen(id);
 
   // fermata.versions's argument, as version.mjs writes it; null, with a warning, for what isn't.
   function readVersions(meta) {
@@ -491,23 +558,58 @@
     return { version, screens: kept.screens, entries: kept.entries.list };
   }
 
-  // Puts a version on the page, the spec as it is now or one kept, with the one kept before it, and,
-  // while what it changed shows, the screens it took out. What is selected in the navigation stays
-  // so where this version has it, by name. The caller draws the page.
-  function useVersion(version) {
+  // Puts a list of entry pages in the navigation, or none (null). What is selected stays so where the
+  // list has it, by name.
+  function useEntries(list) {
     const entry = entries && entries[entryIndex];
     const feature = entry && entry.features[featureIndex];
-    const mine = version === versionsData.current.version ? null : keptVersions().find((v) => v.version === version);
-    const kept = mine ? keptVersion(mine) : { version: versionsData.current.version, screens: liveScreens, entries: liveEntries };
-    ({ version: atVersion, screens, entries } = kept);
+    entries = list;
     entryIndex = entries && entry ? Math.max(0, entries.findIndex((e) => e.name === entry.name)) : 0;
     featureIndex = entries && feature ? Math.max(0, entries[entryIndex].features.findIndex((f) => f.name === feature.name)) : 0;
+  }
+
+  // The same of a spec that may have no versions: then the spec as it is now. version: null for the latest.
+  function putVersion(version) {
+    if (versionsData) { useVersion(version == null ? versionsData.current.version : version); return; }
+    atVersion = null;
+    prior = null;
+    deletedScreens = new Map();
+    goneFrom = new Map();
+    diffs.clear();
+    openCache = null;
+    screens = liveScreens;
+    useEntries(liveEntries);
+  }
+
+  // Puts a version on the page, the spec as it is now or one kept, with the one kept before it, and,
+  // while what it changed shows, the screens it took out. What is selected in the navigation stays
+  // so where this version has it (useEntries). The caller draws the page.
+  function useVersion(version) {
+    const mine = version === versionsData.current.version ? null : keptVersions().find((v) => v.version === version);
+    const kept = mine ? keptVersion(mine) : { version: versionsData.current.version, screens: liveScreens, entries: liveEntries };
+    ({ version: atVersion, screens } = kept);
+    useEntries(kept.entries);
     const before = keptVersions().filter((v) => v.version < atVersion).pop();
     prior = before ? keptVersion(before) : null;
     deletedScreens = new Map(diffOn && prior ? Array.from(prior.screens).filter(([id]) => !screens.has(id)) : []);
     goneFrom = goneFeatures();
     diffs.clear();
     openCache = null;
+  }
+
+  // `?look&marks=before`: in place of the spec as it is now, the version kept before it, with what was
+  // done to that one since: a screen taken out whole, as it is on the page, and of each other screen
+  // the parts taken out or changed, by the numbers they had. No screen without such a version.
+  function useBefore() {
+    const now = screens;
+    const then = prior ? prior.screens : new Map();
+    screens = new Map(Array.from(then).filter(([id]) => now.has(id)));
+    for (const [id, was] of screens) {
+      const { ver, parts: since, gone } = diffScreen(was, now.get(id));
+      const parts = new Map(gone.map(({ n }) => [n, { ver: "del" }]));
+      for (const [m, n] of twinsOf(was.items || {}, now.get(id).items || {})) if (since.has(n)) parts.set(m, { ver: "mod" });
+      diffs.set(id, { ver, own: null, parts, gone: [] });
+    }
   }
 
   // The features the screens taken out were in, as the version has each now: the one of the same
@@ -560,10 +662,17 @@
     const list = versionList();
     const pick = h("select", { class: "fm-ver-pick", "aria-label": T.version, title: list.find((v) => v.version === atVersion).note },
       list.map((v) => h("option", { value: v.version, selected: v.version === atVersion, title: v.note, text: [`v${v.version}`, v.updated].filter(Boolean).join(" · ") })));
-    pick.addEventListener("change", () => showVersion(Number(pick.value), diffOn));
+    pick.addEventListener("change", () => pickVersion(Number(pick.value), diffOn));
     const toggle = prior && h("button", { type: "button", class: "fm-diff-btn", "aria-pressed": String(diffOn), text: T.verDiff });
-    if (toggle) toggle.addEventListener("click", () => showVersion(atVersion, !diffOn));
+    if (toggle) toggle.addEventListener("click", () => pickVersion(atVersion, !diffOn));
     return h("div", { class: "fm-ver-bar" }, pick, toggle);
+  }
+
+  // As the user picks one there. In a replay it is a version of the spec as it is now they go to, if
+  // that one still has it.
+  function pickVersion(version, on) {
+    if (!replay) { showVersion(version, on); return; }
+    leaveReplay(() => { if (versionsData && versionList().some((v) => v.version === version)) showVersion(version, on); });
   }
 
   // Another version on the page, or this one with what it changed shown or not: the overview, or
@@ -579,6 +688,8 @@
     syncNav();
     if (overview) {
       showOverview();
+    } else if (flowPage) {
+      showFlow();
     } else if (current) {
       const stays = Boolean(defOf(current.id));
       const id = stays ? current.id : firstId();
@@ -880,10 +991,15 @@
   // is a file's name. Not in look mode, which shows a screen's device only.
   const OVERVIEW = "#/";
   const atOverview = () => !LOOK && location.hash === OVERVIEW;
+  // The flow page's, no screen's either: readHash would take it for a state of a screen with no id,
+  // so it is asked about first.
+  const FLOW_VIEW = "#/flow";
+  const atFlow = () => !LOOK && location.hash === FLOW_VIEW;
 
-  // Replace the address (no history entry) or push it (a new entry, so Back returns).
+  // Replace the address (no history entry) or push it (a new entry, so Back returns). Not in a replay,
+  // which leaves the address, and what goes with it in the browser's history, as it was.
   function setAddress(hash, push) {
-    if (location.hash === hash) return;
+    if (replay || location.hash === hash) return;
     try {
       if (push) location.hash = hash;
       else location.replace(hash);
@@ -972,7 +1088,7 @@
       tabBar = null;
       buildFlows();
     } else {
-      if (flowBox) { flowBox.remove(); entryBar.remove(); }
+      if (flowBox) { closeMore(); flowBox.remove(); entryBar.remove(); }
       flowBox = null;
       entryBar = null;
       syncTabs();
@@ -984,54 +1100,60 @@
     else markTab();
   }
 
-  // The line that stays at the window's top: the screens' tabs, or flows.js's entry pages.
+  // The line that stays at the window's top: with the screens' tabs on it, or over flows.js's panel.
   const topLine = () => tabBar || entryBar;
 
-  // First on that line, the spec's title, which opens the overview, its versions (versionBar), and a
-  // rule after them, before which markKey puts what the colors stand for; none for a page with
-  // neither. Last, the current screen's id and name, shown
-  // once its head has scrolled out of view (markHere): for the eye only, as the screen's head says
-  // them.
-  function titleLink() {
-    const title = document.title.trim();
-    const versions = versionBar();
-    return (title || versions) && [title && h("a", { class: "fm-doc", href: OVERVIEW, text: title }), versions, h("span", { class: "fm-doc-rule", "aria-hidden": "true" })];
+  // The spec's title; in a replay, as it was at that step.
+  const specTitle = () => (replay ? replay.frames[replay.at].title : document.title).trim();
+
+  // At that line's left end, the spec's title, which opens the overview, and the flow page's link.
+  function leftLinks() {
+    const title = specTitle();
+    return [title && h("a", { class: "fm-doc", href: OVERVIEW, text: title }),
+      (screens.size > 0 || entries) && h("a", { class: "fm-flow-link", href: FLOW_VIEW, text: T.flow })];
   }
+
+  // At its right end, the spec's versions (versionBar), Watch (watchButton) and what replays the
+  // spec's steps (replayControl), before which markKey puts what the colors stand for. Last, the
+  // current screen's id and name, shown once its head has scrolled out of view (markHere): for the
+  // eye only, as the screen's head says them.
+  const rightTools = () => [versionBar(), watchButton(), replayControl(), hereBox()];
   const hereBox = () => h("span", { class: "fm-here", "aria-hidden": "true" }, h("span", { class: "fm-here-id" }), h("span", { class: "fm-here-name" }));
 
-  // The title marked while the overview shows.
+  // The title marked while the overview shows, and the flow page's link while that does.
   function markTitle() {
-    const link = topLine() && topLine().querySelector(".fm-doc");
-    if (link) setCurrent(link, Boolean(overview), "page");
+    for (const [selector, page] of [[".fm-doc", overview], [".fm-flow-link", flowPage]]) {
+      const link = topLine() && topLine().querySelector(selector);
+      if (link) setCurrent(link, Boolean(page), "page");
+    }
   }
 
-  // Before the rule on that line, what each color on the page now stands for, in the words its tag
-  // has: those in the spec, or the overview, and on the tabs or the selected feature's cards, but
-  // not on what the state picked doesn't have (markStates); none of them, no key. For the eye only,
-  // as every place with a color says it in words too.
+  // First at that line's right end, what each color on the page now stands for, in the words its tag
+  // has: those in the spec, the overview or the flow page, and on the tabs or the selected feature's
+  // cards, but not on what the state picked doesn't have (markStates); none of them, no key. For the
+  // eye only, as every place with a color says it in words too.
   function markKey() {
     const line = topLine();
     if (LOOK || !line) return;
     const old = line.querySelector(".fm-key");
     if (old) old.remove(); // first: on the line of tabs, its own colors would count
-    const drawn = [overview || (current && current.spec), tabBar || flowBox.querySelector(".fm-path")].filter(Boolean);
+    const drawn = [overview || flowPage || (current && current.spec), tabBar || flowBox.querySelector(".fm-path")].filter(Boolean);
     const items = [["is-ver-add", T.ver.add], ["is-ver-mod", T.ver.mod], ["is-ver-del", T.ver.del], ["is-unbuilt", T.unbuilt], ["is-want", T.want]]
       .filter(([color]) => drawn.some((el) => Array.from(el.querySelectorAll(`.${color}`)).some((node) => !node.closest(`.${STATE_OFF}`))));
     if (!items.length) return;
     const key = h("span", { class: "fm-key", "aria-hidden": "true" }, items.map(([color, text]) => h("span", { class: `fm-key-item ${color}`, text })));
-    const rule = line.querySelector(".fm-doc-rule");
-    if (rule) rule.before(key);
-    else line.prepend(key);
+    line.insertBefore(key, line.querySelector(".fm-ver-bar, .fm-watch-btn, .fm-replay-open, .fm-replay-bar, .fm-here"));
   }
 
   // The screen's id and name at the line's right end while the screen's head is above what shows of
-  // the spec; none on the overview.
+  // the spec; none on the overview, nor in a replay, whose buttons before it would move from step to
+  // step as it comes and goes.
   function markHere(s) {
     const line = topLine();
     const here = line && line.querySelector(".fm-here");
     if (!here) return;
     const head = s && s.spec ? s.spec.querySelector(".fm-head") : null;
-    const on = Boolean(head) && head.getBoundingClientRect().bottom <= shownIn(paneOf(s, s.spec)).top;
+    const on = !replay && Boolean(head) && head.getBoundingClientRect().bottom <= shownIn(paneOf(s, s.spec)).top;
     if (on) {
       const [id, name] = here.children;
       if (id.textContent !== s.id) id.textContent = s.id;
@@ -1055,10 +1177,11 @@
     else if (r.right > box.right) row.scrollLeft += r.right - box.right + 16;
   }
 
-  // With versions.js the line stays, for the versions on it, over a spec of one screen too.
+  // With versions.js the line stays, for the versions on it, over a spec of one screen too; and, for
+  // Watch, on a page that watches, over one of none.
   function syncTabs() {
     const ids = listedScreens();
-    if (ids.length < 2 && !versionsData) {
+    if (ids.length < 2 && !versionsData && !watchState) {
       if (tabBar) tabBar.remove();
       tabBar = null;
       return;
@@ -1075,7 +1198,8 @@
         h("span", { class: ["fm-tab-id", ...markClasses(screenMark(id))].filter(Boolean).join(" "), text: id }),
         nameAfter(id, def));
     });
-    tabBar.replaceChildren(...[titleLink(), tabs, hereBox()].flat().filter(Boolean));
+    const rule = h("span", { class: "fm-doc-rule", "aria-hidden": "true" });
+    tabBar.replaceChildren(...[leftLinks(), rule, tabs, rightTools()].flat().filter(Boolean));
     markTab();
   }
 
@@ -1160,8 +1284,8 @@
     return entryChanged || featureIndex !== before;
   }
 
-  // The entry pages on a line of their own, at the window's top, and under it the selected one's
-  // panel.
+  // Under the line at the window's top, a panel: the entry pages, a row of tabs scrolled as far
+  // along as it was, and the selected one's features, goal and cards.
   function buildFlows() {
     if (!flowBox) {
       entryBar = h("nav", { class: "fm-entries" });
@@ -1169,31 +1293,47 @@
       for (const el of [entryBar, flowBox]) el.addEventListener("click", onFlowClick);
       document.body.prepend(entryBar, flowBox);
     }
+    closeMore();
     const entry = entries[entryIndex];
-    entryBar.replaceChildren(...[titleLink(), entries.map((item, i) =>
-      h("button", { type: "button", class: "fm-entry", "data-entry": i, text: item.name })), hereBox()].flat().filter(Boolean));
+    const old = flowBox.querySelector(".fm-entry-list");
+    const along = old ? old.scrollLeft : 0;
+    entryBar.replaceChildren(...[leftLinks(), rightTools()].flat().filter(Boolean));
     flowBox.replaceChildren(
       h("div", { class: "fm-panel" },
+        h("div", { class: "fm-entry-list" }, entries.map((item, i) =>
+          h("button", { type: "button", class: "fm-entry", "data-entry": i, text: item.name }))),
         h("div", { class: "fm-features" }, entry.features.map((item, i) =>
           h("button", { type: "button", class: "fm-feature", "data-feature": i, text: item.name }))),
         h("p", { class: "fm-goal", hidden: true }),
         h("div", { class: "fm-path" })));
+    flowBox.querySelector(".fm-entry-list").scrollLeft = along;
     markFlows();
   }
 
   // Mark the selected entry page and feature, each kept in view in its row, and say the feature's
   // goal under them (none without one); then lay out the current screen with its neighbours,
-  // again only when the feature or the screen changed. On the overview, none is marked.
+  // again only when the feature, the screen or the room for them changed. On the overview, none is
+  // marked; on the flow page, the entry page it shows, or All, which is there alone, as is, at the
+  // row's right end, the button that shows every line.
   function markFlows() {
     if (!flowBox) return;
+    const entryList = flowBox.querySelector(".fm-entry-list");
+    const all = entryList.querySelector(".fm-flow-all");
+    if (!flowPage && all) all.remove();
+    else if (flowPage && !all) entryList.prepend(h("button", { type: "button", class: "fm-flow-all", text: T.all }));
+    if (flowPage) setCurrent(entryList.querySelector(".fm-flow-all"), flowAll, "true");
+    const lines = entryList.querySelector(".fm-flow-lines");
+    if (!flowPage && lines) lines.remove();
+    else if (flowPage && !lines) entryList.append(linesButton());
+    else if (lines) lines.setAttribute("aria-pressed", String(flowLines));
     const rows = [
-      [entryBar, ".fm-entry", (el) => Number(el.getAttribute("data-entry")) === entryIndex],
+      [entryList, ".fm-entry", (el) => Number(el.getAttribute("data-entry")) === entryIndex],
       [flowBox, ".fm-feature", (el) => Number(el.getAttribute("data-feature")) === featureIndex],
     ];
     for (const [box, selector, isCurrent] of rows) {
       let on = null;
       for (const el of box.querySelectorAll(selector)) {
-        const yes = !overview && isCurrent(el);
+        const yes = !overview && !(flowPage && flowAll) && isCurrent(el);
         setCurrent(el, yes, "true");
         if (yes && !on) on = el;
       }
@@ -1206,14 +1346,18 @@
     if (goal.textContent !== said) goal.textContent = said;
     goal.hidden = !said;
     const path = flowBox.querySelector(".fm-path");
-    const key = current ? [entryIndex, featureIndex, ...(versionsData ? [atVersion, diffOn] : []), current.id].join(" ") : "";
-    if (path.getAttribute("data-for") !== key) path.replaceWith(pathFor(key));
+    const key = current ? [entryIndex, featureIndex, ...(versionsData ? [atVersion, diffOn] : []), LOW.matches ? "low" : "", current.id].join(" ") : "";
+    if (path.getAttribute("data-for") !== key) {
+      closeMore();
+      const next = pathFor(key);
+      path.replaceWith(next);
+      const now = next.querySelector(".fm-now");
+      if (now) keepInView(next, now);
+    }
     markKey();
-    const entry = entryBar.querySelector(".fm-entry.is-current");
-    if (entry) keepInView(entryBar, entry); // the key before it may be longer now
   }
 
-  // A screen's moves to other screens, back moves left out: { go, n, when } by item number,
+  // A screen's moves to other screens, back moves left out: { go, n, oid, type, when } by item number,
   // then outcome order. `when` says which way: the item's name when it has one move, else the
   // outcome's `when` (or the name, without one). A unit with no screen moves nowhere.
   function movesOf(def) {
@@ -1221,100 +1365,292 @@
     const moves = [];
     for (const n of sortedKeys(items)) {
       const item = items[n] || {};
-      const own = (item.outcomes || []).filter((o) => o && o.go && o.type !== "back");
+      const own = outcomesOf(item).filter((o) => o.go && o.type !== "back");
       for (const o of own) {
         const when = own.length === 1 ? item.name || o.when : o.when || item.name;
-        moves.push({ go: String(o.go), n, when: when || "" });
+        moves.push({ go: String(o.go), n, oid: o.id || null, type: o.type || "other", when: when || "" });
       }
     }
     return moves;
   }
 
-  // A screen's neighbours in a feature's screens: the later ones it goes to (after) and the
-  // earlier ones that go to it (before), each once, with the first way there. The units with no
-  // screen right after it and right before it in the list are neighbours too, with no way, since
-  // no move leads to them: first among those after, last among those before. With none of these,
-  // the screen right after or before it, with no way. None for a screen outside the feature.
-  // among: the screens, by id, whose moves are read.
-  function around(id, list, among) {
-    const at = list.indexOf(id);
-    const before = [];
-    const after = [];
-    if (at < 0) return { before, after };
-    const later = list.slice(at + 1);
-    const has = (side, sid) => side.some((way) => way.sid === sid);
-    const noScreen = (sid) => among.has(sid) && deviceOf(among.get(sid)) === "none";
-    for (let i = at + 1; i < list.length && noScreen(list[i]); i++) {
-      if (list[i] !== id && !has(after, list[i])) after.push({ sid: list[i] });
+  // ---------- the graph: which screen leads to which ----------
+
+  // The shared rules lead nowhere and nothing leads to them, and what many screens share (a sidebar,
+  // a top bar) is no step of a flow: neither is before or after another by its place in a list.
+  const RULES = "RULE-01";
+  const SHARED = /^COMM-\d+$/;
+  const routeOf = (def) => (def && typeof def.route === "string" ? def.route.trim() : "");
+
+  // Every edge between two screens of a version, { from, to, kind, n, oid, type, when, extras }, at most
+  // one from one to another but for a `redirect`:
+  //   move      a part moves there; n, oid, type (its outcome's) and when: its first way, extras: the
+  //             others. What a menu does (below) is none.
+  //   job       into a unit with no screen from the screen before it in a feature's list, and out of
+  //             it to the screen after.
+  //   listed    two screens one after the other in a feature's list that no move joins, while the
+  //             feature is only listed, one of them isn't written yet, or neither has a move to or
+  //             from the rest of it. Two of one `route` are one screen in parts: none between them.
+  //   redirect  the screen's own outcome moves there, as when it opens with its `pre` not true.
+  // A part of one name that moves to a screen from MENU_SCREENS screens or more is a menu they share,
+  // as in enteredFrom. The cards before and after a screen and the flow page read these alone, so a
+  // screen is after another exactly when that one is before it. all: the screens, by id; list: the
+  // entry pages, or null.
+  function edgesOf(all, list) {
+    const edges = new Map(); // "from\nto" → its edge
+    const redirects = [];
+    const wired = new Set(); // pairs a menu joins: nothing more to say of their order
+    const key = (from, to) => `${from}\n${to}`;
+    const moves = Array.from(all, ([from, def]) => movesOf(def).filter((move) => move.go !== from).map((move) => ({ ...move, from, name: partName(def, move.n) }))).flat();
+    const named = new Map(); // "to\na part's name" → the screens with such a part that moves there
+    for (const { from, go: to, name } of moves) {
+      if (name !== null) named.set(key(to, name), (named.get(key(to, name)) || new Set()).add(from));
     }
-    for (const move of movesOf(among.get(id))) {
-      if (move.go !== id && later.includes(move.go) && !has(after, move.go)) {
-        after.push({ sid: move.go, n: move.n, when: move.when });
+    for (const [from, def] of all) {
+      for (const { go: to, n, oid, type, when, name } of moves.filter((move) => move.from === from)) {
+        if (name !== null && named.get(key(to, name)).size >= MENU_SCREENS) { wired.add(key(from, to)); continue; }
+        const edge = edges.get(key(from, to));
+        if (edge) edge.extras.push({ n, oid, type, when });
+        else edges.set(key(from, to), { from, to, kind: "move", n, oid, type, when, extras: [] });
+      }
+      if (deviceOf(def) === "none") continue;
+      for (const o of outcomesOf(def)) {
+        if (!o.go || o.type === "back" || String(o.go) === from) continue;
+        const way = { n: null, oid: o.id || null, type: o.type || "other", when: o.when || "" };
+        const edge = redirects.find((other) => other.from === from && other.to === String(o.go));
+        if (edge) edge.extras.push(way);
+        else redirects.push({ from, to: String(o.go), kind: "redirect", ...way, extras: [] });
       }
     }
-    for (const sid of list.slice(0, at)) {
-      const move = !has(before, sid) && movesOf(among.get(sid)).find((m) => m.go === id);
-      if (move) before.push({ sid, n: move.n, when: move.when });
+    const isMove = (from, to) => edges.has(key(from, to)) && edges.get(key(from, to)).kind === "move";
+    const isJob = (sid) => deviceOf(all.get(sid)) === "none";
+    const isUnwritten = (sid) => !all.has(sid) || isSkeleton(all.get(sid));
+    const routes = new Map(Array.from(all, ([sid, def]) => [sid, routeOf(def)]));
+    const join = (from, to, kind) => { if (from !== to && !edges.has(key(from, to))) edges.set(key(from, to), { from, to, kind, n: null, oid: null, type: null, when: "", extras: [] }); };
+    for (const feature of (list || []).flatMap((entry) => entry.features)) {
+      const steps = feature.screens.filter((sid) => sid !== RULES);
+      steps.forEach((a, i) => {
+        if (isJob(a)) {
+          const prev = steps.slice(0, i).reverse().find((sid) => !isJob(sid));
+          const next = steps.slice(i).find((sid) => !isJob(sid));
+          if (prev) join(prev, a, "job");
+          if (next) join(a, next, "job");
+          return;
+        }
+        const b = steps[i + 1];
+        if (!b || isJob(b) || [a, b].some((sid) => SHARED.test(sid))) return;
+        if (routes.get(a) && routes.get(a) === routes.get(b)) return;
+        if ([[a, b], [b, a]].some(([from, to]) => isMove(from, to) || wired.has(key(from, to)))) return;
+        const apart = !steps.some((sid) => isMove(a, sid)) && !steps.some((sid) => isMove(sid, b));
+        if (feature.status === "listed" || isUnwritten(a) || isUnwritten(b) || apart) join(a, b, "listed");
+      });
     }
-    let first = at;
-    while (first > 0 && noScreen(list[first - 1])) first -= 1;
-    for (const sid of list.slice(first, at)) {
-      if (sid !== id && !has(before, sid)) before.push({ sid });
-    }
-    if (!after.length && later.length) after.push({ sid: later[0] });
-    if (!before.length && at > 0) before.push({ sid: list[at - 1] });
-    return { before, after };
+    return Array.from(edges.values()).concat(redirects);
   }
 
-  // A screen's neighbours in a feature, and with them every screen the version took out of it, before
-  // or after it as they were; one of those, between the neighbours it had.
+  // The edges of the version on the page and, while what it changed shows, those the version before
+  // had to or from the screens it took out. One that touches such a screen is `deleted`.
+  function flowEdges() {
+    const edges = edgesOf(screens, entries);
+    const had = deletedScreens.size ? edgesOf(prior.screens, prior.entries) : [];
+    const gone = (edge) => isDeletedScreen(edge.from) || isDeletedScreen(edge.to);
+    const same = (a, b) => a.from === b.from && a.to === b.to && (a.kind === "redirect") === (b.kind === "redirect");
+    return edges.concat(had.filter((edge) => gone(edge) && !edges.some((other) => same(edge, other))).map(renumbered))
+      .map((edge) => (gone(edge) ? { ...edge, deleted: true } : edge));
+  }
+
+  // An edge of the version before with its parts' numbers as they are now (twinsOf), from a screen
+  // that is still there; a part taken out since has none.
+  function renumbered(edge) {
+    if (edge.n == null || !screens.has(edge.from)) return edge;
+    const twins = twinsOf(prior.screens.get(edge.from).items || {}, screens.get(edge.from).items || {});
+    const [first, ...extras] = [edge, ...edge.extras].filter(({ n }) => twins.has(n)).map(({ n, oid, type, when }) => ({ n: twins.get(n), oid, type, when }));
+    return { ...edge, ...(first || { n: null, oid: null, type: null, when: "" }), extras };
+  }
+
+  // The screens before and after one: every screen an edge but a redirect joins it to, each once, as
+  // { sid } and its edge. Which they are goes by the edges alone; the feature selected sets their
+  // order: its own first, those before in its list's order with the units with no screen last, those
+  // after with these first and then the later screens, each side ending with the screens that stand
+  // the other way in the list, then those the version took out; and after them all the others.
   function waysRound(id, feature) {
-    const had = goneFrom.get(feature);
-    if (had && isDeletedScreen(id)) return around(id, had, prior.screens);
-    const ways = around(id, feature.screens, screens);
-    for (const sid of had || []) {
-      if (!isDeletedScreen(sid) || [...ways.before, ...ways.after].some((way) => way.sid === sid)) continue;
-      (had.indexOf(sid) < had.indexOf(id) ? ways.before : ways.after).push({ sid });
-    }
-    return ways;
+    const had = goneFrom.get(feature) || [];
+    const list = isDeletedScreen(id) ? had : feature.screens;
+    const at = list.indexOf(id);
+    const order = listedScreens();
+    const edges = flowEdges().filter((edge) => edge.kind !== "redirect");
+    const side = (ways, isAfter) => {
+      const rank = ({ sid }) => {
+        if (!featureHas(feature, sid)) return 4;
+        if (isDeletedScreen(sid) && !isDeletedScreen(id)) return 3;
+        if (deviceOf(defOf(sid)) === "none") return isAfter ? 0 : 1;
+        return (list.indexOf(sid) > at) === isAfter ? (isAfter ? 1 : 0) : 2;
+      };
+      const place = (way, i) => {
+        if (isAfter) return i; // in the order of its moves
+        const spot = rank(way) === 4 ? order.indexOf(way.sid) : list.indexOf(way.sid);
+        return spot < 0 ? Infinity : spot;
+      };
+      return ways.map((way, i) => ({ way, by: [rank(way), place(way, i), i] }))
+        .sort((a, b) => a.by[0] - b.by[0] || (a.by[1] === b.by[1] ? 0 : a.by[1] - b.by[1]) || a.by[2] - b.by[2])
+        .map(({ way }) => way);
+    };
+    return {
+      before: side(edges.filter((edge) => edge.to === id).map((edge) => ({ ...edge, sid: edge.from })), false),
+      after: side(edges.filter((edge) => edge.from === id).map((edge) => ({ ...edge, sid: edge.to })), true),
+    };
   }
 
-  // The current screen, in bold, between the cards before and after it in the selected feature;
-  // an empty side goes, with its arrow.
+  // ---------- the cards before and after the current screen ----------
+
+  // The current screen, in bold, between the cards before and after it (waysRound), each side's lines
+  // to it between them; an empty side goes, with its lines.
   function pathFor(key) {
     const feature = entries[entryIndex].features[featureIndex];
     const def = current && defOf(current.id); // none while a version without it is put on the page
     const { before, after } = def && feature ? waysRound(current.id, feature) : { before: [], after: [] };
-    const arrow = () => h("span", { class: "fm-path-arrow", "aria-hidden": "true", text: "→" });
+    for (const ways of [before, after]) {
+      // Of more than fit, one the version took out is among those that show.
+      const gone = ways.findIndex((way) => way.deleted);
+      if (ways.length > STACK && gone >= STACK - 1) ways.splice(STACK - 2, 0, ...ways.splice(gone, 1));
+    }
     const mark = def && markOf(current.id, def);
     const nowClass = def && ["fm-now", mark && mark.color, isSkeleton(def) && "is-rough"].filter(Boolean).join(" ");
     return h("div", { class: "fm-path", "data-for": key },
-      before.length > 0 && [h("div", { class: "fm-col", role: "group", "aria-label": T.before }, before.map(card)), arrow()],
+      before.length > 0 && [cardsOf("before", before), linesTo("before", before)],
       def && h("div", { class: nowClass, "data-screen": current.id, title: mark && mark.says },
         h("span", { class: "fm-card-head" }, cardId(current.id), nameAfter(current.id, def)),
         def.purpose && h("span", { class: "fm-now-purpose", text: def.purpose })),
-      after.length > 0 && [arrow(), h("div", { class: "fm-col", role: "group", "aria-label": T.after }, after.map(card))]);
+      after.length > 0 && [linesTo("after", after), cardsOf("after", after)]);
+  }
+
+  // A narrow or a low window, where a side shows one card (fermata.css has the same).
+  const LOW = window.matchMedia("screen and (max-width: 720px), screen and (max-height: 679px)");
+  // The most cards a side stacks in the height of one; of more, the first two show, over how many
+  // more there are (+N), which opens all of them (openMore). So the menus are as tall on any screen.
+  const STACK = 3;
+  const shownOf = (ways) => (LOW.matches ? 1 : ways.length > STACK ? STACK - 1 : ways.length);
+
+  // A side's cards, all of them, those with no room on screen too: printed, they all show.
+  function cardsOf(side, ways) {
+    const rest = ways.length - shownOf(ways);
+    const cards = ways.map((way, i) => {
+      const el = card(way);
+      if (i >= 1) el.classList.add("is-compact-over");
+      if (i >= STACK - 1 && ways.length > STACK) el.classList.add("is-over");
+      return el;
+    });
+    return h("div", { class: "fm-col", role: "group", "aria-label": T[side], "data-count": ways.length > STACK ? "4+" : ways.length },
+      cards,
+      rest > 0 && h("button", {
+        type: "button", class: "fm-more-btn", "data-side": side, text: `+${rest}`,
+        "aria-label": `${T[side]} +${rest}`, "aria-expanded": "false", "aria-controls": MORE_ID,
+      }));
+  }
+
+  // The lines between a side's cards and the current screen, one to each row of the stack, dashed
+  // where no move joins them (`listed`); in a low window, and printed, one arrow.
+  function linesTo(side, ways) {
+    const isListed = (list) => list.every((way) => way.kind === "listed");
+    const isGone = (list) => list.every((way) => way.deleted);
+    const rows = ways.length > STACK ? [[ways[0]], [ways[1]], ways.slice(2)] : ways.map((way) => [way]);
+    const mid = 42; // half the height of a card, as fermata.css has it
+    const ys = [[mid], [19.5, 64.5], [13, mid, 71]][rows.length - 1];
+    const head = (y) => `M22 ${y - 4}L27 ${y}L22 ${y + 4}`;
+    const line = (list, i) => {
+      const [from, to] = side === "before" ? [ys[i], mid] : [mid, ys[i]];
+      return svg("path", {
+        class: [isListed(list) && "is-unwired", isGone(list) && "is-ver-del"].filter(Boolean).join(" ") || null,
+        d: from === to ? `M1 ${from}H26` : `M1 ${from}C14 ${from} 8 ${to} 20 ${to}H26`,
+      });
+    };
+    return h("span", { class: "fm-path-arrow", "aria-hidden": "true" },
+      h("span", { class: "fm-path-one", text: isListed(LOW.matches ? ways.slice(0, 1) : ways) ? "⇢" : "→" }),
+      svg("svg", { class: "fm-path-lines", width: 28, height: 2 * mid, viewBox: `0 0 28 ${2 * mid}` },
+        rows.map(line), (side === "before" ? [mid] : ys).map((y) => svg("path", { d: head(y) }))));
   }
 
   // A screen before or after the current one: a link with a preview, its id and name, and the
   // part and `when` that go there. A unit with no screen: the same, without a preview. A screen
   // with no file yet: a dashed card with its id only; a skeleton: dashed, with all the rest. A new
   // or changed screen has a dot beside its id, and its words in the tooltip (markOf); its preview
-  // stays gray. One the version took out: in red, struck through.
-  function card(way) {
+  // stays gray. One the version took out: in red, struck through. whole: with every way there, and
+  // a dashed arrow for one no move leads to, as in the box +N opens.
+  function card(way, whole) {
     const def = defOf(way.sid);
     const href = hashFor(way.sid);
+    const unwired = way.kind === "listed" && "is-unwired";
     if (!def) {
-      return h("a", { class: "fm-card is-missing", href, "data-screen": way.sid, "aria-label": `${way.sid} · ${T.missing}` },
+      return h("a", { class: ["fm-card is-missing", unwired].filter(Boolean).join(" "), href, "data-screen": way.sid, "aria-label": `${way.sid} · ${T.missing}` },
         h("span", { class: "fm-card-id", text: way.sid }));
     }
     const none = deviceOf(def) === "none";
     const mark = markOf(way.sid, def);
-    return h("a", { class: ["fm-card", none && "is-none", mark && mark.color, isSkeleton(def) && "is-rough"].filter(Boolean).join(" "), href, "data-screen": way.sid, title: mark && mark.says },
+    const cue = ({ n, when }) => n != null && h("span", { class: "fm-cue" }, h("span", { class: "fm-cue-n", text: n }), when ? ` ${when}` : "");
+    return h("a", { class: ["fm-card", none && "is-none", mark && mark.color, isSkeleton(def) && "is-rough", unwired].filter(Boolean).join(" "), href, "data-screen": way.sid, title: mark && mark.says },
       !LOOK && !none && preview(def),
       h("span", { class: "fm-card-text" },
         h("span", { class: "fm-card-head" }, cardId(way.sid), nameAfter(way.sid, def)),
-        way.n != null && h("span", { class: "fm-cue" }, h("span", { class: "fm-cue-n", text: way.n }), way.when ? ` ${way.when}` : "")));
+        cue(way),
+        whole && way.extras.map(cue),
+        whole && unwired && h("span", { class: "fm-cue", "aria-hidden": "true", text: "⇢" })));
+  }
+
+  // ----- all the cards of a side: the box +N opens -----
+
+  const MORE_ID = "fm-more-pop";
+  let more = null; // while it is open: { box, button }
+
+  // Over the page, under its button, so the menus stay as tall: its cards whole, each a link to its
+  // screen. The keyboard's focus goes to the first, and back to the button with Esc.
+  function openMore(button) {
+    const ways = waysRound(current.id, entries[entryIndex].features[featureIndex])[button.getAttribute("data-side")];
+    const box = h("div", { class: "fm-more-pop", id: MORE_ID, role: "group", "aria-label": button.closest(".fm-col").getAttribute("aria-label") }, ways.map((way) => card(way, true)));
+    box.addEventListener("click", (event) => {
+      const link = event.target.closest(".fm-card");
+      if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      closeMore();
+      const sid = link.getAttribute("data-screen");
+      if (defOf(sid)) go(sid);
+      else if (current) toast([`${sid} · ${T.missing}`]);
+    });
+    document.body.append(box);
+    more = { box, button };
+    button.setAttribute("aria-expanded", "true");
+    const at = button.getBoundingClientRect();
+    const size = box.getBoundingClientRect();
+    const within = (value, most) => Math.max(MORE_EDGE, Math.min(value, most - MORE_EDGE));
+    box.style.left = `${within(at.left, document.documentElement.clientWidth - size.width)}px`;
+    box.style.top = `${within(at.bottom + 6, document.documentElement.clientHeight - size.height)}px`;
+    box.firstElementChild.focus({ preventScroll: true });
+  }
+  const MORE_EDGE = 12; // its least distance from the window's edges
+
+  function closeMore(back) {
+    if (!more) return;
+    const { box, button } = more;
+    more = null;
+    button.setAttribute("aria-expanded", "false");
+    box.remove();
+    if (back) button.focus({ preventScroll: true });
+  }
+
+  // It closes with Esc, a press or the focus elsewhere, and once its button may have moved: the
+  // window resized, the cards' row scrolled, or the page where the window scrolls it. Another
+  // screen, feature or version draws the cards again, which closes it too (markFlows).
+  function listenForMore() {
+    window.addEventListener("keydown", (event) => {
+      if (!more || event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeMore(true);
+    }, true);
+    const inIt = (node) => node instanceof Node && (more.box.contains(node) || more.button.contains(node));
+    for (const type of ["pointerdown", "focusin"]) document.addEventListener(type, (event) => { if (more && !inIt(event.target)) closeMore(); }, true);
+    document.addEventListener("scroll", ({ target }) => { if (target === document || (target instanceof Element && target.matches(".fm-path"))) closeMore(); }, { capture: true, passive: true });
+    window.addEventListener("resize", () => closeMore());
+    LOW.addEventListener("change", () => { if (flowBox) keepFocus(markFlows); });
   }
 
   // A screen's id on its card: a "?" or "!" on it while it has a question of its own with no
@@ -1345,9 +1681,20 @@
     return box;
   }
 
-  // Cards are plain links (#S-NN); buttons and not-yet-written screens need a hand.
+  // Cards are plain links (#S-NN); buttons and not-yet-written screens need a hand. On the flow page,
+  // an entry page's button shows its screens there.
   function onFlowClick(event) {
+    const moreButton = event.target.closest(".fm-more-btn");
+    if (moreButton) {
+      const open = more && more.button === moreButton;
+      closeMore();
+      if (!open) openMore(moreButton);
+      return;
+    }
+    if (event.target.closest(".fm-flow-all")) { scopeFlow(null); return; }
+    if (event.target.closest(".fm-flow-lines")) { showLines(!flowLines); return; }
     const entryButton = event.target.closest(".fm-entry");
+    if (entryButton && flowPage) { scopeFlow(Number(entryButton.getAttribute("data-entry"))); return; }
     if (entryButton) {
       entryIndex = Number(entryButton.getAttribute("data-entry"));
       featureIndex = 0;
@@ -2001,7 +2348,7 @@
     const colors = partColors(id, def);
     // The boxes around parts the version added or changed, or with a `want` or an `unbuilt` of
     // their own, sit in the badges' layer, not on the parts: a change inside root would make the
-    // MutationObserver place the badges again, and the layer hides with the badges (a walk, Live).
+    // MutationObserver place the badges again, and the layer hides with the badges (a walk, App).
     // First in it, so the badges cover them.
     const outlines = Array.from(colors.values()).some((color) => color.box) ? h("div", { class: "fm-outlines" }) : null;
     const layer = h("div", { class: "fm-badges", "aria-hidden": "true" }, outlines);
@@ -2015,13 +2362,15 @@
     // is pressed.
     const adder = canNote(id) && h("button", { type: "button", class: "fm-add", title: T.addNumber, "aria-label": T.addNumber, "aria-pressed": "false" },
       h("span", { text: "+" }));
-    // A desktop's wireframe shown smaller beside the spec: how much of its size it shows, before
-    // the button that adds a number; pressed, at its own size above the spec, and back (layOut).
-    // None in look mode, which shows it at its own size.
-    const zoomer = !LOOK && device === "desktop" && h("button", { type: "button", class: "fm-zoom", hidden: true });
-    // The toolbar: Spec | Live, then the states, then the button that adds a number; in look mode
+    // A desktop's wireframe shown smaller beside the spec: before the button that adds a number, one
+    // that shows it at its own size above the spec, and back; layOut says which on it. None in look
+    // mode, which shows it at its own size.
+    const zoomer = !LOOK && device === "desktop" && h("button", { type: "button", class: "fm-zoom", hidden: true },
+      svg("svg", { viewBox: "0 0 12 12", width: 12, height: 12, "aria-hidden": "true", fill: "none", stroke: "currentColor", "stroke-width": 1.5, "stroke-linecap": "round", "stroke-linejoin": "round" }, svg("path")),
+      h("span"));
+    // The toolbar: Spec | App, then the states, then the button that adds a number; in look mode
     // none without states, else as high with none of them, so the device stays where it is from a
-    // version to another. Live shows the app's address to open where the states were.
+    // version to another. App shows the app's address to open where the states were.
     const tools = (!LOOK || stateRow) && h("div", { class: "fm-tools" },
       appUrl && h("div", { class: "fm-switch" }, ["spec", "live"].map((view) =>
         h("button", { type: "button", class: "fm-view", "data-view": view, text: T[view] }))),
@@ -2055,7 +2404,7 @@
       kept: null,     // the one of them asked for, which shows all the same (inStateOf)
       raf: 0,
       toastTimer: 0,
-      liveFrame: null, // the app, once Live is picked on this screen
+      liveFrame: null, // the app, once App is picked on this screen
       hot: null,       // the part serve.mjs --show --n named
       hotTimer: 0,
       pick: sameScreen ? current.pick : null, // the part picked (pick), kept from state to state
@@ -2068,6 +2417,8 @@
       newPlaces: new Map(), // each of those numbers → the talk box's place
       hover: null,     // the tint on the element under the pointer, while adding a number
       tinted: null,    // the element it is on
+      acting: null,    // the cursor that draws what changed, while it does (actOnScreen)
+      staged: null,    // what waits for it meanwhile: { parts, elements, typing }
     };
     s.schedule = () => { if (!s.raf) s.raf = nextFrame(() => placeBadges(s)); };
     s.api = {
@@ -2157,8 +2508,10 @@
     const ro = new ResizeObserver(s.schedule);
     ro.observe(root);
     s.stop = () => {
+      stopActing(s);
       mo.disconnect();
       ro.disconnect();
+      clearSamples();
       cancelFrame(s.raf);
       clearTimeout(s.toastTimer);
       clearTimeout(s.hotTimer);
@@ -2172,9 +2525,10 @@
     const toastBox = h("div", { class: "fm-toast", role: "status" });
     const spec = renderSpec(id, def);
     const page = h("main", { class: "fm-page is-none" }, spec, toastBox);
-    const s = { id, def, state: null, version: atVersion, root: null, toastBox, page, spec, colors: partColors(id, def), going: new Map(), off: new Set(), raf: 0, toastTimer: 0, hot: null, hotTimer: 0 };
+    const s = { id, def, state: null, version: atVersion, root: null, toastBox, page, spec, colors: partColors(id, def), going: new Map(), off: new Set(), raf: 0, toastTimer: 0, hot: null, hotTimer: 0, acting: null, staged: null };
     s.schedule = () => { if (!s.raf) s.raf = nextFrame(() => placeBadges(s)); };
     s.stop = () => {
+      stopActing(s);
       cancelFrame(s.raf);
       clearTimeout(s.toastTimer);
       clearTimeout(s.hotTimer);
@@ -2314,7 +2668,7 @@
       h("td", { class: "fm-ov-ver", text: [!versionsData && def.version != null && `v${def.version}`, def.updated].filter(Boolean).join(" · ") })));
     return h("main", { class: "fm-overview" },
       h("header", { class: "fm-ov-head" },
-        h("h1", { text: document.title.trim() || T.screenList }),
+        h("h1", { text: specTitle() || T.screenList }),
         h("p", { class: "fm-ov-meta" }, meta)),
       changed.length > 0 && h("section", { class: "fm-ov-section" },
         h("h2", { text: T.verChanges(atVersion) }),
@@ -2341,13 +2695,16 @@
     if (editing) finishEdit(false);
     if (island) closeIsland(true);
     const page = renderOverview();
-    const old = current ? current.page : overview;
+    const old = current ? current.page : overview || flowPage || blank;
     if (current) current.stop();
     if (old) old.replaceWith(page);
     else document.body.append(page);
     const fresh = !overview;
+    if (flowPage) leaveFlow();
     current = null;
+    blank = null;
     overview = page;
+    watchDirty = 0;
     document.documentElement.classList.add("fm-at-overview");
     if (fresh) window.scrollTo(0, 0);
     markNav();
@@ -2361,12 +2718,14 @@
 
   // A press on the overview: a line opens its screen, in the state that has the outcome it is about
   // (inStateOf), and brings its part's row into view, as serve.mjs --show --n does; a row of the
-  // table, its screen. A link pressed with a key held
+  // table, its screen. On the flow page, a part's number on a line, and a screen, the same. A link
+  // pressed with a key held
   // (a new tab, a new window) is the browser's.
   function listenForOverview() {
     document.addEventListener("click", (event) => {
       const target = event.target instanceof Element ? event.target : null;
-      if (!target || !overview || !overview.contains(target) || event.defaultPrevented) return;
+      const page = overview || flowPage;
+      if (!target || !page || !page.contains(target) || event.defaultPrevented) return;
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const line = target.closest("[data-screen]");
       const sid = line && line.getAttribute("data-screen");
@@ -2377,20 +2736,531 @@
       go(sid);
       if (!current || current.id !== sid) return;
       const block = n == null ? current.spec.querySelector(".fm-own") : rowOf(current, n);
-      const about = oid != null && Array.from(block.querySelectorAll(".fm-oc")).find((el) => drawn.get(el).o.id === oid);
+      const about = oid != null && block && Array.from(block.querySelectorAll(".fm-oc")).find((el) => drawn.get(el).o.id === oid);
       if (about) inStateOf(current, n, about);
       if (n != null) spotlight(current, n);
     });
   }
 
-  // Puts a page in place of the current one, or of the overview, makes it current, marks it in the
-  // navigation, and lays it out. Another state of the same screen keeps the spec where it was read,
-  // and shows its device from the top; so does a screen opened again by Back or a reload, its device
-  // going along (keepReading).
+  // ---------- the flow page (#/flow): every screen, and the edges between them ----------
+
+  // With this many screens or fewer it opens with every entry page; with more, the selected one.
+  const ALL_MOST = 24;
+  // Its cards stand in columns and rows, as wide as a desktop's preview needs where the spec has one
+  // (wide), and lower with no preview (pill); its lines run in the gaps between, over no card. Of the
+  // gap between two columns the cards' tags have the left, TAG_X off them, and the lines turn in the
+  // rest (clear). named: the room over the first row of an entry page for its name.
+  const FLOW = { wide: 216, slim: 176, tall: 84, pill: 40, gapX: 116, gapY: 36, named: 48 };
+  // The types of outcome a card has a tag for, in their order, and how high those of one card are and
+  // stand apart, as fermata.css has it: of five or more, lower (is-dense).
+  const OUTCOME_TYPES = ["success", "failure", "error", "exception", "empty", "loading", "info", "back"];
+  const TAG_X = 4;
+  const TAGS = { few: { tall: 18, gap: 3, letter: 11, side: 7 }, dense: { tall: 15, gap: 2, letter: 10, side: 6 } };
+  const LINE_BY = 5; // how far from them a line no tag names passes
+  let flowSeen = null; // what waits for the cards to come into view, to draw their previews
+
+  // About how wide a text is at a size of letters, those of Korean and Chinese square.
+  const textWide = (text, size) => Array.from(text).reduce((sum, letter) => sum + (letter > "\u2e7f" ? size : size * 6.5 / 12), 0);
+
+  // A screen's types of outcome, its own first and then its parts', each once: { type, label, first,
+  // w }, first: where the first of it is, { n, oid }, n null for the screen's own; w: its tag's width.
+  function tagsOf(def) {
+    const first = new Map();
+    for (const [n, owner] of [[null, def]].concat(sortedKeys(def.items || {}).map((key) => [key, def.items[key]]))) {
+      for (const o of outcomesOf(owner)) if (!first.has(o.type)) first.set(o.type, { n, oid: o.id || null });
+    }
+    const types = OUTCOME_TYPES.filter((type) => first.has(type) && T.type[type]);
+    const { letter, side } = types.length > 4 ? TAGS.dense : TAGS.few;
+    return types.map((type) => ({ type, label: T.type[type], first: first.get(type), w: Math.ceil(2 * side + textWide(T.type[type], letter)) }));
+  }
+  // The tag on its card that an edge leaves by: that of its first way with one, or null.
+  const tagFor = (node, edge) => [edge, ...edge.extras].map(({ type }) => node.tags.find((tag) => tag.type === type)).find(Boolean) || null;
+
+  // What the page shows: { lanes, nodes, edges }. A lane is an entry page, { name, nodes, rows }, and
+  // a screen stands in the one that starts at it, else the first that has it, those in none last.
+  // With one entry page alone, the screens of others its own lead to, or that lead to them, stand
+  // there too (ext). Left out: the shared rules, unless they are all there is.
+  function flowGraph() {
+    const all = flowEdges();
+    const order = new Map(); // a screen → its place: as flows.js has them, then as they are loaded
+    const say = (sid) => { if (!order.has(sid)) order.set(sid, order.size); };
+    for (const feature of (entries || []).flatMap((entry) => entry.features)) feature.screens.concat((goneFrom.get(feature) || []).filter(isDeletedScreen)).forEach(say);
+    listedScreens().forEach(say);
+    for (const { from, to } of all) { say(from); say(to); }
+
+    const only = entries && !flowAll ? entries[entryIndex] : null;
+    const isIn = (sid) => !only || entryHas(only, sid);
+    const laneOf = (sid) => {
+      if (!entries || only) return 0;
+      const starts = entries.findIndex((entry) => startsAt(entry, sid));
+      const at = starts < 0 ? entries.findIndex((entry) => entryHas(entry, sid)) : starts;
+      if (at >= 0) return at;
+      const way = !defOf(sid) && all.find((edge) => edge.to === sid && defOf(edge.from));
+      return way ? laneOf(way.from) : entries.length;
+    };
+    // To or from another entry page, neither what shows only on asking, nor what the shared parts do.
+    const kept = all.filter((edge) => {
+      const out = [edge.from, edge.to].filter((sid) => !isIn(sid));
+      return !out.length || (out.length === 1 && edge.kind !== "redirect" && !SHARED.test(out[0]));
+    });
+    const joined = new Set(kept.flatMap((edge) => [edge.from, edge.to]));
+    const onlyRules = only && only.features.every((feature) => feature.screens.every((sid) => sid === RULES));
+    const nodes = new Map();
+    const lanes = new Map();
+    for (const sid of order.keys()) {
+      if ((!isIn(sid) && !joined.has(sid)) || (sid === RULES && !onlyRules)) continue;
+      const def = defOf(sid) || null;
+      const ext = !isIn(sid);
+      const tags = def && !ext ? tagsOf(def) : [];
+      const node = { sid, def, ext, tags, tagW: Math.max(0, ...tags.map((tag) => tag.w)), at: order.get(sid), lane: laneOf(sid), pill: ext || !def || deviceOf(def) === "none" || SHARED.test(sid) };
+      nodes.set(sid, node);
+      if (!lanes.has(node.lane)) lanes.set(node.lane, { name: entries && !only && entries[node.lane] ? entries[node.lane].name : null, nodes: [] });
+      lanes.get(node.lane).nodes.push(node);
+    }
+    const edges = kept.filter((edge) => nodes.has(edge.from) && nodes.has(edge.to))
+      .map((edge) => ({ ...edge, quiet: edge.kind === "redirect" || SHARED.test(edge.from) || SHARED.test(edge.to) }));
+    return { lanes: Array.from(lanes.keys()).sort((a, b) => a - b).map((i) => lanes.get(i)), nodes, edges };
+  }
+
+  // A column and a row for each card. Screens of one `route` in a lane stand together, as one (unit).
+  // A unit's column is one past the furthest that leads to it, so every line but those that go back
+  // runs to the right; its row, the free one nearest the middle of those before it. Units no line
+  // joins stand in rows of their own under the rest, those with no preview apart.
+  function placeFlow({ lanes, nodes, edges }) {
+    const units = [];
+    for (const lane of lanes) {
+      const routes = new Map();
+      for (const node of lane.nodes) {
+        const route = node.pill ? "" : routeOf(node.def);
+        node.unit = routes.get(route);
+        if (!node.unit) {
+          node.unit = { lane, nodes: [], at: node.at, col: 0 };
+          units.push(node.unit);
+          if (route) routes.set(route, node.unit);
+        }
+        node.unit.nodes.push(node);
+      }
+    }
+    units.sort((a, b) => a.at - b.at);
+
+    const next = new Map(units.map((unit) => [unit, new Set()]));
+    const before = new Map(units.map((unit) => [unit, new Set()]));
+    for (const { from, to, quiet } of edges) {
+      const [a, b] = [nodes.get(from).unit, nodes.get(to).unit];
+      if (quiet || a === b) continue;
+      next.get(a).add(b);
+      before.get(b).add(a);
+    }
+    // Depth first from the units nothing leads to, then from any not met yet: what leads to one on the
+    // way here goes back. `met`, turned round, has each after all those before it.
+    const way = new Map(); // a unit → true while on the way, false once done
+    const met = [];
+    const visit = (unit) => {
+      way.set(unit, true);
+      for (const to of Array.from(next.get(unit)).sort((a, b) => a.at - b.at)) {
+        if (way.get(to)) { next.get(unit).delete(to); before.get(to).delete(unit); } else if (!way.has(to)) visit(to);
+      }
+      way.set(unit, false);
+      met.push(unit);
+    };
+    const isLinked = new Set(units.filter((unit) => next.get(unit).size || before.get(unit).size));
+    for (const unit of units.filter((unit) => !before.get(unit).size).concat(units)) if (!way.has(unit)) visit(unit);
+    for (const unit of met.reverse()) for (const to of next.get(unit)) to.col = Math.max(to.col, unit.col + 1);
+
+    const taken = new Set();
+    const put = (unit, col, from) => {
+      const cells = (row) => unit.nodes.map((node, i) => `${lanes.indexOf(unit.lane)} ${col} ${row + i}`);
+      let row = from;
+      while (cells(row).some((cell) => taken.has(cell))) row += 1;
+      cells(row).forEach((cell) => taken.add(cell));
+      unit.nodes.forEach((node, i) => Object.assign(node, { col, row: row + i }));
+      unit.lane.rows = Math.max(unit.lane.rows || 0, row + unit.nodes.length);
+    };
+    const linked = units.filter((unit) => isLinked.has(unit));
+    const columns = Math.max(0, ...linked.map((unit) => unit.col + 1));
+    for (let col = 0; col < columns; col++) {
+      const middle = (unit) => {
+        const rows = Array.from(before.get(unit)).filter((from) => from.lane === unit.lane).map((from) => from.nodes[0].row);
+        return rows.length ? rows.reduce((sum, row) => sum + row, 0) / rows.length : Infinity;
+      };
+      const here = linked.filter((unit) => unit.col === col).map((unit) => ({ unit, by: middle(unit) }));
+      here.sort((a, b) => (a.by === b.by ? a.unit.at - b.unit.at : a.by - b.by));
+      for (const { unit, by } of here) put(unit, col, by === Infinity ? 0 : Math.floor(by));
+    }
+    for (const lane of lanes) {
+      const alone = units.filter((unit) => unit.lane === lane && !isLinked.has(unit));
+      for (const pill of [false, true]) {
+        const from = lane.rows || 0;
+        alone.filter((unit) => unit.nodes[0].pill === pill).forEach((unit, i) => put(unit, i % Math.max(columns, 5), from));
+      }
+    }
+    return units;
+  }
+
+  // Which lines show at first: from each screen those to the nearest column on its right, a step down
+  // in one address, and those the version took out. The others (more) wait for their screen to stand
+  // out, or for the button that shows every line; the ones that don't come first, to take their places
+  // first, and last those that only ever show on asking (quiet).
+  function thinFlow({ nodes, edges }) {
+    const nearest = new Map(); // a screen → that column
+    const ends = (edge) => [nodes.get(edge.from), nodes.get(edge.to)];
+    for (const edge of edges.filter((edge) => !edge.quiet && !edge.deleted)) {
+      const [a, b] = ends(edge);
+      if (b.col > a.col) nearest.set(a, Math.min(b.col, nearest.has(a) ? nearest.get(a) : Infinity));
+    }
+    for (const edge of edges) {
+      const [a, b] = ends(edge);
+      const isNext = a.unit === b.unit ? b.row > a.row : b.col > a.col && b.col === nearest.get(a);
+      edge.more = !edge.quiet && !edge.deleted && !isNext;
+    }
+    edges.sort((a, b) => a.quiet - b.quiet || a.more - b.more);
+  }
+
+  // Where each card stands, in px, its tags beside it, and how large the whole is: { width, height,
+  // lines, taken, clear }. lines: every row down the page, { top, height }; taken: the cells with a
+  // card, "line column"; clear: for each column, where the gap after it is clear of tags. The tags
+  // stand about the middle of their card's side, or as far over or under it as leaves room on the
+  // card (way: 1 under them, -1 over them) for the lines that no tag names.
+  function measureFlow({ lanes, nodes, edges }) {
+    const all = Array.from(nodes.values());
+    const wide = all.some((node) => !node.pill && deviceOf(node.def) === "desktop") ? FLOW.wide : FLOW.slim;
+    const xOf = (col) => col * (wide + FLOW.gapX);
+    for (const node of all) {
+      const { tall, gap } = node.tags.length > 4 ? TAGS.dense : TAGS.few;
+      Object.assign(node, { h: node.pill ? FLOW.pill : FLOW.tall, tagH: Math.max(0, node.tags.length * (tall + gap) - gap), way: 0, off: 0 });
+    }
+    for (const edge of edges) {
+      const [a, b] = [nodes.get(edge.from), nodes.get(edge.to)];
+      if (b.col < a.col || a.way || !a.tags.length || tagFor(a, edge)) continue;
+      const [from, to] = [a, b].map((node) => lanes.indexOf(node.unit.lane));
+      a.way = (from === to ? b.row > a.row : to > from) ? 1 : -1;
+      a.off = Math.max(0, (a.tagH - a.h) / 2 + LINE_BY + 4); // the line 4px or more from the card's corner
+    }
+    const lines = [];
+    const taken = new Set();
+    const clear = [];
+    let y = 0;
+    for (const lane of lanes) {
+      lane.top = y;
+      y += lane.name ? FLOW.named : FLOW.gapY;
+      for (let row = 0; row < lane.rows; row++) {
+        const here = lane.nodes.filter((node) => node.row === row);
+        const height = Math.max(here.some((node) => !node.pill) ? FLOW.tall : FLOW.pill, ...here.map((node) => node.tagH + 2 * node.off));
+        for (const node of here) {
+          Object.assign(node, { x: xOf(node.col), y: Math.round(y + (height - node.h) / 2), w: wide, line: lines.length });
+          const { tall, gap } = node.tags.length > 4 ? TAGS.dense : TAGS.few;
+          const top = Math.round(node.y + (node.h - node.tagH) / 2 - node.way * node.off);
+          node.tags.forEach((tag, i) => { tag.cy = top + i * (tall + gap) + tall / 2; });
+          node.tagY = top + node.tagH / 2;
+          node.outY = node.way ? node.tagY + node.way * (node.tagH / 2 + LINE_BY) : node.y + node.h / 2;
+          clear[node.col] = Math.max(clear[node.col] || 0, node.x + wide + (node.tagW && TAG_X + node.tagW));
+          taken.add(`${lines.length} ${node.col}`);
+        }
+        lines.push({ top: y, height });
+        y += height + FLOW.gapY;
+      }
+    }
+    return { width: Math.max(0, ...all.map((node) => node.x + node.w + (node.tagW && node.tagW + 8))) + FLOW.gapX / 2, height: y, lines, taken, clear };
+  }
+
+  // An edge as it is drawn, { line, head, spots }: its path, its arrowhead's, and the places on it its
+  // numbers may stand, the best first. It turns up or down only where the gap between two columns is
+  // clear of tags, and runs over none. To a column on the right it goes by the tag that names it, else
+  // over or under the tags, to the middle of a card's left side; past a column between, along a row
+  // with no card in the way, else in the gap by one. Back to one on the left it leaves a card's left
+  // side lower down, and one in its own column by the right; both come in from the gap over or under
+  // the card they go to, by its top or its bottom, as its right side has its tags. In a gap, lines to
+  // one screen share their run, others keep 6px apart (runs). A redirect, which may have a move beside
+  // it between the same two screens, is a little lower.
+  function drawEdge(a, b, edge, { lines, taken, clear }, runs) {
+    const path = (...points) => points.map((point) => point.join(" ")).join(" ");
+    const curve = (points) => `C${path(...points.slice(1))}`;
+    const turn = ([x1, y1], [x2, y2]) => [[x1, y1], [(x1 + x2) / 2, y1], [(x1 + x2) / 2, y2], [x2, y2]];
+    const onCurve = ([p, q, r, s]) => [0.5, 0.36, 0.64, 0.24, 0.76].map((t) => [0, 1].map((k) => (1 - t) ** 3 * p[k] + 3 * (1 - t) ** 2 * t * q[k] + 3 * (1 - t) * t * t * r[k] + t ** 3 * s[k]));
+    const onRun = (x1, x2, y) => [0.5, 0.3, 0.7, 0.1, 0.9, 0, 1].map((t) => [x1 + (x2 - x1) * t, y]);
+    const way = Math.sign(b.col - a.col);
+    const lower = edge.kind === "redirect" ? 7 : 0;
+    const under = a.line >= b.line; // it comes to the other's row from under it
+    const inGap = () => {
+      const gap = b.line + (under ? 1 : 0); // the gap over this line of the page
+      const key = `${b.sid} ${way} ${lower}`;
+      if (!runs.has(gap)) runs.set(gap, []);
+      if (!runs.get(gap).includes(key)) runs.get(gap).push(key);
+      const middle = under ? lines[b.line].top + lines[b.line].height + FLOW.gapY / 2 : lines[b.line].top - FLOW.gapY / 2;
+      return middle + [0, 6, -6, 12, -12][runs.get(gap).indexOf(key) % 5];
+    };
+
+    let from = [a.x, a.y + a.h * 0.75 + lower];
+    let start = `M${path(from)}`;
+    if (way >= 0) {
+      const tag = tagFor(a, edge);
+      const side = a.x + a.w;
+      from = [clear[a.col], tag ? tag.cy : a.outY + (a.way ? 0 : lower)];
+      if (tag) { // from the card to it, where it stands beside the card's straight side, and on from it
+        const isBeside = Math.abs(tag.cy - a.y - a.h / 2) < a.h / 2 - 6;
+        start = `${isBeside ? `M${side} ${tag.cy}h${TAG_X}` : ""}M${side + TAG_X + tag.w} ${tag.cy}H${from[0]}`;
+      } else start = `M${side - (a.way ? 10 : 0)} ${from[1]}H${from[0]}`; // by the tags, from under the card, whose corner is round
+    }
+    if (way > 0) {
+      const to = [b.x, b.y + b.h / 2 + lower];
+      const head = `M${to[0] - 7} ${to[1] - 4}L${path(to)}L${to[0] - 7} ${to[1] + 4}`;
+      if (b.col - a.col === 1) return { line: start + curve(turn(from, to)), head, spots: onCurve(turn(from, to)) };
+      const isFree = (line) => { for (let col = a.col + 1; col !== b.col; col++) if (taken.has(`${line} ${col}`)) return false; return true; };
+      const run = isFree(b.line) ? to[1] : isFree(a.line) ? from[1] : inGap();
+      const [x1, x2] = [a.x + a.w + FLOW.gapX, clear[b.col - 1]];
+      return { line: `${start}${curve(turn(from, [x1, run]))}H${x2}${curve(turn([x2, run], to))}`, head, spots: onRun(x1, x2, run) };
+    }
+    const run = inGap();
+    const out = (a.x + a.w + FLOW.gapX - from[0]) * 0.6;
+    const first = way < 0 ? turn(from, [clear[a.col - 1], run]) : [from, [from[0] + out, from[1]], [from[0] + out, run], [from[0], run]];
+    const [x, y] = [b.x + b.w - (under ? 36 : 18) - lower, under ? b.y + b.h : b.y];
+    const up = under ? 1 : -1; // from its end, back along it
+    return {
+      line: `${start}${curve(first)}H${x + 8}Q${path([x, run], [x, run - up * 8])}V${y}`,
+      head: `M${x - 4} ${y + up * 7}L${x} ${y}L${x + 4} ${y + up * 7}`,
+      spots: a.col - b.col > 1 ? onRun(clear[a.col - 1], clear[b.col], run) : onCurve(first),
+    };
+  }
+
+  // A screen on it: a link with its preview, drawn as it comes into view, its id and name, marked as
+  // on a card. One that isn't written yet is no link. waiting: the previews' places → their screens.
+  function flowNode(node, waiting) {
+    const { sid, def } = node;
+    const mark = def && markOf(sid, def);
+    const props = {
+      class: ["fm-fn", node.pill && "is-pill", node.ext && "is-ext", !def && "is-missing", mark && mark.color, def && isSkeleton(def) && "is-rough", sid === lastScreen && "is-last"].filter(Boolean).join(" "),
+      "data-screen": sid, title: mark && mark.says, style: `left:${node.x}px;top:${node.y}px;width:${node.w}px;height:${node.h}px`,
+    };
+    if (!def) return h("span", { ...props, title: T.missing }, h("span", { class: "fm-card-id", text: sid }));
+    const thumb = node.pill ? null : h("span", { class: `fm-thumb is-${deviceOf(def)}`, "aria-hidden": "true" });
+    if (thumb) waiting.set(thumb, def);
+    return h("a", { ...props, href: hashFor(sid) }, thumb,
+      h("span", { class: "fm-fn-text" },
+        h("span", { class: "fm-fn-id" }, cardId(sid), isDeletedScreen(sid) && verTag("del")),
+        def.name && h(isDeletedScreen(sid) ? "del" : "span", { class: "fm-fn-name", text: def.name })));
+  }
+
+  // Right beside it, a tag for each type of outcome it has, by its color and word in the spec: a link
+  // that opens the screen at the first of them, in a state that has it.
+  function flowTags({ sid, tags, x, w, tagY }) {
+    return tags.length > 0 && h("div", { class: tags.length > 4 ? "fm-fn-tags is-dense" : "fm-fn-tags", "data-for": sid, style: `left:${x + w + TAG_X}px;top:${tagY}px` },
+      tags.map(({ type, label, first, w: wide }) => h("a", {
+        class: `fm-tag fm-fn-tag is-${type}`, href: hashFor(sid), "data-screen": sid, "data-part": first.n, "data-outcome": first.oid, "data-type": type,
+        style: `min-width:${wide}px`, text: label,
+      })));
+  }
+
+  // The numbers of the parts that move along an edge, at a place on its line: each a link that opens
+  // the screen it is on at that part, with its `when` while the edge is traced. taken: the places with
+  // some, { edge, x, y, wide, whole }, whole: how wide with their `when`, about, as those of edges of
+  // one screen show theirs together. With no room on its line, they wait till then too (is-tucked).
+  const CUE_WIDE = 140; // the widest with its `when`, as fermata.css has it
+  function flowCues(edge, i, spots, taken) {
+    const ways = [edge, ...edge.extras].filter((way) => way.n != null || (edge.kind === "redirect" && way.when));
+    if (!ways.length) return null;
+    const isFirst = (way) => ways.findIndex((other) => other.n === way.n) === ways.indexOf(way);
+    const wide = 20 * ways.filter(isFirst).length;
+    const whole = Math.min(CUE_WIDE, 34 + Math.max(...ways.map((way) => textWide(way.when, 12))));
+    const meets = (other) => [edge.from, edge.to].some((sid) => sid === other.edge.from || sid === other.edge.to);
+    const isClear = (roomy) => ([x, y]) => !taken.some((other) => Math.abs(other.y - y) < 22
+      && Math.abs(other.x - x) < (roomy && meets(other) ? other.whole + whole : edge.quiet ? 0 : other.wide + wide) / 2);
+    const spot = spots.find(isClear(true)) || spots.find(isClear(false));
+    const [x, y] = spot || spots[0];
+    if (spot) taken.push({ edge, x, y, wide, whole });
+    return h("span", { class: ["fm-fe-cues", (!spot || edge.quiet) && "is-tucked", [edge.from, edge.to].includes(lastScreen) && !edge.quiet && "is-near"].filter(Boolean).join(" "), "data-edge": i, style: `left:${x}px;top:${y}px` },
+      ways.map((way) => h("a", {
+        class: isFirst(way) ? "fm-fe-cue" : "fm-fe-cue is-same", href: hashFor(edge.from),
+        "data-screen": edge.from, "data-part": way.n, "data-outcome": way.oid, "data-to": edge.to,
+        "aria-label": [edge.from, way.n, way.when, "→", edge.to].filter(Boolean).join(" "),
+      }, way.n != null && h("span", { class: "fm-cue-n", text: way.n }), way.when && h("span", { class: "fm-fe-when", text: way.when }))));
+  }
+
+  // The page: an entry page's name over its screens, the lines under the cards, and after each card,
+  // for the keyboard, the numbers on the lines from it, which show while it has the focus, then its tags.
+  function renderFlow() {
+    const graph = flowGraph();
+    const units = placeFlow(graph);
+    thinFlow(graph);
+    const size = measureFlow(graph);
+    const { lanes, nodes, edges } = graph;
+    const waiting = new Map();
+    const runs = new Map();
+    const spots = [];
+    const cues = new Map(); // a screen → the numbers on the lines from it
+    const paths = edges.map((edge, i) => {
+      const { line, head, spots: places } = drawEdge(nodes.get(edge.from), nodes.get(edge.to), edge, size, runs);
+      const cue = flowCues(edge, i, places, spots);
+      if (cue) cues.set(edge.from, (cues.get(edge.from) || []).concat(cue));
+      const isBack = !edge.quiet && nodes.get(edge.to).col < nodes.get(edge.from).col;
+      return svg("g", { class: ["fm-fe", `is-${edge.kind}`, isBack && "is-back", edge.more && "is-more", edge.quiet && "is-quiet", edge.deleted && "is-ver-del"].filter(Boolean).join(" "), "data-edge": i, "data-from": edge.from, "data-to": edge.to },
+        svg("path", { class: "fm-fe-line", d: line }), svg("path", { class: "fm-fe-head", d: head }), svg("path", { class: "fm-fe-hit", d: line }));
+    });
+    const frames = units.filter((unit) => unit.nodes.length > 1).map((unit) => {
+      const [first, last] = [unit.nodes[0], unit.nodes[unit.nodes.length - 1]];
+      return h("div", { class: "fm-flow-route", title: routeOf(first.def), style: `left:${first.x - 8}px;top:${first.y - 8}px;width:${first.w + 16}px;height:${last.y + last.h - first.y + 16}px` });
+    });
+    const page = h("main", { class: flowLines ? "fm-flow-page is-all-lines" : "fm-flow-page", "aria-label": T.flow },
+      !entries && h("div", { class: "fm-flow-tools" }, linesButton()),
+      h("div", { class: "fm-flow-map", style: `width:${size.width}px;height:${size.height}px` },
+        lanes.filter((lane) => lane.name).map((lane) => h("div", { class: "fm-flow-lane", style: `top:${lane.top}px` }, h("h2", { text: lane.name }))),
+        frames,
+        svg("svg", { class: "fm-flow-svg", width: size.width, height: size.height, "aria-hidden": "true" }, paths),
+        lanes.flatMap((lane) => lane.nodes.map((node) => [flowNode(node, waiting), cues.get(node.sid), flowTags(node)]))));
+    drawSeen(waiting);
+    traceFlow(page, edges);
+    if (!entries) page.querySelector(".fm-flow-lines").addEventListener("click", () => showLines(!flowLines));
+    return page;
+  }
+
+  // Whether every line shows, and the button that says so: at the right end of the entry pages
+  // (markFlows), or, with none, over the screens.
+  const linesButton = () => h("button", { type: "button", class: "fm-flow-lines", "aria-pressed": String(flowLines), text: T.allLines });
+  function showLines(on) {
+    flowLines = on;
+    flowPage.classList.toggle("is-all-lines", on);
+    document.querySelector(".fm-flow-lines").setAttribute("aria-pressed", String(on));
+    keepFlow();
+  }
+
+  // Draws each preview as its card comes near the window; at once where the browser can't say so.
+  function drawSeen(waiting) {
+    if (flowSeen) flowSeen.disconnect();
+    flowSeen = null;
+    const draw = (thumb) => thumb.replaceWith(preview(waiting.get(thumb)));
+    if (typeof IntersectionObserver !== "function") { Array.from(waiting.keys()).forEach(draw); return; }
+    flowSeen = new IntersectionObserver((seen, observer) => {
+      for (const { isIntersecting, target } of seen) if (isIntersecting) { observer.unobserve(target); draw(target); }
+    }, { rootMargin: "240px" });
+    for (const thumb of waiting.keys()) flowSeen.observe(thumb);
+  }
+
+  // The screen the pointer or the keyboard's focus is on stands out with its edges and the screens at
+  // their other ends; a tag, with the edges from its screen of its type alone; or the edge, with its
+  // two; the rest faint. It lasts a moment past the pointer, so it reaches the numbers on the lines.
+  // What those say with their `when` keeps off the card pointed at and its tags (near: the room
+  // between), so a press on one is its own.
+  const TRACE_MS = 300;
+  function traceFlow(page, edges) {
+    let timer = 0;
+    let on = new Set(); // the edges that stand out
+    const find = (el) => {
+      const near = el instanceof Element ? el.closest(".fm-fn-tag, .fm-fn, [data-edge]") : null;
+      if (!near) return null;
+      if (near.hasAttribute("data-edge")) return { i: Number(near.getAttribute("data-edge")) };
+      return { sid: near.getAttribute("data-screen"), type: near.getAttribute("data-type") }; // a card: no type
+    };
+    const isAt = ({ i, sid, type }, edge, at) => (i != null ? i === at
+      : type ? edge.from === sid && [edge, ...edge.extras].some((way) => way.type === type)
+        : edge.from === sid || edge.to === sid);
+    const trace = (at) => {
+      clearTimeout(timer);
+      if (at && at.i != null && on.has(at.i)) return;
+      on = new Set(at ? edges.map((edge, i) => i).filter((i) => isAt(at, edges[i], i)) : []);
+      const sids = new Set(Array.from(on).flatMap((i) => [edges[i].from, edges[i].to]).concat(at && at.sid ? at.sid : []));
+      page.classList.toggle("is-tracing", Boolean(at));
+      for (const el of page.querySelectorAll(".fm-fn")) el.classList.toggle("is-on", sids.has(el.getAttribute("data-screen")));
+      for (const el of page.querySelectorAll("[data-edge]")) el.classList.toggle("is-on", on.has(Number(el.getAttribute("data-edge"))));
+      for (const el of page.querySelectorAll(".fm-fn-tags")) {
+        const isIts = Boolean(at && at.type) && el.getAttribute("data-for") === at.sid;
+        el.classList.toggle("is-on", sids.has(el.getAttribute("data-for")));
+        el.classList.toggle("is-typed", isIts);
+        for (const tag of el.children) tag.classList.toggle("is-on", isIts && tag.getAttribute("data-type") === at.type);
+      }
+      const card = at && at.sid && page.querySelector(`.fm-fn[data-screen="${CSS.escape(at.sid)}"]`);
+      const tags = card && page.querySelector(`.fm-fn-tags[data-for="${CSS.escape(at.sid)}"]`);
+      const wide = card ? (tags ? tags.offsetLeft + tags.offsetWidth - parseFloat(card.style.left) : parseFloat(card.style.width)) : 0; // with its tags
+      for (const el of page.querySelectorAll(".fm-fe-cues.is-on")) {
+        const left = card ? parseFloat(card.style.left) - parseFloat(el.style.left) : 0; // the card's sides from its place
+        const right = left + wide;
+        el.classList.toggle("is-right", right < 0);
+        el.classList.toggle("is-left", left > 0);
+        el.style.setProperty("--near", `${Math.max(left, -right, 4) - 4}px`);
+      }
+    };
+    const rest = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => trace(page.contains(document.activeElement) ? find(document.activeElement) : null), TRACE_MS);
+    };
+    for (const type of ["pointerover", "focusin"]) page.addEventListener(type, (event) => { const at = find(event.target); if (at) trace(at); else rest(); });
+    for (const type of ["pointerleave", "focusout"]) page.addEventListener(type, rest);
+  }
+
+  // The flow page in place of the screen, as the overview is (showOverview). Back to it, it is as it
+  // was left: the entry pages and the lines it showed, and how far it was scrolled (keepFlow).
+  function showFlow() {
+    hideTip();
+    if (editing) finishEdit(false);
+    if (island) closeIsland(true);
+    if (adding) setAdding(false);
+    const fresh = !flowPage;
+    const kept = (fresh && (history.state || {}).flow) || null;
+    const entry = kept && entries ? entries.findIndex(({ name }) => name === kept.entry) : -1;
+    const moved = entry >= 0 && entry !== entryIndex;
+    if (fresh) flowAll = kept ? kept.all : screens.size <= ALL_MOST;
+    if (kept && typeof kept.lines === "boolean") flowLines = kept.lines;
+    if (moved) { entryIndex = entry; featureIndex = 0; }
+    const page = renderFlow();
+    const old = current ? current.page : overview || flowPage || blank;
+    if (current) current.stop();
+    if (old) old.replaceWith(page);
+    else document.body.append(page);
+    if (overview) leaveOverview();
+    current = null;
+    blank = null;
+    flowPage = page;
+    watchDirty = 0;
+    document.documentElement.classList.add("fm-at-flow");
+    if (moved) buildFlows();
+    else markNav();
+    markHere(null);
+    if (fresh) window.scrollTo(kept ? kept.x : 0, kept ? kept.y : 0);
+  }
+
+  function leaveFlow() {
+    flowPage = null;
+    if (flowSeen) flowSeen.disconnect();
+    flowSeen = null;
+    document.documentElement.classList.remove("fm-at-flow");
+  }
+
+  // One entry page on it, by its index, or all of them (null).
+  function scopeFlow(i) {
+    keepFocus(() => {
+      flowAll = i === null;
+      if (i !== null && i !== entryIndex) { entryIndex = i; featureIndex = 0; buildFlows(); }
+      showFlow();
+    });
+    window.scrollTo(0, 0);
+    keepFlow();
+  }
+
+  // Keeps with the page's address what it shows and how far it is scrolled, as it is scrolled too.
+  function keepFlow() {
+    if (replay || !flowPage || !atFlow()) return;
+    try { history.replaceState({ flow: { all: flowAll, lines: flowLines, entry: entries ? entries[entryIndex].name : null, x: window.scrollX, y: window.scrollY } }, ""); } catch (err) { /* it opens at its top */ }
+  }
+  function listenForFlow() {
+    let timer = 0;
+    window.addEventListener("scroll", () => {
+      if (!flowPage) return;
+      clearTimeout(timer);
+      timer = setTimeout(keepFlow, 150);
+    }, { passive: true });
+  }
+
+  // Puts a page in place of the current one, of the overview, the flow page or the empty stage, makes
+  // it current, marks it in the navigation, and lays it out. Another state of the same screen keeps
+  // the spec where it was read, and shows its device from the top; so does a screen opened again by Back or a
+  // reload, its device going along (keepReading). Watch has no more to say of a screen that opens.
   function mount(s, opening, sameScreen) {
     hideTip();
-    const old = current ? current.page : overview;
-    s.readAt = sameScreen ? current.readAt : (history.state || {}).read || null;
+    const old = current ? current.page : overview || flowPage || blank;
+    s.readAt = sameScreen ? current.readAt : (!replay && (history.state || {}).read) || null;
+    if (!replay) {
+      if (!sameScreen && watchPending && watchPending.screen === s.id) setWatch(watchOn, null);
+      watchDirty = 0;
+    }
+    blank = null;
     if (old) {
       old.replaceWith(s.page);
       if (!sameScreen) window.scrollTo(0, 0);
@@ -2398,7 +3268,9 @@
       document.body.append(s.page);
     }
     if (overview) leaveOverview();
+    if (flowPage) leaveFlow();
     current = s;
+    lastScreen = s.id;
     if (pickFlow(s.id, opening)) buildFlows();
     else markNav();
     layOut(s);
@@ -2423,6 +3295,10 @@
   const ZOOM_MIN = 0.6;
   const specLeast = () => Math.min(520, Math.max(440, window.innerWidth * 0.34)); // clamp(440px, 34vw, 520px)
   let printing = false; // between beforeprint and afterprint
+  // On the button that shows a desktop's wireframe at its own size, in 12 by 12: two arrows out to
+  // the corners, and back in.
+  const EXPAND_ICON = "M7.5 2H10v2.5M10 2L6.5 5.5M4.5 10H2V7.5M2 10l3.5-3.5";
+  const COLLAPSE_ICON = "M10 4.5H7.5V2M7.5 4.5L10.5 1.5M2 7.5h2.5V10M4.5 7.5L1.5 10.5";
 
   // Beside the device when the page has room for both: a phone at its own size and the spec at
   // least SIDE_MIN beside it; a desktop's wireframe fitted down to ZOOM_MIN, leaving the spec at
@@ -2466,14 +3342,18 @@
     }
     if (s.zoomer) {
       zoomTo(s, zoom);
-      // How much of its size the wireframe shows, as a number, and what pressing it does; none when
-      // it fits whole, or can't fit beside the spec at all.
+      // Whether the wireframe is at its own size, and what pressing it does; none when it fits whole,
+      // or can't fit beside the spec at all.
       s.zoomer.hidden = !(fits >= ZOOM_MIN && fits < 1);
-      const says = `${Math.round(zoom * 100)}%`;
-      const does = layout === "beside" ? T.full : T.fit;
-      if (s.zoomer.textContent !== says) s.zoomer.textContent = says;
-      s.zoomer.setAttribute("aria-label", `${says}, ${does}`);
-      s.zoomer.title = does;
+      const expanded = layout !== "beside";
+      if (s.zoomer.getAttribute("aria-pressed") !== String(expanded)) {
+        const does = expanded ? T.fit : T.full;
+        s.zoomer.setAttribute("aria-pressed", String(expanded));
+        s.zoomer.setAttribute("aria-label", does);
+        s.zoomer.title = does;
+        s.zoomer.querySelector("path").setAttribute("d", expanded ? COLLAPSE_ICON : EXPAND_ICON);
+        s.zoomer.querySelector("span").textContent = expanded ? T.collapse : T.expand;
+      }
     }
     fitLabels(s);
     stickUnder(s);
@@ -2714,9 +3594,10 @@
   // As the spec is read, the stage goes with it: the part picked, the one serve.mjs --show named,
   // or else the one read (readPart) stays in view, the stage moving only when it would be out of
   // it; its top while the screen's own block is read. Not when the spec was only put back where it
-  // was (readOn): another state shows its device from the top.
+  // was (readOn): another state shows its device from the top. Nor while the cursor draws what
+  // changed, which brings each part into view in its turn (wayTo).
   function trackPart(s) {
-    if (!s.stage || s.folded || s.spec.scrollTop === s.readTo) return;
+    if (!s.stage || s.folded || s.acting || s.spec.scrollTop === s.readTo) return;
     s.readTo = s.spec.scrollTop;
     const n = [s.pick, s.hot].find((at) => at != null && !s.off.has(at)) || readPart(s);
     if (n != null) showPart(s, n);
@@ -2766,7 +3647,7 @@
     s.reading = n;
     for (const row of s.spec.querySelectorAll(".fm-table > .fm-row[data-row]")) row.classList.toggle("is-reading", row.getAttribute("data-row") === n);
     for (const [at, badge] of s.badges) badge.classList.toggle("is-reading", at === n);
-    const els = n == null ? [] : Array.from(s.root.querySelectorAll(numSelector(n))).filter((el) => el.getClientRects().length > 0);
+    const els = n == null || isStaged(s, n) ? [] : Array.from(s.root.querySelectorAll(numSelector(n))).filter((el) => el.getClientRects().length > 0);
     if (els.length && !s.reads) {
       s.reads = h("div", { class: "fm-reads" });
       s.layer.prepend(s.reads);
@@ -2830,14 +3711,14 @@
   let keeping = 0;
   function keepReading(s) {
     const pane = paneOf(s, s.spec);
-    if (s.folded || pane === document.documentElement) return;
+    if (replay || s.folded || pane === document.documentElement) return;
     const to = goingTo(s, pane).top;
     const top = shownIn(pane).top + to - pane.scrollTop;
     const at = Array.from(s.spec.querySelectorAll(".fm-own, .fm-table > .fm-row[data-row]"), (el) => ({ el, r: el.getBoundingClientRect() })).find(({ r }) => r.bottom > top);
     s.readAt = to >= 1 && at ? { n: at.el.getAttribute("data-row"), above: (top - at.r.top) / at.r.height } : null;
     clearTimeout(keeping);
     keeping = setTimeout(() => {
-      try { if (s === current) history.replaceState({ read: s.readAt }, ""); } catch (err) { /* it opens at its top */ }
+      try { if (s === current && !replay) history.replaceState({ read: s.readAt }, ""); } catch (err) { /* it opens at its top */ }
     }, 200);
   }
 
@@ -2970,6 +3851,52 @@
     return current;
   }
 
+  // ---------- sample values: their letters shaded ----------
+
+  // The highlights fermata.css shades: a sample value's letters, and those on the main button. null
+  // where the browser has none, and the dotted underline alone shows.
+  const SHADES = typeof Highlight === "function" && CSS.highlights ? ["fm-sample", "fm-sample-invert"] : null;
+
+  function clearSamples() {
+    for (const name of SHADES || []) CSS.highlights.delete(name);
+  }
+
+  // Shades the letters of the sample values (wf-sample) that show. In highlights, so nothing in the
+  // wireframe changes for it: a change inside root would make the MutationObserver place the badges
+  // again. None on what waits to be drawn, or is being typed (actOnScreen).
+  function paintSamples(s) {
+    if (!SHADES) return;
+    const ranges = SHADES.map(() => []);
+    const texts = document.createTreeWalker(s.root, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const el = texts.currentNode.parentElement;
+      if (!el.closest(".wf-sample") || el.closest(`.${WAITS}, .${TYPING}`) || getComputedStyle(el).visibility !== "visible") continue;
+      ranges[el.closest(".wf-button.is-primary:not(:disabled)") ? 1 : 0].push(...lettersOf(texts.currentNode));
+    }
+    SHADES.forEach((name, i) => {
+      if (ranges[i].length) CSS.highlights.set(name, new Highlight(...ranges[i]));
+      else CSS.highlights.delete(name);
+    });
+  }
+
+  // A text's letters as the browser broke it into lines, a range for each: from the line's first to
+  // its last, so no space at either end, and none for a line of spaces, as export-page.js has them.
+  function lettersOf(node) {
+    const lines = [];
+    let at = null; // the box of the last word's end
+    for (const word of node.data.matchAll(/\S+/g)) {
+      const range = document.createRange();
+      range.setStart(node, word.index);
+      range.setEnd(node, word.index + word[0].length);
+      const boxes = Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0);
+      if (!boxes.length) continue;
+      if (at && Math.abs(boxes[0].top - at.top) <= at.height / 2) lines[lines.length - 1].setEnd(node, range.endOffset);
+      else lines.push(range);
+      at = boxes[boxes.length - 1];
+    }
+    return lines;
+  }
+
   // ---------- badges ----------
 
   // What a badge must not cover: rects of text and controls in the screen, each with its node.
@@ -2996,9 +3923,11 @@
     showStates(s); // so may what shows on the wireframe
     // A unit with no screen has no badges; look mode still wants the page's height.
     if (!s.root) {
-      if (LOOK) document.documentElement.setAttribute("data-fm-height", String(pageHeight(s)));
+      if (LOOK) sayShown(s, pageHeight(s));
+      restage(s);
       return;
     }
+    restage(s); // setup may have drawn some of what waits anew
 
     // Read phase: every number in use, and the first visible element for each; and the box of
     // each visible element of a part with one (partColors), and of the part picked, every row of a
@@ -3015,6 +3944,7 @@
       numbers.add(n);
       const visible = el.getClientRects().length > 0;
       if (!first.has(n) && visible) first.set(n, el);
+      if (isStaged(s, n)) continue; // its boxes come with it
       if (visible && color(n).box) owned.push({ r: local(el.getBoundingClientRect()), kind: s.off.has(n) ? `${color(n).box} ${STATE_OFF}` : color(n).box });
       if (visible && n === s.pick && !s.off.has(n)) picked.push({ r: local(el.getBoundingClientRect()), kind: "fm-pick" });
     }
@@ -3027,7 +3957,15 @@
     // shown smaller draws them a little bigger (badgeSize).
     const k = zoomOf(s);
     const half = BADGE / 2 + 1;
-    const spots = [];
+    // Every number in order, with its element's box if it has one to place a badge at.
+    const spots = Array.from(numbers).sort(byNumber).map((n) => {
+      const el = first.get(n);
+      if (!el) return { n };
+      const r = local(el.getBoundingClientRect());
+      // A large region (a card, a list, a panel: more than a row high, or with numbered parts of
+      // its own in it) has its badge at its top-left corner, as a title is, clear of its parts'.
+      return { n, el, r, isArea: !el.matches(CONTROLS) && (r.height >= AREA_H || Boolean(el.querySelector("[data-n]"))) };
+    });
     const placed = [];
     let obstacles = null; // measured once, when first needed
     const clear = (x, y) => !placed.some((p) => Math.hypot(p.x - x, p.y - y) < BADGE + 2);
@@ -3054,16 +3992,17 @@
     };
     // Look mode: the page's height, written after the badges.
     const height = LOOK ? pageHeight(s) : 0;
-    for (const n of Array.from(numbers).sort(byNumber)) {
-      const el = first.get(n);
-      if (!el) { spots.push({ n }); continue; }
-      const r = local(el.getBoundingClientRect());
+    // The large regions first, so a small part's badge beside it never takes the corner of the
+    // region in the next column; a small part has more places to go.
+    const order = spots.filter((spot) => spot.el).sort((a, b) => b.isArea - a.isArea);
+    for (const spot of order) {
+      const { el, r, isArea } = spot;
       let x = null;
       let y = null;
       // Narrow elements (links, small buttons, short labels): just outside the right edge,
       // level with the middle, so the badge sits beside the text instead of on it; if the
       // element ends at the screen's right edge, just outside its left edge instead.
-      if (r.width <= narrow) {
+      if (!isArea && r.width <= narrow) {
         y = r.top + r.height / 2;
         const right = r.right + BADGE / 2 + 3;
         const left = r.left - BADGE / 2 - 3;
@@ -3072,27 +4011,40 @@
       }
       // Then the top-right corner, the top-left corner, along the top edge leftwards from
       // the right corner, and just above the element at its right end, then its left end:
-      // the first spot clear of other badges that covers nothing.
+      // the first spot clear of other badges that covers nothing. For a large region, the
+      // top-left corner, just above it, then along the top edge rightwards to its right end.
       if (x == null) {
         const above = r.top - 2 - BADGE / 2;
-        const tries = [[r.right, r.top], [r.left, r.top]];
-        for (let along = r.right - BADGE - 2; along - BADGE / 2 >= r.left; along -= BADGE + 2) tries.push([along, r.top]);
-        tries.push([r.right - BADGE / 2, above], [r.left + BADGE / 2, above]);
-        const spot = tries.find(([tx, ty]) => clear(tx, ty) && open(tx, ty, el));
-        if (spot) [x, y] = spot;
+        const tries = [];
+        if (isArea) {
+          tries.push([r.left, r.top], [r.left + BADGE / 2, above]);
+          for (let along = r.left + BADGE + 2; along + BADGE / 2 <= r.right; along += BADGE + 2) tries.push([along, r.top]);
+          tries.push([r.right, r.top], [r.right - BADGE / 2, above]);
+        } else {
+          tries.push([r.right, r.top], [r.left, r.top]);
+          for (let along = r.right - BADGE - 2; along - BADGE / 2 >= r.left; along -= BADGE + 2) tries.push([along, r.top]);
+          tries.push([r.right - BADGE / 2, above], [r.left + BADGE / 2, above]);
+        }
+        const found = tries.find(([tx, ty]) => clear(tx, ty) && open(tx, ty, el));
+        if (found) [x, y] = found;
       }
       // Nothing fits: the top-right corner anyway. A nested element can sit right under
-      // its parent's badge: use its top-left corner, then slide further left.
+      // its parent's badge: use its top-left corner, then slide further left. A large region's
+      // top-left corner, then further right.
       if (x == null) {
         y = r.top;
-        x = r.right;
-        if (!clear(x, y)) x = r.left;
+        x = isArea ? r.left : r.right;
+        if (isArea) while (!clear(x, y) && x + BADGE + 2 <= r.right) x += BADGE + 2;
+        if (!clear(x, y)) x = isArea ? r.right : r.left;
         while (!clear(x, y)) x -= BADGE + 2;
       }
       x = Math.min(Math.max(x, BADGE / 2), base.width / k - BADGE / 2); // never outside the frame
       placed.push({ x, y });
-      spots.push({ n, x, y });
+      spot.x = x;
+      spot.y = y;
     }
+
+    paintSamples(s); // the lines its texts are on may have changed too
 
     // Write phase. The boxes of the part picked go after the others, further out, and under the
     // badges; made the first time a part is picked. The tint of the part being read goes under them
@@ -3114,6 +4066,7 @@
       }
       badge.hidden = spot.x == null;
       badge.classList.toggle(STATE_OFF, s.off.has(spot.n));
+      badge.classList.toggle(WAITS, isStaged(s, spot.n));
       showMark(badge, partMark(s.id, spot.n));
       badge.classList.toggle("is-hot", spot.n === s.hot);
       badge.classList.toggle("is-picked", spot.n === s.pick);
@@ -3128,7 +4081,7 @@
     if (s.hover && !s.hover.hidden) tint(s, s.tinted && s.tinted.isConnected ? s.tinted : adding ? addingEl(s) : null);
     if (s.due != null) showPart(s, s.due);
     s.due = null;
-    if (LOOK) document.documentElement.setAttribute("data-fm-height", String(height));
+    if (LOOK) sayShown(s, height);
   }
 
   // One box per element, of its class (kind), at its place in the layer (inLayer); fermata.css
@@ -3420,8 +4373,10 @@
     if (s.setting) s.ran.add(o);
     const hasMessage = o.message != null && o.message !== "";
     const message = hasMessage ? fill(String(o.message), values) : "";
-    // A screen the version took out still moves to the others it did.
-    const leaving = Boolean(o.go && (screens.has(o.go) || (isDeletedScreen(s.id) && deletedScreens.has(o.go))));
+    const pressed = !s.setting && (hasActed() || Boolean(window.event)); // the user's, not the screen's own doing
+    // A screen the version took out still moves to the others it did; and what the user presses in a
+    // step of a replay, to one written since.
+    const leaving = Boolean(o.go && (screens.has(o.go) || (isDeletedScreen(s.id) && deletedScreens.has(o.go)) || (replay && pressed && isWritten(o.go))));
 
     // Outcomes of one item are alternatives: clear the slots the others use.
     for (const other of siblings) {
@@ -3441,8 +4396,11 @@
     if (o.go && !leaving) lines.push(`${o.go} · ${T.missing}`);
 
     // Run from setup (a screen's own outcome under a state, say), the move waits until this
-    // screen is drawn, and goes only if it is still the one showing.
+    // screen is drawn, and goes only if it is still the one showing. In a replay, what the screen does
+    // of itself leaves the step where it is, and what the user presses goes to the spec as it is now.
     const move = () => {
+      if (leaving && replay) { if (pressed) leaveFor(String(o.go)); return; }
+      if (leaving && pressed) pauseWatch();
       if (leaving) go(o.go);
       if (lines.length) toast(lines); // after go(), so it shows on the new screen
     };
@@ -3454,7 +4412,8 @@
   // in its default state. The hash is set first and the screen rendered right away;
   // the hashchange that follows finds the screen already current and does nothing.
   function go(id) {
-    if (overview || (current && current.id !== id)) setAddress(hashFor(id), true);
+    if (flowPage) keepFlow();
+    if (overview || flowPage || (current && current.id !== id)) setAddress(hashFor(id), true);
     else if (current && readHash().state) setAddress(hashFor(id), false);
     render(id);
   }
@@ -3518,8 +4477,8 @@
     return path && app + path;
   }
 
-  // Live puts the app in the device in place of the wireframe, its badges, states and toast;
-  // the app loads the first time Live is picked on the screen, and stays while Spec shows.
+  // App puts the app in the device in place of the wireframe, its badges, states and toast;
+  // the app loads the first time App is picked on the screen, and stays while Spec shows.
   function showView(s, on) {
     if (on && adding) setAdding(false); // the app shows in place of the wireframe
     s.stage.classList.toggle("is-live", on);
@@ -3559,13 +4518,17 @@
 
   // serve.mjs --show sends { screen, n } to every open page: go there, in the spec as it is now
   // whichever version is on the page, and point at n.
-  // A screen this page doesn't have is ignored. serve.mjs --done sends { reload: true }; a memo
+  // A screen this page doesn't have is ignored, unless the next { watch } brings it: a page that
+  // opens, or comes back after a break, hears of the last --show first. { watch } says what the
+  // spec's files hold now (takeWatch), and { move: address } where this page is from now on
+  // (moveTo). serve.mjs --done sends { reload: true }; a memo
   // sent, or an answer --reply gave one, { talk: entry }; --notes or --wait that printed notes,
   // how far the agent has read them, { read: id }. A memo this page knows nothing of, as one sent
   // from another tab, isn't among the notes it read: it reads them again, so the memo waits for
-  // an answer here too.
+  // an answer here too. Each is done with before the next, as a { watch } waits for its files
+  // (queueWatch). In a replay, a { watch } waits for its end, and { screen, n } ends it.
   function follow(path) {
-    const events = new EventSource(path);
+    const events = new EventSource(watchState ? `${path}?key=${encodeURIComponent(watchState.key)}` : path);
     // After reloading for --done, the server sends its last --show again, as to any page that
     // opens: the page that reloaded skips it once and stays on its screen.
     let skip = null;
@@ -3578,12 +4541,33 @@
         if (notesUrl) loadSent();
         if (talkUrl) loadTalk();
       }
+      if (opened && watchState) countSteps();
       opened = true;
     };
-    events.onmessage = (event) => {
+    const show = ({ screen: id, n }) => keepFocus(() => {
+      if (watchPending && watchPending.screen === id) setWatch(watchOn, null);
+      if (!atLatest()) {
+        useVersion(versionsData.current.version);
+        syncNav();
+        go(id);
+      } else if (!current || current.id !== id) go(id);
+      if (n != null && n !== "") spotlight(current, String(n));
+    });
+    let early = null; // a { screen, n } of a screen this page doesn't have yet
+    const onEvent = async (event) => {
       let ask = null;
       try { ask = JSON.parse(event.data); } catch (err) { return; }
+      if (reloading) return;
       if (ask && ask.reload === true) { reloadForNotes(event.lastEventId); return; }
+      if (ask && typeof ask.move === "string") { moveTo(ask.move, event.lastEventId); return; }
+      if (ask && ask.watch && typeof ask.watch === "object") {
+        if (replay && ask.watch.runtime === watchState.runtime) { replay.deferred = ask.watch; return; }
+        const asked = early;
+        early = null;
+        await takeWatch(ask.watch, event.lastEventId);
+        if (asked && liveScreens.has(asked.screen)) show(asked);
+        return;
+      }
       if (ask && ask.talk && typeof ask.talk === "object") {
         if (!NOTES_ON) return;
         const id = String(ask.talk.id);
@@ -3596,15 +4580,1326 @@
       const skipping = skip;
       skip = null;
       if (skipping && event.lastEventId === skipping) return;
-      const id = ask && typeof ask.screen === "string" ? ask.screen : "";
-      if (!liveScreens.has(id)) return;
-      if (!atLatest()) {
-        useVersion(versionsData.current.version);
-        syncNav();
-        go(id);
-      } else if (!current || current.id !== id) go(id);
-      if (ask.n != null && ask.n !== "") spotlight(current, String(ask.n));
+      if (!ask || typeof ask.screen !== "string") return;
+      await exitReplay();
+      if (liveScreens.has(ask.screen)) show(ask);
+      else early = ask;
     };
+    events.onmessage = (event) => queueWatch(() => onEvent(event));
+  }
+
+  // ---------- Watch: the spec's files as they are written (serve.mjs) ----------
+
+  // serve.mjs says what the spec's files hold, in a meta tag as the page opens (startWatch) and in a
+  // { watch } as one of them changes: each file by the SHA-256 of what it holds, index.html's title,
+  // and the screens in its order. The page loads those it has otherwise, and none shows before all
+  // are there (takeWatch); of one that can't run, it keeps what it had. Then it puts them in place
+  // of what it had (putWatched), and shows what changed as far as what the user is doing lets it
+  // (showWatched).
+  let watchState = null;   // what the page has of them: { url, key, runtime, title, flows, versions, screens, order }; null on a page that doesn't watch
+  let watchOn = true;      // Watch is on: the page goes to what changed
+  let watchPending = null; // { screen, n, was, texts }: the last change the page didn't go to yet; n: its part's number, or null; was: what the page last showed the screen say, null for a new one, and texts: what stood on it then (textsOn); neither after a reload
+  let watchDirty = 0;      // what shows that isn't as written now: 1 the spec, by what other screens say, the overview or the flow page; 2 the screen
+  let watchTimer = 0;
+  let lastActAt = 0;       // when the user last scrolled, pressed or typed
+  let pressedAt = 0;       // when the press under way began, or 0
+  let reloading = false;   // the page is on its way out: it loads again, or goes to another address
+  let watchQueue = Promise.resolve(); // what is done one after another (queueWatch)
+  const stagingByScript = new Map(); // the script of a file being loaded → what it calls, put aside (loadWatched)
+  // The files that ran, and those that came and couldn't, by fileKey: none is loaded again. Of one that
+  // ran, what it called: flows.js's { list }, versions.js's { meta, snapshots }, a screen's definition.
+  const watchedFiles = new Map();
+  const watchFailed = new Set();
+  const ACT_MS = 4000;       // how long after that the user is still at it
+  const WATCH_WAIT_MS = 250; // between two looks at whether they still are
+  // sessionStorage: { on, pending }, by the spec's folder, as another spec may come to this address.
+  const watchedKey = () => `fermata-watch:${watchState.key.split(".")[0]}`;
+
+  // A manifest as serve.mjs gives it, its screens by id.
+  const manifestOf = ({ runtime, title, flows, versions, screens: files, order }) => ({ runtime, title, flows, versions, screens: new Map(Object.entries(files)), order });
+
+  // A file as it was with a hash.
+  const fileKey = (name, hash) => `${name}\0${hash}`;
+  const fileOf = (id) => `screens/${id}.js`;
+  // A manifest's files, each [name, hash].
+  const filesIn = ({ flows, versions, screens: files }) => [["flows.js", flows], ["versions.js", versions]]
+    .concat(Array.from(files, ([id, hash]) => [fileOf(id), hash])).filter(([, hash]) => hash);
+
+  // One after another, and never two at a time: the server's events, a replay's start and its end.
+  function queueWatch(act) {
+    watchQueue = watchQueue.then(act).catch((err) => console.error(err));
+  }
+
+  // What the page opened with, and Watch as it was in this tab. With no such tag (an earlier
+  // serve.mjs), the page doesn't watch.
+  function startWatch() {
+    try {
+      const meta = JSON.parse(metaContent("fermata-watch"));
+      if (/^\/(?!\/)/.test(meta.url)) watchState = Object.assign(manifestOf(meta), { url: meta.url, key: meta.key });
+    } catch (err) { /* it doesn't */ }
+    if (!watchState) return;
+    try {
+      const { on, pending } = JSON.parse(sessionStorage.getItem(watchedKey()) || "{}");
+      watchOn = on !== false;
+      if (pending && liveScreens.has(pending.screen)) watchPending = { screen: pending.screen, n: pending.n == null ? null : String(pending.n) };
+    } catch (err) { /* on, as at first */ }
+    // The files index.html loaded, as loadWatched would have them: a replay starts from these.
+    if (liveEntries) watchedFiles.set(fileKey("flows.js", watchState.flows), { list: liveEntries });
+    if (versionsData) watchedFiles.set(fileKey("versions.js", watchState.versions), { meta: versionsData, snapshots: new Map(snapshots) });
+    for (const [id, hash] of watchState.screens) if (liveScreens.has(id)) watchedFiles.set(fileKey(fileOf(id), hash), liveScreens.get(id));
+    listenForWatch();
+    countSteps();
+  }
+
+  // ----- the button -----
+
+  // Watch, after the versions on the line at the top: on or off and, with a change the page didn't
+  // go to, its screen.
+  function watchButton() {
+    if (!watchState) return null;
+    const button = h("button", { type: "button", class: "fm-watch-btn" });
+    drawWatch(button);
+    button.addEventListener("click", () => keepFocus(pressWatch));
+    return button;
+  }
+
+  function drawWatch(button) {
+    button.setAttribute("aria-pressed", String(watchOn));
+    button.textContent = watchPending ? `Watch · ${watchPending.screen}` : "Watch";
+  }
+
+  // Watch on or off, and the change it names: on its button, and kept for this tab.
+  function setWatch(on, pending) {
+    watchOn = on;
+    watchPending = pending;
+    try { sessionStorage.setItem(watchedKey(), JSON.stringify({ on, pending: pending && { screen: pending.screen, n: pending.n } })); } catch (err) { /* on again after a reload */ }
+    const button = topLine() && topLine().querySelector(".fm-watch-btn");
+    if (button) drawWatch(button);
+  }
+
+  function pauseWatch() {
+    if (watchState && watchOn) setWatch(false, watchPending);
+  }
+
+  // Pressed: off, or on again, and then at once to the change it names, in the spec as it is now.
+  function pressWatch() {
+    if (replay) { leaveReplay(watchOn ? null : pressWatch, watchOn); return; }
+    if (editing) finishEdit(false);
+    const change = watchPending;
+    if (!watchOn) {
+      lastActAt = 0;
+      if (!atLatest()) showVersion(versionsData.current.version, diffOn);
+    }
+    setWatch(!watchOn, change);
+    showWatched(watchOn);
+  }
+
+  // ----- what the user is doing -----
+
+  const hasActed = () => Date.now() - lastActAt < ACT_MS;
+  const isPressing = () => pressedAt > 0 && Date.now() - pressedAt < ACT_MS;
+  const hasSelected = () => { const at = window.getSelection(); return Boolean(at) && !at.isCollapsed; };
+  // At something that ends if the screen is drawn again under it: changing a text, writing in the
+  // talk box, adding a number, in the app (App) or a field of the wireframe, in the middle of a
+  // press, or with a text selected: just now, once the screen itself is written anew.
+  const holdsPage = () => Boolean(editing || island || adding || (live && current && current.appUrl)
+    || (current && current.root && current.root.contains(document.activeElement))) || isPressing() || (hasSelected() && (watchDirty < 2 || hasActed()));
+  // Or at something they aren't to be taken from: with a text selected, in a version kept before, or
+  // having scrolled, pressed or typed a moment ago.
+  const isUserBusy = () => holdsPage() || hasSelected() || !atLatest() || hasActed();
+
+  const MODIFIERS = ["Shift", "Control", "Alt", "AltGraph", "Meta", "CapsLock", "Fn"];
+  // What a user presses to go to another screen, the overview or the flow page, besides the wireframe's own parts
+  // (runOutcome); Back and a typed address come as a hashchange (below).
+  const WAYS_ON = ".fm-tab, .fm-entry, .fm-feature, .fm-card, .fm-doc, .fm-flow-link, .fm-flow-all, .fm-way-id, :is(.fm-overview, .fm-flow-page) [data-screen]";
+
+  // Watch's own buttons: a press on one is no sign of the user being at something else.
+  const WATCH_TOOLS = ".fm-watch-btn, .fm-replay-open, .fm-replay-bar";
+
+  function listenForWatch() {
+    const onTools = (event) => event.target instanceof Element && Boolean(event.target.closest(WATCH_TOOLS));
+    const act = (event) => {
+      if (!event.isTrusted) return;
+      if (event.type === "pointerdown") pressedAt = Date.now();
+      if (event.type === "keydown" && MODIFIERS.includes(event.key)) return;
+      if (onTools(event)) return;
+      lastActAt = Date.now();
+      // What the cursor was drawing is all there at once, before what was pressed hears of it.
+      if (!replay && current) finishActing(current);
+    };
+    for (const type of ["wheel", "touchmove", "pointerdown", "keydown"]) window.addEventListener(type, act, { capture: true, passive: true });
+    // The click comes right after the release: until then, the press is under way.
+    for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, () => setTimeout(() => { pressedAt = 0; }), true);
+    window.addEventListener("click", (event) => { if (onTools(event)) pressedAt = 0; }, true); // over, as its button hears of it
+    // The user goes their own way, and Watch is off; not with a key held, which opens a link
+    // elsewhere, nor at a screen that isn't written yet. From a replay, they go there in the spec as it
+    // is now.
+    document.addEventListener("click", (event) => {
+      const way = event.target instanceof Element ? event.target.closest(WAYS_ON) : null;
+      if (!way || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (replay) {
+        if (way.matches(".is-missing") && !isWritten(way.getAttribute("data-screen"))) return; // it says so
+        event.preventDefault();
+        event.stopPropagation();
+        leaveBy(way);
+        return;
+      }
+      if (!way.hasAttribute("data-screen") || defOf(way.getAttribute("data-screen"))) pauseWatch();
+    }, true);
+    // In a replay Esc closes it, before it lets a part picked go (listenForPicks), and with the focus in
+    // its bar the arrows go a step back and on.
+    window.addEventListener("keydown", (event) => {
+      if (!replay || event.isComposing || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const by = event.target instanceof Element && event.target.closest(".fm-replay-bar") ? { ArrowLeft: -1, ArrowRight: 1 }[event.key] : 0;
+      if (by) keepFocus(() => stepReplay(by));
+      else if (event.key === "Escape" && !more) closeReplay();
+      else return;
+      event.preventDefault();
+      event.stopPropagation();
+    }, true);
+  }
+
+  // Does what may draw the page again with no press of the user's. What had the keyboard's focus, a
+  // control in the menus or a number in the spec, gives it to what took its place, if its screen is
+  // still the one on the page.
+  const FOCUSED = ":is(.fm-tabs, .fm-entries, .fm-flows, .fm-flow-page) :is(a, button, select), .fm-spec :is(.fm-num, .fm-id)";
+  const TOLD_BY = ["data-screen", "data-entry", "data-feature", "data-side", "data-part", "data-outcome", "data-type", "data-to"]; // which of its like it is
+  function keepFocus(act) {
+    const at = more && more.box.contains(document.activeElement) ? more.button : document.activeElement;
+    const like = at && at.matches(FOCUSED) ? [
+      at.closest("[data-row]") && `[data-row="${CSS.escape(at.closest("[data-row]").getAttribute("data-row"))}"]`,
+      `.${at.classList[0]}${TOLD_BY.filter((name) => at.hasAttribute(name)).map((name) => `[${name}="${CSS.escape(at.getAttribute(name))}"]`).join("")}`,
+    ].filter(Boolean).join(" ") : null;
+    const screen = like && at.closest(".fm-spec") ? current.id : null;
+    act();
+    if (!like || at.isConnected || document.activeElement !== document.body || (screen !== null && !(current && current.id === screen))) return;
+    const again = document.querySelector(like);
+    if (again) again.focus({ preventScroll: true });
+  }
+
+  // ----- the files -----
+
+  // What the spec's files hold now. Those the page has otherwise are loaded, then put in place of
+  // what it had, together. One that came and couldn't run isn't asked for again until it changes;
+  // one that didn't come is, as serve.mjs next says what is there. Another runtime/ loads the page
+  // again.
+  async function takeWatch(manifest, lastId) {
+    const have = watchState;
+    if (!have) return;
+    const next = manifestOf(manifest);
+    if (next.runtime !== have.runtime) { reloadForNotes(lastId); return; }
+    const had = new Map(filesIn(have));
+    const files = filesIn(next).filter(([name, hash]) => hash !== had.get(name) && !watchFailed.has(fileKey(name, hash)));
+    const moved = (have.flows && !next.flows) || (have.versions && !next.versions) || Array.from(have.screens.keys()).some((id) => !next.screens.has(id))
+      || next.title !== have.title || next.order.join() !== have.order.join();
+    if (!files.length && !moved) return;
+    await loadWatched(files);
+    const ran = new Map(files.filter(([name, hash]) => watchedFiles.has(fileKey(name, hash))).map(([name, hash]) => [name, watchedFiles.get(fileKey(name, hash))]));
+    while (isPressing()) await new Promise((done) => setTimeout(done, 50)); // it ends on what it began on
+    if (ran.size || moved) putWatched(next, ran);
+  }
+
+  // Runs files as serve.mjs keeps them, each [name, hash], but those it has run before, and keeps what
+  // each one calls, put aside by its script meanwhile (stagingByScript), in watchedFiles; or, of one
+  // that came and didn't call what it should, or not with what it should, that it can't run
+  // (watchFailed). One that didn't come is in neither.
+  async function loadWatched(files) {
+    const fresh = new Map(files.map(([name, hash]) => [fileKey(name, hash), [name, hash]]));
+    await Promise.all(Array.from(fresh, ([key, [name, hash]]) => (watchedFiles.has(key) || watchFailed.has(key) ? null : new Promise((done) => {
+      const script = h("script", { src: `${watchState.url}?file=${encodeURIComponent(name)}&hash=${hash}` });
+      const box = { flows: null, versions: null, snapshots: new Map(), screens: new Map() };
+      const end = (came) => {
+        stagingByScript.delete(script);
+        script.remove();
+        const value = name === "flows.js" ? box.flows
+          : name === "versions.js" ? box.versions && { meta: box.versions, snapshots: box.snapshots } : box.screens.get(name);
+        if (came && value) watchedFiles.set(key, value);
+        else if (came) watchFailed.add(key);
+        done();
+      };
+      stagingByScript.set(script, box);
+      script.async = false; // in the order asked for
+      script.addEventListener("load", () => end(true));
+      script.addEventListener("error", () => end(false));
+      document.head.append(script);
+    }))));
+  }
+
+  // A map's entries in place of another's.
+  function refill(map, entriesOf) {
+    const all = Array.from(entriesOf);
+    map.clear();
+    for (const [key, value] of all) map.set(key, value);
+  }
+
+  // Puts the files that ran (by name, what each called) in place of what the page had, and takes out
+  // what isn't there any more. Gives the screens that are new or say otherwise.
+  function putFiles(next, ran) {
+    const have = watchState;
+    if (ran.has("flows.js") || (have.flows && !next.flows)) {
+      liveEntries = next.flows ? ran.get("flows.js").list : null;
+      have.flows = next.flows;
+    }
+    if (ran.has("versions.js") || (have.versions && !next.versions)) {
+      const { meta, snapshots: kept } = next.versions ? ran.get("versions.js") : { meta: null, snapshots: [] };
+      versionsData = meta;
+      refill(snapshots, kept);
+      have.versions = next.versions;
+    }
+    const changed = [];
+    for (const [id, hash] of next.screens) {
+      if (!ran.has(fileOf(id))) continue;
+      const def = ran.get(fileOf(id));
+      if (!sameDef(liveScreens.get(id), def)) changed.push(id);
+      liveScreens.set(id, def);
+      have.screens.set(id, hash);
+    }
+    // A screen whose id serve.mjs can't say stays as index.html loaded it.
+    for (const id of new Set([...have.screens.keys(), ...liveScreens.keys()])) {
+      if (next.screens.has(id) || !NOTE_SCREEN.test(id)) continue;
+      liveScreens.delete(id);
+      have.screens.delete(id);
+    }
+    refill(liveScreens, inOrder(liveScreens, next.order));
+    have.order = next.order;
+    if (next.title !== have.title && next.title && next.title !== document.title.trim()) retitle(next.title);
+    have.title = next.title;
+    openCache = null;
+    return changed;
+  }
+
+  // The screens of a map, those in `order` first.
+  const inOrder = (map, order) => new Map(order.filter((id) => map.has(id)).concat(Array.from(map.keys())).map((id) => [id, map.get(id)]));
+
+  // Puts them there, and what hangs on them: a page on the latest version stays on it, and what is
+  // selected in the navigation stays so (useEntries). Then the change to go to: the one screen that
+  // is new or says otherwise, none when more than one does or one went, and the first part of it that
+  // does (changedPart).
+  function putWatched(next, ran) {
+    const was = new Map(liveScreens);
+    const latest = atLatest();
+    const { versions } = watchState;
+    const entry = entries && entries[entryIndex];
+    const feature = entry && entry.features[featureIndex];
+    const spec = current && !watchDirty ? renderSpec(current.id, current.def).outerHTML : "";
+    const changed = putFiles(next, ran);
+
+    putVersion(latest ? null : atVersion);
+    if (current) current.version = atVersion;
+    if (current && entries) {
+      const { name, features } = entries[entryIndex];
+      if (!entry || entry.name !== name) pickFlow(current.id, true);
+      else if (!feature || !features[featureIndex] || features[featureIndex].name !== feature.name) pickFeature(current.id);
+    }
+
+    const def = current && defOf(current.id);
+    if (current && (!def || versions !== watchState.versions || (def !== current.def && !sameDef(current.def, def)))) watchDirty = 2;
+    else if (current ? !watchDirty && renderSpec(current.id, current.def).outerHTML !== spec : overview && renderOverview().outerHTML !== overview.outerHTML) watchDirty = 1;
+    else if (flowPage) watchDirty = 1; // whatever changed: its previews are in shadow roots, so there is no comparing it
+    moveAdds();
+    if (island) drawHead();
+    if (changed.length === 1 && Array.from(was.keys()).every((id) => liveScreens.has(id))) {
+      const [screen] = changed;
+      // Of more changes than one since the page showed it, all are drawn: from what it said first.
+      const { was: first, texts } = watchPending && watchPending.screen === screen && watchPending.was !== undefined ? watchPending
+        : { was: was.get(screen) || null, texts: textsOn(current) };
+      setWatch(watchOn, { screen, n: changedPart(was.get(screen), liveScreens.get(screen)), was: first, texts });
+    } else if (watchPending && !liveScreens.has(watchPending.screen)) setWatch(watchOn, null);
+    keepFocus(() => { syncNav(); showWatched(false); });
+    if (current) current.schedule(); // the menus may be higher or lower now
+    seeSteps(2); // what was there before, and this
+  }
+
+  // Whether a file says of its screen what it did before. What its setup does may hang on the rest of
+  // the file, so with one it never counts as the same.
+  function sameDef(was, now) {
+    if (!was || typeof now.setup === "function") return false;
+    const text = (def) => JSON.stringify(def, (key, value) => (typeof value === "function" ? String(value) : value));
+    return text(was) === text(now);
+  }
+
+  // The numbers on the elements of a screen's html, in order.
+  const numbersIn = (def) => Array.from(new Set(Array.from(htmlOf(def).querySelectorAll("[data-n]"), (el) => el.getAttribute("data-n")))).sort(byNumber);
+
+  // The first numbered part of a screen that is new or says otherwise: by its row, else by its
+  // elements. null with none, and for a screen that wasn't there.
+  function changedPart(was, now) {
+    if (!was) return null;
+    const a = was.items || {};
+    const b = now.items || {};
+    return sortedKeys(b).find((n) => JSON.stringify(a[n]) !== JSON.stringify(b[n]))
+      || numbersIn(now).find((n) => partHtml(was, n) !== partHtml(now, n)) || null;
+  }
+
+  // Another title for the spec: the notes not sent, which this browser keeps by it (pageKey), go with
+  // it.
+  function retitle(title) {
+    const mine = readDrafts();
+    writeDrafts([]);
+    document.title = title;
+    storeKey = pageKey("notes");
+    writeDrafts(Array.from(new Map(readDrafts().concat(mine).map((n) => [placeKey(n), n])).values()));
+    readMarks();
+    syncBar();
+  }
+
+  // A number to add, not sent, that the spec has on something of its own now: it takes the next one
+  // on its screen, with what was written for it, in the order the numbers were, as after a reload
+  // (restoreIsland).
+  function moveAdds() {
+    const box = island && unsentAdd(island.place) ? island.place : null;
+    const numbers = (screen) => numbersIn(liveScreens.get(screen) || {});
+    const taken = Array.from(unsent.values()).concat(box || []).filter((p) => hasPart(p.screen, p.add.n) || numbers(p.screen).includes(String(p.add.n)));
+    for (const p of taken.sort((a, b) => Number(a.add.n) - Number(b.add.n))) {
+      const open = island && island.place.add && island.place.screen === p.screen ? [island.place.add.n] : [];
+      const now = Object.assign({}, p, { add: Object.assign({}, p.add, { n: nextNumber(p.screen, numbers(p.screen).concat(open)) }) });
+      const words = typed.get(placeId(p));
+      typed.delete(placeId(p));
+      unsent.delete(placeId(p));
+      if (p === box) island.place = now;
+      else unsent.set(placeId(now), now);
+      if (words != null) typed.set(placeId(now), words);
+    }
+  }
+
+  // ----- what changed, on the page -----
+
+  // Shows what changed, as far as what the user is doing lets it, and looks again until all of it
+  // shows. With Watch on, the page goes to the change, once the user isn't busy, or at once when they
+  // ask for it (asked). Else it stays where it is: the screen on it is drawn again in place, once
+  // nothing there ends by it; one that is gone gives way to the first; and the first ever written
+  // takes the place of the empty stage.
+  function showWatched(asked) {
+    clearTimeout(watchTimer);
+    if (reloading) return;
+    const first = Boolean(blank);
+    if (!screens.size) showBlank();
+    else if (watchOn && watchPending && (asked || !isUserBusy())) goToChange();
+    else if (!current && !overview && !flowPage) openAddress();
+    else if (current && !defOf(current.id)) {
+      if (asked || !(editing || island || adding)) { setAddress(hashFor(firstId()), false); render(firstId()); }
+    } else if (watchDirty && (asked || !holdsPage())) drawAgain();
+    if (first && !blank) restoreIsland();
+    if (watchDirty || (watchOn && watchPending)) watchTimer = setTimeout(() => keepFocus(() => showWatched(false)), WATCH_WAIT_MS);
+  }
+
+  // To the screen that changed, with no history entry of its own: Back goes to where the user was
+  // last on their own. On the page already, it is drawn again in place. Then the cursor draws what
+  // changed.
+  function goToChange() {
+    const { screen, n, was, texts } = watchPending;
+    setWatch(watchOn, null);
+    if (current && current.id === screen) { if (watchDirty) drawAgain(); } else {
+      setAddress(hashFor(screen), false);
+      if (pickFlow(screen, true)) buildFlows();
+      render(screen);
+    }
+    if (n != null) spotlight(current, n);
+    if (was !== undefined) actLive(current, was, texts);
+  }
+
+  // What is on the page drawn again as it is written now, in the state picked, and where it was
+  // scrolled and read; the spec alone, when only that says something else.
+  function drawAgain() {
+    if (overview) { showOverview(); return; }
+    if (flowPage) { showFlow(); return; }
+    const s = current;
+    if (watchDirty === 1) { watchDirty = 0; refreshSpec(); return; }
+    const at = scrolledAt(s);
+    keepReading(s);
+    if (s.pick != null && !hasPart(s.id, s.pick)) s.pick = null;
+    render(s.id, s.state);
+    tidyAddress(s.id, readHash().state);
+    scrollBack(current, at);
+    readOn(current);
+  }
+
+  // How far what scrolls on the page is scrolled, and a screen drawn since scrolled so.
+  const panesOf = ({ page, stage, root, spec }) => [document.documentElement, page, stage, root, spec];
+  const scrolledAt = (s) => panesOf(s).map((el) => el && [el.scrollLeft, el.scrollTop]);
+  const scrollBack = (s, at) => panesOf(s).forEach((el, i) => { if (el && at[i]) [el.scrollLeft, el.scrollTop] = at[i]; });
+
+  // No screen to show yet, or any more: an empty device, where the first will be.
+  function showBlank() {
+    if (blank) return;
+    hideTip();
+    if (editing) finishEdit(false);
+    if (island) closeIsland(true);
+    if (adding) setAdding(false);
+    const page = h("main", { class: "fm-page is-empty" }, h("section", { class: "fm-stage" }, h("div", { class: "fm-device is-phone is-empty" })));
+    const old = current ? current.page : overview || flowPage;
+    if (current) current.stop();
+    if (old) old.replaceWith(page);
+    else document.body.append(page);
+    if (overview) leaveOverview();
+    if (flowPage) leaveFlow();
+    current = null;
+    blank = page;
+    watchDirty = 0;
+    markNav();
+    markHere(null);
+  }
+
+  // ---------- what changed, drawn by a cursor: Watch and Replay ----------
+
+  // As Watch goes to what changed, and as Replay plays a step, a cursor goes to each part that is new
+  // or says otherwise in turn (the beats), presses there, and the part shows, its badge and its row
+  // with it, its text typed letter by letter. Nothing of the screen or the spec changes for it: what
+  // waits for its turn is only clear (WAITS), where it will be and pressed as ever, and a text being
+  // typed is clear under a copy of it (startTyping). Each time below is at a speed of 1.
+  const WAITS = "fm-stage-wait";
+  const TYPING = "fm-stage-typing";
+  const GLIDE_MS = [140, 320]; // the least and the most from one to the next, by how far it is
+  const GLIDE_PX = 0.42;       // a pixel's
+  const CLICK_MS = 70;
+  const RING_MS = 180;         // the ring a press leaves
+  const TYPE_MS = [120, 420];  // a text's, by how long it is
+  const TYPE_CHAR = 22;        // a letter's
+  const LEAVE_MS = 180;        // the cursor fades, the last one drawn
+  const FULL_PACE = 8;         // of more beats than these, each takes less
+  const between = (least, value, most) => Math.min(most, Math.max(least, value));
+  // The time since the last frame: a page that drew none for a while goes on from where it was.
+  const sinceFrame = (at, now) => between(0, now - at, 100);
+  const LETTERS = typeof Intl === "object" && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
+  const lettersIn = (text) => (LETTERS ? Array.from(LETTERS.segment(text), (one) => one.segment) : Array.from(text));
+
+  // Whether part n waits for its turn: its badge and its boxes wait with it (placeBadges).
+  const isStaged = (s, n) => Boolean(s.staged) && s.staged.parts.has(String(n));
+
+  // ----- what stands on a screen -----
+
+  // What each numbered part of a screen says as it stands, to tell what setup writes otherwise:
+  // { id, state, of }, of: by number, a field's value or hint, or a text without the parts in it.
+  function textsOn(s) {
+    if (!s || !s.root) return null;
+    const of = new Map();
+    for (const el of s.root.querySelectorAll("[data-n]")) {
+      const n = el.getAttribute("data-n");
+      of.set(n, `${of.has(n) ? `${of.get(n)}\n` : ""}${saysOf(el)}`);
+    }
+    return { id: s.id, state: s.state, of };
+  }
+  function saysOf(el) {
+    if (el.matches("input, textarea")) return el.value || el.placeholder || "";
+    if (el.localName === "select") return el.selectedOptions[0] ? flat(el.selectedOptions[0].textContent) : "";
+    if (!el.querySelector("[data-n]")) return flat(el.textContent);
+    const copy = el.cloneNode(true);
+    for (const inner of copy.querySelectorAll("[data-n]")) inner.remove();
+    return flat(copy.textContent);
+  }
+
+  // ----- the beats -----
+
+  // Each { part, target, waits }: target, what the cursor goes to; waits, what shows as it presses;
+  // part, the number whose badge comes with it, or null. Both are looked for as they are needed, as
+  // the spec (refreshSpec) and the screen (setup) may be drawn again meanwhile.
+  const waitsOf = (beat) => beat.waits.flatMap((find) => find()).filter(Boolean);
+  const rowShown = (s, n) => { const row = rowOf(s, n); return row && shown(row) ? row : null; };
+  const elsOf = (s, n) => (s.root ? s.api.els(n).filter(shown) : []);
+
+  // A new screen's: from an empty device, each of its blocks, a numbered part or what has no number
+  // in it or round it, as they are read, with its row; the screen's own block with the first; then
+  // the rows of what doesn't show on the wireframe now. Of a unit with no screen, its own block, then
+  // each row. What only holds others comes with the first of them (reveal).
+  function newBeats(s) {
+    const find = (selector) => () => [s.spec.querySelector(selector)];
+    const blocks = [];
+    const holders = [];
+    const walk = (box) => Array.from(box.children, (el) => {
+      if (el.matches("[data-n]")) return shown(el);
+      if (!shown(el)) return walk(el); // hidden, or a box of no size round some that show
+      if (el.querySelector("[data-n]") && walk(el)) holders.push(el);
+      else if (el.localName !== "br") blocks.push({ n: null, el });
+      return true;
+    }).some(Boolean);
+    const parts = new Map();
+    if (s.root) {
+      walk(s.root);
+      for (const el of s.root.querySelectorAll("[data-n]")) {
+        const n = el.getAttribute("data-n");
+        if (!parts.has(n) && shown(el)) parts.set(n, { n, el });
+      }
+    }
+    const beats = [...parts.values(), ...blocks].map((one) => ({ ...one, r: one.el.getBoundingClientRect() }))
+      .sort((a, b) => Math.round(a.r.top) - Math.round(b.r.top) || Math.round(a.r.left) - Math.round(b.r.left)
+        || (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+      .map(({ n, el }) => (n === null ? { part: null, target: () => el, waits: [() => [el]] }
+        : { part: n, target: () => elsOf(s, n)[0], waits: [() => elsOf(s, n), () => [rowShown(s, n)]] }));
+    for (const n of sortedKeys(s.def.items || {}).filter((key) => !parts.has(key) && rowShown(s, key))) {
+      beats.push({ part: n, target: () => rowOf(s, n).querySelector(".fm-item strong"), waits: [() => [rowShown(s, n)]] });
+    }
+    if (!s.root || !beats.length) beats.unshift({ part: null, target: () => s.spec.querySelector(".fm-head h1"), waits: [] });
+    // The screen's id shows from the start.
+    beats[0].waits.push(...[".fm-unsure-bar", ".fm-head-text", ".fm-own > .fm-desc"].map(find));
+    const firstRow = beats.find((beat) => beat.part !== null && rowShown(s, beat.part));
+    if (firstRow) firstRow.waits.push(find(".fm-table"));
+    const all = beats.map(waitsOf);
+    for (const el of holders) beats[all.findIndex((waited) => waited.some((one) => el.contains(one)))].waits.push(() => [el]);
+    return beats;
+  }
+
+  // A changed screen's: its own block, or its title on the wireframe; each part that is new or says
+  // otherwise, on the wireframe and then in its row; and each rough place that is new. What didn't
+  // change shows all along. texts: what stood on it before (textsOn), or null.
+  const OWN_SAYS = ["name", "purpose", "pre", "outcomes", "want", "unsure"];
+  function changedBeats(s, was, texts) {
+    const now = s.def;
+    const beats = [];
+    const differs = (a, b) => JSON.stringify(a) !== JSON.stringify(b);
+    // A line of the spec that says what it didn't before, typed anew; with none, as when something
+    // went, only a press on `el`.
+    const addLine = (box, old, el, title) => {
+      const line = () => freshLine(box(), old);
+      beats.push({ part: null, target: () => title || line() || el(), waits: [() => [title, line()]] });
+    };
+
+    const titles = new Set(Array.from(htmlOf(was).querySelectorAll(".wf-title"), (el) => flat(el.textContent)));
+    const title = s.root && Array.from(s.root.querySelectorAll(".wf-title")).find((el) => shown(el) && !el.closest("[data-n]") && !el.querySelector("[data-n]") && !titles.has(flat(el.textContent)));
+    if (title || OWN_SAYS.some((key) => differs(was[key], now[key]))) {
+      addLine(() => s.spec.querySelector(".fm-own"), wordsOf(OWN_SAYS.map((key) => was[key])), () => s.spec.querySelector(".fm-head h1"), title);
+    }
+
+    const wasItems = was.items || {};
+    const items = now.items || {};
+    const before = new Set(numbersIn(was));
+    const after = numbersIn(now);
+    const standing = typeof now.setup === "function" && texts && texts.id === s.id && texts.state === s.state ? textsOn(s).of : null;
+    const isDrawnAnew = (n) => !(hasKey(wasItems, n) || before.has(n)) || partHtml(was, n) !== partHtml(now, n)
+      || Boolean(standing && texts.of.has(n) && standing.has(n) && texts.of.get(n) !== standing.get(n));
+    const keys = Array.from(new Set(Object.keys(items).concat(after))).sort(byNumber);
+    const anew = new Set(keys.filter((n) => elsOf(s, n).length && isDrawnAnew(n)));
+    for (const n of keys) {
+      const isNewRow = !hasKey(wasItems, n);
+      if (anew.has(n)) {
+        // One round a part that stays as it was can't wait: that would go with it.
+        const els = () => elsOf(s, n).filter((el) => Array.from(el.querySelectorAll("[data-n]")).every((inner) => anew.has(inner.getAttribute("data-n"))));
+        beats.push({ part: n, target: () => elsOf(s, n)[0], waits: [els, () => [isNewRow && rowShown(s, n)]] });
+        if (isNewRow) continue;
+      }
+      if (!differs(wasItems[n], items[n]) || !rowShown(s, n)) continue;
+      const name = () => rowOf(s, n).querySelector(".fm-item strong");
+      if (isNewRow) beats.push({ part: null, target: name, waits: [() => [rowShown(s, n)]] });
+      else addLine(() => rowOf(s, n), wordsOf(wasItems[n]), name, null);
+    }
+
+    const roughs = new Set(Array.from(htmlOf(was).querySelectorAll(".wf-rough"), (el) => flat(el.textContent)));
+    for (const el of s.root ? s.root.querySelectorAll(".wf-rough") : []) {
+      if (shown(el) && !el.closest("[data-n]") && !roughs.has(flat(el.textContent))) beats.push({ part: null, target: () => el, waits: [() => [el]] });
+    }
+    return beats;
+  }
+
+  // All that a value of the spec says, each text on a line, without the code places the page leaves
+  // out; and the first text in a box of the spec that isn't in it, what a version before said left out.
+  function wordsOf(value) {
+    const said = [];
+    JSON.stringify(value, (key, one) => {
+      if (typeof one === "string" || typeof one === "number") said.push(flat(one), flat(String(one).replace(BRACKETED, "")));
+      return one;
+    });
+    return said.join("\n");
+  }
+  const freshLine = (box, old) => (box ? Array.from(box.querySelectorAll("h1, strong, .fm-line, .fm-when, .fm-msg")) : [])
+    .find((el) => shown(el) && !el.closest(".is-ver-del, .fm-ver-was") && flat(el.textContent) && !old.includes(flat(el.textContent)));
+
+  // ----- what waits, and comes -----
+
+  function wait(s, el) {
+    s.staged.elements.add(el);
+    if (!el.classList.contains(WAITS)) el.classList.add(WAITS); // only then, as the badges are placed anew for it
+  }
+  function unmark(el, name) {
+    el.classList.remove(name);
+    if (!el.getAttribute("class")) el.removeAttribute("class");
+  }
+  // An element that waits, and what it is in, which would hide it.
+  function reveal(s, el) {
+    for (const at of Array.from(s.staged.elements)) {
+      if (!at.contains(el)) continue;
+      unmark(at, WAITS);
+      s.staged.elements.delete(at);
+    }
+  }
+  function showPartBadge(s, n) {
+    if (n === null || !s.staged.parts.delete(n)) return;
+    const badge = s.badges && s.badges.get(n);
+    if (badge) badge.classList.remove(WAITS);
+    s.schedule(); // and its boxes
+  }
+
+  // What is still to come waits, where the spec or the screen was drawn again too; a text being typed
+  // that is gone with it is over.
+  function restage(s) {
+    const a = s.acting;
+    if (!a) return;
+    if (s.staged.typing) {
+      if (s.staged.typing.el.isConnected && s.staged.typing.copy.isConnected) placeTyping(s);
+      else endTyping(s);
+    }
+    for (const beat of a.beats.slice(a.phase === "glide" ? a.at : a.at + 1)) for (const el of waitsOf(beat)) wait(s, el);
+  }
+
+  // ----- the cursor -----
+
+  // Draws on a screen what it says that it didn't before (was: its definition then, null for a new
+  // one; texts: what stood on it, or null), from here on by its clock (advance). null with nothing to
+  // draw, or where no one sees it move.
+  function actOnScreen(s, was, texts) {
+    if (LOOK || printing || document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
+    const beats = was ? changedBeats(s, was, texts) : newBeats(s);
+    if (!beats.length) return null;
+    stopActing(s);
+    const ring = h("span", { class: "fm-actor-ring" });
+    const cursor = h("span", { class: "fm-actor-cursor" }, svg("svg", { viewBox: "0 0 20 20", width: 20, height: 20 },
+      svg("path", { d: "M3 2v14.2l3.9-3.5 2.4 5.5 2.7-1.2-2.4-5.3 5.2-.4z" })));
+    s.staged = { parts: new Set(beats.map(({ part }) => part).filter((n) => n !== null)), elements: new Set(), typing: null };
+    s.acting = {
+      beats, at: 0, phase: "glide", spent: 0, lasts: 0, pace: Math.max(0.55, Math.min(1, FULL_PACE / beats.length)),
+      el: null, way: null, x: null, y: 0, from: null, to: null, ringAt: null, ringFor: RING_MS, raf: 0,
+      due: s.due, // the part that stands out (showBoth), in view once all is drawn
+      box: h("div", { class: "fm-actor", "aria-hidden": "true" }, ring, cursor), ring, cursor,
+    };
+    s.due = null;
+    s.page.classList.add("is-acting");
+    restage(s);
+    startBeat(s);
+    drawActor(s, 0);
+    document.body.append(s.acting.box);
+    s.schedule();
+    return s.acting;
+  }
+
+  // The same with a clock of its own, a frame at a time.
+  function actLive(s, was, texts) {
+    const a = actOnScreen(s, was, texts);
+    if (!a) return;
+    let at = performance.now();
+    const tick = (now) => {
+      if (s.acting !== a) return;
+      const ms = sinceFrame(at, now);
+      at = now;
+      if (advance(s, ms)) a.raf = requestAnimationFrame(tick);
+    };
+    a.raf = requestAnimationFrame(tick);
+  }
+
+  // Ends it: all of the screen shows, as it is, and the cursor is gone (stopActing); on a screen that
+  // stays, with its boxes and its samples' shading (finishActing).
+  function stopActing(s) {
+    if (!s.acting) return;
+    cancelAnimationFrame(s.acting.raf);
+    endTyping(s);
+    for (const el of s.staged.elements) unmark(el, WAITS);
+    for (const badge of s.badges ? s.badges.values() : []) badge.classList.remove(WAITS);
+    s.acting.box.remove();
+    s.page.classList.remove("is-acting");
+    s.acting = null;
+    s.staged = null;
+  }
+  function finishActing(s) {
+    if (!s.acting) return;
+    stopActing(s);
+    s.schedule();
+  }
+
+  // As much further as `ms` takes it. Whether there is more.
+  function advance(s, ms) {
+    const a = s.acting;
+    a.ringFor += ms;
+    let left = ms;
+    while (left >= a.lasts - a.spent) {
+      left -= a.lasts - a.spent;
+      a.spent = a.lasts;
+      drawActor(s, 0);
+      if (!nextPhase(s)) return false;
+    }
+    a.spent += left;
+    drawActor(s, ms);
+    return true;
+  }
+
+  // A beat: the cursor goes there (glide), presses (click), and a text is typed (type); after the
+  // last, the cursor fades (leave).
+  function nextPhase(s) {
+    const a = s.acting;
+    a.spent = 0;
+    if (a.phase === "leave") {
+      finishActing(s);
+      s.due = a.due == null ? null : a.due;
+      return false;
+    }
+    if (a.phase === "glide") {
+      a.phase = "click";
+      a.lasts = CLICK_MS * a.pace;
+      clickBeat(s, a.beats[a.at]);
+      return true;
+    }
+    if (a.phase === "click" && s.staged.typing) {
+      a.phase = "type";
+      a.lasts = between(TYPE_MS[0], s.staged.typing.letters.length * TYPE_CHAR, TYPE_MS[1]) * a.pace;
+      return true;
+    }
+    endTyping(s);
+    showPartBadge(s, a.beats[a.at].part);
+    a.at += 1;
+    if (a.at < a.beats.length) startBeat(s);
+    else { a.phase = "leave"; a.lasts = LEAVE_MS; }
+    return true;
+  }
+
+  // Off to the next, in view by the time the cursor is there. The first time, from near it.
+  function startBeat(s) {
+    const a = s.acting;
+    a.phase = "glide";
+    a.el = a.beats[a.at].target() || null;
+    if (!a.el || !shown(a.el)) { a.el = null; a.lasts = 0; return; } // gone meanwhile
+    const spot = spotOn(a.el);
+    a.way = wayTo(s, a.el);
+    a.to = landing(a);
+    const isFirst = a.x === null;
+    if (isFirst) {
+      a.x = between(0, a.to.x + 56, window.innerWidth - 24);
+      a.y = between(0, a.to.y + 44, window.innerHeight - 24);
+    }
+    a.from = { x: a.x, y: a.y };
+    a.lasts = (isFirst ? GLIDE_MS[0] : between(GLIDE_MS[0], Math.hypot(spot.x - a.x, spot.y - a.y) * GLIDE_PX, GLIDE_MS[1])) * a.pace;
+  }
+
+  // Where the cursor presses an element: near where its text starts.
+  function spotOn(el) {
+    const r = el.getBoundingClientRect();
+    return { x: r.left + Math.min(r.width / 2, 28), y: r.top + Math.min(r.height / 2 + 4, 32) };
+  }
+
+  // The same where it will be once its pane is scrolled.
+  function landing({ el, way }) {
+    const { x, y } = spotOn(el);
+    return way ? { x: x - way.to[0] + way.pane.scrollLeft, y: y - way.to[1] + way.pane.scrollTop } : { x, y };
+  }
+
+  // How its pane scrolls to have what the cursor goes to in view, only as far as it takes, as the cursor
+  // goes there: { pane, from, to }, each [left, top]. null when it shows, or will where the pane is on
+  // its way already (movePane).
+  function wayTo(s, el) {
+    const inSpec = s.spec.contains(el);
+    if (inSpec && s.folded) return null;
+    const pane = paneOf(s, inSpec ? s.spec : s.stage);
+    const view = shownIn(pane);
+    const row = inSpec && el.closest(".fm-table > .fm-row");
+    const head = row && row.firstElementChild;
+    const over = head && !head.contains(el) ? head.getBoundingClientRect().height : 0;
+    const at = goingTo(s, pane);
+    const down = at.top - pane.scrollTop;
+    const along = at.left - pane.scrollLeft;
+    const r = el.getBoundingClientRect();
+    const by = [!inSpec && s.layout === "under" ? shiftFor(r.left - along, r.right - along, view.left, view.right) : 0,
+      shiftFor(r.top - down, r.bottom - down, view.top + over, view.bottom)];
+    if (!by[0] && !by[1]) return null;
+    s.going.delete(pane);
+    return {
+      pane, from: [pane.scrollLeft, pane.scrollTop],
+      to: [between(0, at.left + by[0], pane.scrollWidth - pane.clientWidth), between(0, at.top + by[1], pane.scrollHeight - pane.clientHeight)],
+    };
+  }
+
+  // Pressed: what waited for it shows, its text typed when it came with it.
+  function clickBeat(s, beat) {
+    const a = s.acting;
+    const waited = waitsOf(beat);
+    for (const el of waited) reveal(s, el);
+    if (a.el) {
+      a.ringAt = { x: a.x, y: a.y };
+      a.ringFor = 0;
+      if (waited.some((el) => el.contains(a.el))) startTyping(s, a.el);
+    }
+    if (!s.staged.typing) showPartBadge(s, beat.part);
+  }
+
+  // The cursor as it is now: on its way, a little off the straight line, to where its target is at
+  // this frame, whatever else scrolled, its pane scrolling along; smaller as it presses; and under the
+  // letter being typed.
+  function drawActor(s, ms) {
+    const a = s.acting;
+    const t = a.lasts ? Math.min(1, a.spent / a.lasts) : 1;
+    let size = 1;
+    if (a.phase === "glide" && a.el) {
+      if (!a.el.isConnected) a.el = a.beats[a.at].target() || a.el;
+      const along = 1 - (1 - t) ** 3;
+      if (a.way) [a.way.pane.scrollLeft, a.way.pane.scrollTop] = [0, 1].map((i) => a.way.from[i] + (a.way.to[i] - a.way.from[i]) * along);
+      if (shown(a.el)) a.to = landing(a);
+      const dx = a.to.x - a.from.x;
+      const dy = a.to.y - a.from.y;
+      const far = Math.hypot(dx, dy);
+      const bow = far ? (Math.min(14, far * 0.08) * 4 * along * (1 - along)) / far : 0;
+      a.x = a.from.x + dx * along + dy * bow;
+      a.y = a.from.y + dy * along - dx * bow;
+    } else if (a.phase === "click") {
+      size = 1 - 0.12 * Math.sin(Math.PI * t);
+    } else if (a.phase === "type" && s.staged.typing) {
+      const { letters, said, caret } = s.staged.typing;
+      const text = letters.slice(0, Math.floor(letters.length * t)).join("");
+      if (said.textContent !== text) said.textContent = text;
+      placeTyping(s);
+      const r = caret.getBoundingClientRect();
+      const near = 1 - Math.exp(-ms / 30);
+      a.x += (r.right + 8 - a.x) * near;
+      a.y += (r.bottom + 1 - a.y) * near;
+    }
+    a.cursor.style.transform = `translate3d(${a.x}px, ${a.y}px, 0) scale(${size})`;
+    a.cursor.style.opacity = a.phase === "leave" ? String(1 - t) : "";
+    const ring = Math.min(1, a.ringFor / RING_MS);
+    a.ring.hidden = ring === 1;
+    if (ring < 1) {
+      a.ring.style.transform = `translate3d(${a.ringAt.x}px, ${a.ringAt.y}px, 0) scale(${0.4 + 0.9 * ring})`;
+      a.ring.style.opacity = String(0.6 * (1 - ring));
+    }
+  }
+
+  // ----- a text, typed -----
+
+  // How a text is typed: { box, look, letters, hint, kind }, box: the element it stands in; look: the
+  // one whose letters it has; hint: whether it is a field's. null for what just shows: a list, a part
+  // with parts or controls in it, a text with more than one place.
+  const TYPED_IN = /^(text|search|email|tel|url|password|number)$/;
+  const isInline = (el) => getComputedStyle(el).display.startsWith("inline");
+  const onlyKid = (el) => (el.childElementCount === 1 && !Array.from(el.childNodes).some((node) => node.nodeType === 3 && node.data.trim()) ? el.firstElementChild : null);
+  function typingOf(el) {
+    const typed = (box, look, text, hint, kind) => (text ? { box, look, letters: lettersIn(text), hint, kind } : null);
+    if (el.localName === "input") {
+      if (!TYPED_IN.test(el.type)) return null;
+      const value = el.type === "password" ? "•".repeat(Array.from(el.value).length) : el.value;
+      return typed(el, el, value || el.placeholder, !value, "line");
+    }
+    if (el.localName === "textarea") return typed(el, el, el.value || el.placeholder, !el.value, "lines");
+    if (el.localName === "select") return typed(el, el, saysOf(el), false, "line");
+    const text = flat(el.innerText);
+    if (!text || el.matches("ul, ol, table, .wf-list") || el.querySelector("[data-n], input, select, textarea, button, img, svg, table, ul, ol, br")) return null;
+    let box = el;
+    for (let kid = onlyKid(box); kid && !isInline(kid); kid = onlyKid(box)) box = kid;
+    if (Array.from(box.querySelectorAll("*")).some((kid) => shown(kid) && !isInline(kid))) return null;
+    if (/flex|grid/.test(getComputedStyle(box).display) && box.childElementCount && !onlyKid(box)) return null;
+    // One that runs on in its line, broken over two or more, has the box of the block it fills.
+    while (isInline(box) && box.getClientRects().length > 1 && flat(box.parentElement.innerText) === text) box = box.parentElement;
+    if (isInline(box) && box.getClientRects().length > 1) return null;
+    let look = box;
+    for (let kid = onlyKid(look); kid; kid = onlyKid(look)) look = kid;
+    return typed(box, look, text, false, "text");
+  }
+
+  // Types it in a copy over it, which has its place, its letters and its lines: in the badges' layer
+  // for the wireframe, so it is as large as that shows and scrolls with it (inLayer), and in the spec
+  // for its texts. The text itself is clear meanwhile.
+  const LOOKS = ["fontFamily", "fontSize", "fontStyle", "fontWeight", "fontStretch", "fontVariantNumeric", "letterSpacing", "wordSpacing", "lineHeight"];
+  const SETS = ["textAlign", "textIndent", "wordBreak", "overflowWrap", "whiteSpace"];
+  function startTyping(s, el) {
+    const how = typingOf(el);
+    if (!how) return;
+    const { box, look, letters, hint, kind } = how;
+    const said = h("span");
+    const caret = h("span", { class: "fm-actor-caret" });
+    const line = h("span", { class: "fm-actor-line" }, said, caret);
+    const copy = h("div", { class: "fm-actor-type", "aria-hidden": "true" }, line);
+    const style = getComputedStyle(box);
+    const letter = getComputedStyle(look);
+    for (const name of LOOKS) copy.style[name] = letter[name];
+    for (const name of SETS) copy.style[name] = style[name];
+    for (const side of ["Top", "Right", "Bottom", "Left"]) copy.style[`padding${side}`] = `${parseFloat(style[`padding${side}`]) + parseFloat(style[`border${side}Width`])}px`;
+    copy.style.color = hint ? getComputedStyle(box, "::placeholder").color : letter.color;
+    if (!hint && letter.textDecorationLine !== "none") said.style.textDecoration = letter.textDecoration;
+    const isRow = kind === "text" && /flex/.test(style.display) && /^row/.test(style.flexDirection);
+    const isCentred = kind === "line" || box.localName === "button" || isInline(box);
+    copy.style.alignItems = isRow ? style.alignItems : isCentred ? "center" : "flex-start";
+    if (isRow) { copy.style.justifyContent = style.justifyContent; line.style.flex = "0 1 auto"; }
+    if (kind === "line" || (kind === "text" && isOneLine(box))) copy.style.whiteSpace = "pre"; // no rounding breaks it
+    if (kind === "lines") copy.style.whiteSpace = "pre-wrap";
+    s.staged.typing = { el: box, copy, said, caret, letters, tall: isInline(box) && box.localName !== "button" && kind === "text" };
+    box.classList.add(TYPING);
+    (s.root && s.root.contains(box) ? s.layer : s.spec).append(copy);
+    placeTyping(s);
+  }
+
+  function isOneLine(el) {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const rects = Array.from(range.getClientRects()).filter((r) => r.width && r.height);
+    return rects.length > 0 && Math.max(...rects.map((r) => r.bottom)) - Math.min(...rects.map((r) => r.top)) < 1.6 * rects[0].height;
+  }
+
+  // The copy where its text is now.
+  function placeTyping(s) {
+    const { el, copy, tall } = s.staged.typing;
+    const r = el.getBoundingClientRect();
+    let at = null;
+    if (copy.parentElement === s.spec) {
+      const base = s.spec.getBoundingClientRect();
+      at = { left: r.left - base.left - s.spec.clientLeft + s.spec.scrollLeft, top: r.top - base.top - s.spec.clientTop + s.spec.scrollTop, width: r.width, height: r.height };
+    } else at = inLayer(s, s.layer.getBoundingClientRect())(r);
+    for (const side of ["left", "top", "width", "height"]) copy.style[side] = `${at[side]}px`;
+    if (tall) copy.style.lineHeight = `${at.height}px`; // a text in a line is as tall as its letters
+  }
+
+  function endTyping(s) {
+    const { typing } = s.staged;
+    if (!typing) return;
+    s.staged.typing = null;
+    typing.copy.remove();
+    unmark(typing.el, TYPING);
+    if (s.root && s === current) paintSamples(s);
+  }
+
+  // ---------- Replay: the steps the spec went through (serve.mjs), one after another ----------
+
+  // serve.mjs keeps each step the spec went through since it started, as the manifest it told the pages
+  // then. Once there are two, a button beside Watch shows them in turn (openReplay), each as the spec
+  // was then (replayFrames), in place of the spec as it is now, which is put back as it ends
+  // (exitReplay). No file of a step before is asked for until that button is pressed.
+  let replay = null;      // while it shows: { frames, at, playing, speed, saved, deferred }, and its clock's { raf, spent, rested, lasts, acted, over } (timeReplay); saved: what it took the place of (putBack), deferred: the last { watch } that came meanwhile
+  let replayOpens = false; // its frames are on their way
+  let stepCount = 0;      // how many steps there are, as far as the page knows
+  const REPLAY_MS = 1200; // a step's least, at a speed of 1
+  const REPLAY_REST = 300; // and what it stays for once all of it is drawn
+  const REPLAY_SPEEDS = [1, 2, 0.5];
+  const REPLAY_SPEED = "fermata-replay-speed"; // sessionStorage: the one picked in this tab
+
+  // ----- its button, and its bar -----
+
+  function countSteps() {
+    fetch(`${watchState.url}?steps=1`, { cache: "no-store" })
+      .then((reply) => (reply.ok ? reply.json() : null))
+      .then((body) => { if (body && Array.isArray(body.steps)) seeSteps(body.steps.length); })
+      .catch(() => { /* counted as the page is told of another */ });
+  }
+
+  function seeSteps(count) {
+    if (count <= stepCount) return;
+    stepCount = count;
+    if (!replay) drawReplay();
+  }
+
+  // After Watch on the line at the top: the button, once there are two steps to show, or in a replay its
+  // bar.
+  function replayControl() {
+    if (!watchState || (!replay && stepCount < 2)) return null;
+    const button = (name, says, text, press, props) => {
+      const el = h("button", { type: "button", class: `fm-replay-${name}`, title: says, "aria-label": says, text, ...props });
+      el.addEventListener("click", () => keepFocus(press));
+      return el;
+    };
+    if (!replay) return button("open", T.replay, "▶", openReplay);
+    const { at, frames, playing, speed } = replay;
+    return h("div", { class: "fm-replay-bar", role: "group", "aria-label": T.replay },
+      button("play", playing ? T.pause : T.play, playing ? "⏸" : "▶", playReplay),
+      // Not disabled at either end, which would take the keyboard's focus away.
+      button("prev", T.prevStep, "‹", () => stepReplay(-1), { "aria-disabled": String(at <= 0) }),
+      h("span", { class: "fm-replay-step", text: `${at + 1}/${frames.length}` }),
+      button("next", T.nextStep, "›", () => stepReplay(1), { "aria-disabled": String(at >= frames.length - 1) }),
+      button("speed", T.speed, `${speed}×`, speedReplay),
+      button("close", T.close, "×", closeReplay));
+  }
+
+  // Draws it again, when the line it is on isn't.
+  function drawReplay() {
+    const watch = topLine() && topLine().querySelector(".fm-watch-btn");
+    if (!watch) return;
+    keepFocus(() => {
+      const old = topLine().querySelector(".fm-replay-open, .fm-replay-bar");
+      if (old) old.remove();
+      watch.after(...[replayControl()].filter(Boolean));
+    });
+  }
+
+  // ----- its frames -----
+
+  // The steps the server has, as frames to show: each { title, flows, entries, versions, versionsData,
+  // snapshots, screens, hashes, focus }, flows, versions and hashes (by screen) being the hashes of the
+  // files what they hold came from. A file that couldn't run leaves what was there before, as it does as
+  // it is written (takeWatch), and a step that changes nothing then is none. focus: { screen, n }, the
+  // screen that is new or says otherwise, the first of more, and its first part that does, when it alone
+  // changed; null with none. null when the server doesn't answer.
+  async function replayFrames() {
+    let steps = [];
+    try {
+      const reply = await fetch(`${watchState.url}?steps=1`, { cache: "no-store" });
+      if (reply.ok) ({ steps } = await reply.json());
+    } catch (err) { return null; }
+    steps = steps.filter((step) => step.runtime === watchState.runtime).map(manifestOf);
+    await loadWatched(steps.flatMap(filesIn));
+    // A screen whose id serve.mjs can't say is in none of them, and stays as index.html loaded it.
+    const others = Array.from(liveScreens).filter(([id]) => !NOTE_SCREEN.test(id));
+    const frames = [];
+    let was = { title: "", flows: null, entries: null, versions: null, versionsData: null, snapshots: new Map(), screens: new Map(), hashes: new Map() };
+    for (const step of steps) {
+      // The server let one of its files go meanwhile, and the step with it.
+      if (filesIn(step).map(([name, hash]) => fileKey(name, hash)).some((key) => !watchedFiles.has(key) && !watchFailed.has(key))) continue;
+      const flows = watchedFiles.get(fileKey("flows.js", step.flows));
+      const versions = watchedFiles.get(fileKey("versions.js", step.versions));
+      const now = { ...was, title: step.title || was.title, screens: new Map(), hashes: new Map(), focus: null };
+      if (flows || !step.flows) Object.assign(now, { flows: step.flows, entries: flows ? flows.list : null });
+      if (versions || !step.versions) Object.assign(now, { versions: step.versions, versionsData: versions ? versions.meta : null, snapshots: versions ? versions.snapshots : new Map() });
+      for (const [id, hash] of step.screens) {
+        const def = watchedFiles.get(fileKey(fileOf(id), hash));
+        if (!def && !was.screens.has(id)) continue;
+        now.screens.set(id, def || was.screens.get(id));
+        now.hashes.set(id, def ? hash : was.hashes.get(id));
+      }
+      now.screens = new Map([...inOrder(now.screens, step.order), ...others]);
+      const last = frames[frames.length - 1];
+      const changed = Array.from(now.screens.keys()).filter((id) => !last || !last.screens.has(id)
+        || (last.hashes.get(id) !== now.hashes.get(id) && !sameDef(last.screens.get(id), now.screens.get(id))));
+      was = now;
+      if (last && !changed.length && ["title", "flows", "versions"].every((key) => last[key] === now[key])
+        && Array.from(last.screens.keys()).join() === Array.from(now.screens.keys()).join()) continue;
+      if (last && changed.length) {
+        const [screen] = changed;
+        const alone = changed.length === 1 && Array.from(last.screens.keys()).every((id) => now.screens.has(id));
+        now.focus = { screen, n: alone ? changedPart(last.screens.get(screen), now.screens.get(screen)) : null };
+      }
+      frames.push(now);
+    }
+    return frames;
+  }
+
+  // ----- playing -----
+
+  function openReplay() {
+    if (replay || replayOpens) return;
+    replayOpens = true;
+    queueWatch(async () => {
+      try {
+        const frames = await replayFrames();
+        if (!frames || reloading) return;
+        stepCount = frames.length;
+        if (frames.length < 2) drawReplay(); // nothing to show after all
+        else startReplay(frames);
+      } finally {
+        replayOpens = false;
+      }
+    });
+  }
+
+  // What the user is at on the spec as it is now ends, as another screen would end it, and what the
+  // replay takes the place of is kept: what was on the page, where it was scrolled and read, and what
+  // the steps are put in place of.
+  function startReplay(frames) {
+    clearTimeout(watchTimer);
+    closeMore();
+    hideTip();
+    if (editing) finishEdit(false);
+    if (island) closeIsland(true);
+    if (adding) setAdding(false);
+    keepFlow();
+    const saved = {
+      screens: new Map(liveScreens), entries: liveEntries, versionsData, snapshots: new Map(snapshots),
+      atVersion, live, folded, lastScreen, entryIndex, featureIndex, watchPending,
+      view: current ? { kind: "screen", id: current.id, state: current.state, pick: current.pick, readAt: current.readAt, at: scrolledAt(current) }
+        : { kind: overview ? "overview" : flowPage ? "flow" : "blank", x: window.scrollX, y: window.scrollY },
+    };
+    let speed = 1;
+    try { speed = Number(sessionStorage.getItem(REPLAY_SPEED)); } catch (err) { /* as at first */ }
+    live = false;
+    lastActAt = 0; // what the screens do from now on is their own doing, until the user presses something
+    replay = { frames, at: 0, playing: true, speed: REPLAY_SPEEDS.includes(speed) ? speed : 1, raf: 0, saved, deferred: null };
+    const pressed = document.activeElement && document.activeElement.matches(".fm-replay-open");
+    showStep(0);
+    if (pressed) topLine().querySelector(".fm-replay-play").focus({ preventScroll: true });
+  }
+
+  // A step on the page: on the screen it changed, the part that did standing out, as Watch shows it; the
+  // first, on the screen the next one changes, or on what the user was on; one that changed no screen,
+  // on what shows. Played, the cursor draws what it changed; the first, and one the user steps to
+  // (manual), show whole. The last over, it stops, and its bar stays.
+  function showStep(i, manual) {
+    const { frames, saved: { view } } = replay;
+    const { screens: defs, entries: list, versionsData: meta, snapshots: kept, focus } = frames[i];
+    const texts = textsOn(current);
+    replay.at = i;
+    refill(liveScreens, defs);
+    refill(snapshots, kept);
+    liveEntries = list;
+    versionsData = meta;
+    putVersion(null);
+    if (current) current.pick = null;
+
+    const open = (id) => { pickFlow(id, true); syncNav(); render(id); };
+    const next = i === 0 && frames[1].focus ? frames[1].focus.screen : null;
+    if (!screens.size) { syncNav(); showBlank(); }
+    else if (focus) {
+      open(focus.screen);
+      if (focus.n != null) spotlight(current, focus.n);
+    } else if (i === 0 && view.kind === "flow") { syncNav(); showFlow(); }
+    else if (i === 0 && view.kind === "overview") { syncNav(); showOverview(); }
+    else if (i === 0) open([next, view.id].find((id) => id != null && screens.has(id)) || firstId());
+    else if (flowPage) { syncNav(); showFlow(); }
+    else if (overview) { syncNav(); showOverview(); }
+    else if (current && screens.has(current.id)) { syncNav(); render(current.id, current.state); }
+    else open(firstId());
+    keepInView(topLine(), topLine().querySelector(".fm-replay-bar")); // the line is drawn anew, the current screen's place in view
+    const acted = Boolean(i > 0 && !manual && replay.playing && current && actOnScreen(current, frames[i - 1].screens.get(current.id) || null, texts));
+    Object.assign(replay, { spent: 0, rested: 0, lasts: REPLAY_MS * (i === 0 ? 0.6 : 1), acted, over: Boolean(manual) && i === frames.length - 1 }); // the first has the least to see
+    timeReplay();
+  }
+
+  // The step's clock, while it plays: it draws what the step changed (advance), then lets it rest, and
+  // goes on to the next, or stops at the last. Paused, all of it stays as it stands, and played again it
+  // goes on from there; the speed counts from the next frame on. While the user presses something, the
+  // next step waits until they let go, so the press ends on what it began on.
+  function timeReplay() {
+    cancelAnimationFrame(replay.raf);
+    if (!replay.playing) return;
+    const mine = replay;
+    let at = performance.now();
+    const tick = (now) => {
+      if (replay !== mine) return;
+      const ms = sinceFrame(at, now) * replay.speed;
+      at = now;
+      replay.spent += ms;
+      if (!(current && current.acting)) replay.rested += ms;
+      else advance(current, ms);
+      const isOver = !(current && current.acting) && replay.spent >= replay.lasts && (!replay.acted || replay.rested >= REPLAY_REST);
+      if (!isOver || isPressing()) { replay.raf = requestAnimationFrame(tick); return; }
+      if (replay.at < replay.frames.length - 1) { keepFocus(() => showStep(replay.at + 1)); return; }
+      replay.playing = false;
+      replay.over = true;
+      drawReplay();
+    };
+    replay.raf = requestAnimationFrame(tick);
+  }
+
+  // Play or pause; once the last step is over, from the first again.
+  function playReplay() {
+    replay.playing = !replay.playing;
+    if (replay.playing && replay.over) { showStep(0); return; }
+    timeReplay();
+    drawReplay();
+  }
+
+  // A step on or back, which pauses it, and shows whole; at either end, the one there does.
+  function stepReplay(by) {
+    replay.playing = false;
+    cancelAnimationFrame(replay.raf);
+    if (replay.frames[replay.at + by]) { showStep(replay.at + by, true); return; }
+    if (current) finishActing(current);
+    replay.over = replay.at === replay.frames.length - 1;
+    drawReplay();
+  }
+
+  function speedReplay() {
+    replay.speed = REPLAY_SPEEDS[(REPLAY_SPEEDS.indexOf(replay.speed) + 1) % REPLAY_SPEEDS.length];
+    try { sessionStorage.setItem(REPLAY_SPEED, String(replay.speed)); } catch (err) { /* 1 again after a reload */ }
+    drawReplay();
+  }
+
+  // ----- back to the spec as it is now -----
+
+  // The spec as it was when the replay began in place of its steps; the caller draws it.
+  function putBack(saved) {
+    refill(liveScreens, saved.screens);
+    refill(snapshots, saved.snapshots);
+    ({ entries: liveEntries, versionsData, live, folded, lastScreen } = saved);
+    putVersion(saved.atVersion);
+    ({ entryIndex, featureIndex } = saved);
+  }
+
+  // Ends the replay, in its turn (queueWatch): what it took the place of is on the page again, then what
+  // was written meanwhile, as Watch shows it; then `act`. moving: the user goes somewhere, and Watch is
+  // off before it could take them elsewhere.
+  function leaveReplay(act, moving) {
+    queueWatch(() => exitReplay(act, moving));
+  }
+  async function exitReplay(act, moving) {
+    if (!replay) return;
+    const { raf, saved, deferred } = replay;
+    cancelAnimationFrame(raf);
+    replay = null;
+    keepFocus(() => {
+      putBack(saved);
+      syncNav();
+      showSaved(saved);
+    });
+    setWatch(watchOn && !moving, saved.watchPending);
+    if (deferred) await takeWatch(deferred);
+    if (act) keepFocus(act);
+    showWatched(false);
+  }
+
+  // What was on the page, drawn again where it was scrolled and read.
+  function showSaved({ view, entryIndex: entry, featureIndex: feature }) {
+    if (view.kind === "flow") showFlow();
+    else if (view.kind === "overview") showOverview();
+    else if (!screens.size) showBlank();
+    else {
+      const id = defOf(view.id) ? view.id : firstId();
+      render(id, view.state);
+      if (id !== view.id) setAddress(hashFor(id), false);
+      else {
+        pick(current, view.pick);
+        scrollBack(current, view.at);
+        current.readAt = view.readAt;
+        readOn(current);
+      }
+    }
+    if (view.kind === "flow" || view.kind === "overview") window.scrollTo(view.x, view.y);
+    // A screen that opens picks an entry page and a feature that have it: these are the user's.
+    if (entries && (entryIndex !== entry || featureIndex !== feature)) {
+      entryIndex = entry;
+      featureIndex = feature;
+      buildFlows();
+    }
+  }
+
+  // Closed: the focus goes back to the button that opened it, and Watch to what was written meanwhile.
+  function closeReplay() {
+    leaveReplay(() => {
+      const button = topLine() && topLine().querySelector(".fm-replay-open");
+      if (button) button.focus({ preventScroll: true });
+    });
+    lastActAt = 0;
+  }
+
+  // Whether the spec has a screen by now, whichever step is on the page.
+  const isWritten = (id) => replay.saved.screens.has(id) || Boolean(replay.deferred && replay.deferred.screens[id]);
+
+  // To a screen in the spec as it is now; where the page was, when that has it no more.
+  function leaveFor(id) {
+    leaveReplay(() => { if (defOf(id)) { pauseWatch(); go(id); } }, isWritten(id));
+  }
+
+  // Where something pressed in a step goes (WAYS_ON), told by what it says, as what stands there in the
+  // spec as it is now may be another: a screen by its id, an entry page and a feature by their names,
+  // else by its address.
+  function leaveBy(way) {
+    const says = way.textContent;
+    const id = way.matches(".fm-way-id") ? says : way.getAttribute("data-screen");
+    if (id) { leaveFor(id); return; }
+    if (way.matches(".fm-entry, .fm-feature")) {
+      const isFeature = way.matches(".fm-feature");
+      const page = isFeature ? entries[entryIndex].name : says;
+      leaveReplay(() => {
+        const i = (entries || []).findIndex(({ name, features }) => name === page && (!isFeature || features.some((feature) => feature.name === says)));
+        if (i < 0) return;
+        if (isFeature && i !== entryIndex) { entryIndex = i; buildFlows(); }
+        Array.from(document.querySelectorAll(isFeature ? ".fm-feature" : ".fm-entry")).find((el) => el.textContent === says).click();
+      }, true);
+      return;
+    }
+    const all = way.matches(".fm-flow-all");
+    const hash = all ? FLOW_VIEW : way.getAttribute("href");
+    leaveReplay(() => {
+      setAddress(hash, true);
+      followAddress();
+      if (all && flowPage && !flowAll) scopeFlow(null);
+    }, true);
+  }
+
+  // serve.mjs has this spec at another address now, or beside another app: the page goes there. What
+  // isn't sent is kept in this browser by address, so with any the page stays at its own, where the
+  // same server answers, and only loads again.
+  function moveTo(address, lastId) {
+    if (!/^http:\/\/(localhost|127\.0\.0\.1):\d{1,5}\/$/.test(address)) return;
+    if (editing) finishEdit(false);
+    if (address === `${location.origin}/` || readDrafts().length || island || adding || typed.size) { reloadForNotes(lastId); return; }
+    reloading = true;
+    location.replace(`${address}${location.hash}`);
   }
 
   // ---------- notes: the user's changes to the table's texts, and memos, for the agent ----------
@@ -3635,7 +5930,7 @@
   let sent = [];          // the notes serve.mjs keeps: sent, and not done yet
   let readThrough = null; // the id of the last note the agent read (serve.mjs --notes, --wait); null while the server doesn't say
   let marks = { drafts: new Map(), sent: new Map() }; // the notes by place
-  let editing = null;     // { el, before } while the user changes a text
+  let editing = null;     // { el, before, from } while the user changes a text; from: what the spec said there as they began
   let caretAt = null;     // { el, offset }: where a press in a text shown a sentence a line landed
   let bar = null;         // the bar at the window's bottom, while there are notes
   let sending = false;
@@ -3841,7 +6136,7 @@
     markLines(el.closest(".fm-split"));
     el.classList.toggle("is-noted", Boolean(note));
     el.classList.toggle("is-sent", Boolean(sentNote));
-    if (note) el.title = spec;
+    if (note && spec !== null) el.title = spec;
     else el.removeAttribute("title");
     if (sentNote) {
       el.removeAttribute("contenteditable");
@@ -3904,10 +6199,10 @@
   }
 
   // The current screen's spec drawn again with the notes as they are now, where it was read,
-  // unless a text in it is being changed.
+  // unless a text in it is being changed, or the screen is about to be drawn again itself.
   function refreshSpec() {
     const s = current;
-    if (!s || !s.spec || editing) return;
+    if (!s || !s.spec || editing || watchDirty === 2) return;
     hideTip();
     const spec = renderSpec(s.id, s.def);
     keepReading(s);
@@ -3921,12 +6216,14 @@
     markPick(s);
     readOn(s);
     markStuck(s);
+    restage(s);
     showReading(s, true);
   }
 
   // The questions of the whole spec that take an answer on this page, each as its place and
   // whether it is to be answered before building (risky), in the spec's order: by screen, its own
-  // and its own outcomes' first, then by part, a part's own before its outcomes'.
+  // and its own outcomes' first, then by part, a part's own before its outcomes'. In look mode with
+  // `&marks`, where none does, all of them, for the marks of their numbers; none of the version before.
   function questionPlaces() {
     const list = [];
     const add = (value, at) => {
@@ -3941,10 +6238,11 @@
         if (o && isNamed(o)) add(o.unsure, (more) => at(Object.assign({ outcome: o.id }, more)));
       }
     };
-    for (const [id, def] of screens) {
-      addOwn(def, (more) => notePlace(id, null, more));
+    const placeIn = MARKS ? (screen, part, more) => Object.assign({ screen, part }, more) : notePlace;
+    for (const [id, def] of BEFORE ? [] : screens) {
+      addOwn(def, (more) => placeIn(id, null, more));
       const items = def.items || {};
-      for (const n of sortedKeys(items)) addOwn(items[n] || {}, (more) => notePlace(id, n, more));
+      for (const n of sortedKeys(items)) addOwn(items[n] || {}, (more) => placeIn(id, n, more));
     }
     return list;
   }
@@ -3955,8 +6253,8 @@
   // The questions with no answer yet, of those that take one on this page (questionPlaces): the
   // screens with one of their own (screens), and by screen the numbers of the parts with one on
   // themselves or an outcome (parts), each "risky" when one of them is to be answered before
-  // building, else "open". Kept until the notes or the screens change; none in look mode, where no
-  // question takes an answer.
+  // building, else "open". Kept until the notes or the screens change; none in look mode without
+  // `&marks`, where no question takes an answer.
   let openCache = null;
   function openQuestions() {
     if (!openCache) {
@@ -4052,11 +6350,12 @@
 
   // ----- changing a text -----
 
-  // Ends a change: Esc (cancel) puts back the text it had. A changed text becomes the note;
-  // emptied, or the same as the spec's, it takes the note out. An answer
+  // Ends a change: Esc (cancel) puts back the text it had. A changed text becomes the note, from what
+  // the spec said as the change began, though it may say something else by now (Watch);
+  // emptied, or the same as the spec's, then or now, it takes the note out. An answer
   // written takes the place of a choice picked; emptied, it takes the answer out.
   function finishEdit(cancel) {
-    const { el, before } = editing;
+    const { el, before, from } = editing;
     editing = null;
     if (cancel) el.textContent = before;
     const place = places.get(el);
@@ -4071,8 +6370,7 @@
     }
     if (el.textContent !== before) {
       const text = tidyText(el.textContent);
-      const spec = textAt(place);
-      setDraft(place, text && text !== tidyText(spec) ? { from: spec, to: text } : null);
+      setDraft(place, text && ![from, textAt(place)].some((spec) => spec !== null && tidyText(spec) === text) ? { from, to: text } : null);
     }
     if (el.isConnected) drawEdit(el);
   }
@@ -4171,11 +6469,12 @@
       const el = event.target;
       if (!(el instanceof Element) || !el.classList.contains("fm-edit") || !el.isContentEditable || !places.has(el)) return;
       if (editing && editing.el !== el) finishEdit(false);
+      const from = el.classList.contains("is-noted") ? el.title : el.textContent;
       if (el.firstElementChild) {
         el.textContent = el.textContent;
         if (caretAt && caretAt.el === el && caretAt.offset != null) putCaret(el, caretAt.offset);
       }
-      editing = { el, before: el.textContent };
+      editing = { el, before: el.textContent, from };
     });
     document.addEventListener("focusout", (event) => { if (editing && event.target === editing.el) finishEdit(false); });
     document.addEventListener("keydown", (event) => {
@@ -4358,6 +6657,8 @@
   // serve.mjs --done: the agent is done with the notes, and the spec may have changed. A text
   // being changed is kept first.
   function reloadForNotes(lastId) {
+    reloading = true;
+    if (replay) putBack(replay.saved); // what keepIsland goes by
     if (editing) finishEdit(false);
     try { sessionStorage.setItem(RELOADED, lastId || ""); } catch (err) { /* it may show the last --show's screen */ }
     keepIsland();
@@ -5208,7 +7509,7 @@
   const PRESS = LOOK ? readPress(location.search) : null;
   if (PRESS) document.documentElement.classList.add("fm-walk");
   // `&max=5000`: the most of the page's height look.mjs shoots, so a place is read on that image.
-  const MAX_HEIGHT = Number(new URLSearchParams(location.search).get("max")) || Infinity;
+  const MAX_HEIGHT = Number(PARAMS.get("max")) || Infinity;
   let toasted = null; // the toast of the press under way, as one line
 
   function readPress(search) {
@@ -5405,11 +7706,15 @@
     const lang = document.documentElement.lang;
     T = /^ko\b/i.test(lang) ? LABELS.ko : /^zh\b/i.test(lang) ? LABELS.zh : LABELS.en;
     if (versionsData) useVersion(versionsData.current.version);
+    if (BEFORE) useBefore();
     // Only serve.mjs adds these meta tags; look mode doesn't use them.
     const appMeta = metaContent("fermata-app");
     if (!LOOK && /^https?:\/\/[^/\s]/i.test(appMeta)) app = appMeta.replace(/\/+$/, "");
     const events = metaContent("fermata-events");
-    if (!LOOK && /^\/(?!\/)/.test(events) && /^https?:$/.test(location.protocol) && typeof EventSource === "function") follow(events);
+    if (!LOOK && /^\/(?!\/)/.test(events) && /^https?:$/.test(location.protocol) && typeof EventSource === "function") {
+      startWatch();
+      follow(events);
+    }
     if (NOTES_ON) startNotes(events);
     if (!LOOK) {
       listenForPicks();
@@ -5417,13 +7722,29 @@
       listenForReading();
       listenForScroll();
       listenForOverview();
+      listenForMore();
+      listenForFlow();
     }
     syncNav();
+    if (firstId() == null && watchState) showBlank();
+    if ((firstId() == null && !LOOK) || current) return;
+    openAddress();
+    if (NOTES_ON) restoreIsland();
+    if (PRESS && current) walk(PRESS);
+    if (watchPending) showWatched(false);
+  }
+
+  // What the address names: the overview, the flow page, or a screen in a state of it; else the first screen. Look
+  // mode shows no other screen in place of one it doesn't have: it says a height of 0, for look.mjs.
+  function openAddress() {
     const first = firstId();
-    if (first == null || current) return;
     const wanted = readHash();
     if (atOverview()) {
       showOverview();
+    } else if (atFlow()) {
+      showFlow();
+    } else if (LOOK && !defOf(wanted.id || first)) {
+      document.documentElement.setAttribute("data-fm-height", "0");
     } else if (defOf(wanted.id)) {
       render(wanted.id, wanted.state);
       tidyAddress(wanted.id, wanted.state);
@@ -5432,21 +7753,27 @@
       // An unknown #id would make Back land on nothing: point the address at the first screen.
       if (wanted.id) setAddress(hashFor(first), false);
     }
-    if (NOTES_ON) restoreIsland();
-    if (PRESS) walk(PRESS);
   }
 
-  // Tabs, Back/Forward and hand-typed addresses. No #id means the first screen; #/ the overview.
+  // Tabs, Back/Forward and hand-typed addresses. No #id means the first screen; #/ the overview; #/flow the flow page.
+  // Where the page isn't already, the user goes on their own, and Watch is off: the page sets the
+  // address and shows what it names at once.
   window.addEventListener("hashchange", () => {
     if (!ready) return;
-    if (atOverview()) { if (!overview && screens.size) showOverview(); return; }
+    if (replay) leaveReplay(followAddress, true);
+    else followAddress();
+  });
+  function followAddress() {
+    if (atOverview()) { if (!overview && screens.size) { pauseWatch(); showOverview(); } return; }
+    if (atFlow()) { if (!flowPage && screens.size) { pauseWatch(); showFlow(); } return; }
     const wanted = readHash();
     const id = wanted.id || firstId();
     if (!defOf(id)) return;
+    if (!current || current.id !== id) pauseWatch();
     const state = stateOf(defOf(id), wanted.state);
     if (!current || current.id !== id || current.state !== state) render(id, state);
     tidyAddress(id, wanted.state);
-  });
+  }
 
   window.addEventListener("resize", () => { hideTip(); if (current) current.schedule(); });
   // Printed, a desktop's wireframe is at its own size (fermata.css shows it smaller on screen
@@ -5454,6 +7781,7 @@
   // screen again.
   window.addEventListener("beforeprint", () => {
     printing = true;
+    if (current) finishActing(current);
     if (!current || !current.root) return;
     cancelFrame(current.raf);
     placeBadges(current);
@@ -5467,18 +7795,30 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else setTimeout(start);
 
+  // What the spec's files call. Those loaded while the page is open (loadWatched) call it too, and what
+  // each gives is put aside by its script.
+  const staged = () => (document.currentScript && stagingByScript.get(document.currentScript)) || null;
   window.fermata = {
     screen(id, def) {
+      const box = staged();
+      if (box) { box.screens.set(fileOf(id), def || {}); return; }
       liveScreens.set(String(id), def || {});
       openCache = null;
       if (!ready) return;
       if (versionsData) useVersion(atVersion);
       syncNav();
       if (overview) showOverview();
+      else if (flowPage) showFlow();
       else if (!current) render(String(id));
     },
     // Loaded from flows.js, before the screens. A later call replaces the earlier one.
     flows(list) {
+      const box = staged();
+      if (box) {
+        const read = readFlows(list);
+        box.flows = read || (Array.isArray(list) && !list.length) ? { list: read } : null;
+        return;
+      }
       liveEntries = readFlows(list);
       if (!atLatest()) return;
       entries = liveEntries;
@@ -5489,19 +7829,23 @@
     },
     // Loaded from versions.js, which version.mjs writes, after flows.js and before the screens: the
     // versions of the spec, and, for each kept, what its flows.js and screens' files call in place of
-    // this (`{ const fermata = v; … }`). Look mode shows the spec as it is now.
+    // this (`{ const fermata = v; … }`). Look mode shows the spec as it is now, and keeps none of them
+    // but with `&marks`.
     versions(meta) {
-      if (!LOOK) versionsData = readVersions(meta);
+      const box = staged();
+      if (box) box.versions = readVersions(meta);
+      else if (!LOOK || MARKS) versionsData = readVersions(meta);
     },
     _snapshot(version) {
       const kept = { list: null, screens: new Map() };
-      if (!LOOK) snapshots.set(version, kept);
+      const all = (staged() || { snapshots }).snapshots;
+      if (!LOOK || MARKS) all.set(version, kept);
       return {
         screen(id, def) { kept.screens.set(String(id), def || {}); },
         flows(list) { kept.list = list; },
         // Screens as an earlier version kept has them.
         reuse(from, ids) {
-          const { screens: earlier } = snapshots.get(from) || { screens: new Map() };
+          const { screens: earlier } = all.get(from) || { screens: new Map() };
           for (const id of ids) if (earlier.has(id)) kept.screens.set(id, earlier.get(id));
         },
       };

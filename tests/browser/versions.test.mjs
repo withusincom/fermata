@@ -319,16 +319,23 @@ describe("the spec's versions on the page", { skip: SKIP, timeout: 180000 }, () 
       const here = line.querySelector(".fm-here").getBoundingClientRect();
       return {
         kids: [...line.children].map((el) => el.className.split(" ")[0]), height: line.getBoundingClientRect().height,
+        // From the flow page's link to the first thing at the right end, and from the last that shows there to the line's.
+        gaps: (() => {
+          const shown = [...line.children].filter((el) => getComputedStyle(el).visibility === "visible").map((el) => el.getBoundingClientRect());
+          return [Math.round(shown[2].left - shown[1].right), Math.round(here.right - shown.at(-1).right)];
+        })(),
+        entries: [...document.querySelectorAll(".fm-entry")].every((el) => el.parentElement === document.querySelector(".fm-flows .fm-entry-list")),
         right: Math.round(line.getBoundingClientRect().right - parseFloat(getComputedStyle(line).paddingRight) - here.right),
       };
     })()`);
     await fresh();
     assert.deepEqual(await colorKey(), [added, changed, removed, unbuilt, planned]);
     const full = await bar();
-    assert.deepEqual([full.kids, full.right], [["fm-doc", "fm-ver-bar", "fm-key", "fm-doc-rule", "fm-entry", "fm-here"], 0]);
+    assert.deepEqual([full.kids, full.right, full.gaps[0] > 100, full.gaps[1], full.entries], [["fm-doc", "fm-flow-link", "fm-key", "fm-ver-bar", "fm-here"], 0, true, 0, true]);
     assert.equal(await tab.eval(`document.querySelector(".fm-key").getAttribute("aria-hidden")`), "true");
-    // S-02 has no color of its own, only its cards; S-03 was taken out, and S-04 added.
-    for (const [id, want] of [["S-02", [added, changed, removed]], ["S-03", [changed, removed]], ["S-04", [added, changed, removed, unbuilt]]]) {
+    // S-02 has no color of its own, only its cards, S-01 and S-03; S-03 was taken out; and S-04,
+    // added, has S-01 before it and never led to S-03.
+    for (const [id, want] of [["S-02", [changed, removed]], ["S-03", [changed, removed]], ["S-04", [added, changed, unbuilt]]]) {
       await tab.eval(`location.hash = ${q(`#${id}`)}`);
       await placed(id);
       assert.deepEqual(await colorKey(), want, id);
@@ -363,7 +370,7 @@ describe("the spec's versions on the page", { skip: SKIP, timeout: 180000 }, () 
       await click(".fm-diff-btn");
       assert.equal(await count(".fm-key"), 0);
       const plain = await bar();
-      assert.deepEqual([plain.kids, plain.height, plain.right], [["fm-doc", "fm-ver-bar", "fm-doc-rule", "fm-entry", "fm-here"], full.height, 0], "the line as high without it");
+      assert.deepEqual([plain.kids, plain.height, plain.right, plain.gaps[0] > 100, plain.gaps[1]], [["fm-doc", "fm-flow-link", "fm-ver-bar", "fm-here"], full.height, 0, true, 0], "the line as high without it");
       await click(".fm-doc");
       await tab.until(`document.querySelector(".fm-overview")`);
       assert.equal(await count(".fm-key, .fm-ov-dot"), 0);
@@ -803,7 +810,7 @@ describe("the spec's versions on the page", { skip: SKIP, timeout: 180000 }, () 
   });
 });
 
-// Served: serve.mjs --show, and the app beside the spec (Live). S-01 is in the app, in both versions.
+// Served: serve.mjs --show, and the app beside the spec (App). S-01 is in the app, in both versions.
 describe("the spec's versions on the page serve.mjs serves", { skip: SKIP, timeout: 120000 }, () => {
   let p;
   let app;
@@ -833,7 +840,7 @@ describe("the spec's versions on the page serve.mjs serves", { skip: SKIP, timeo
     p?.remove();
   });
 
-  test("Live is of the spec as it is now alone: picked there, a version kept before shows its wireframe, with no switch, and it is Live again after", async () => {
+  test("App is of the spec as it is now alone: picked there, a version kept before shows its wireframe, with no switch, and it is App again after", async () => {
     const live = () => tab.eval(`[document.querySelectorAll(".fm-switch").length, document.querySelector(".fm-stage").classList.contains("is-live"), document.querySelectorAll("iframe").length]`);
     await tab.goto(`${server.address}#S-01`);
     await placed("S-01");

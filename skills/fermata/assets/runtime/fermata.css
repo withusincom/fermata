@@ -15,7 +15,8 @@
    dashed.
    Amber marks the part being read, on the wireframe, its badge and its row: where the reader is, not
    a state of the spec, so what the colors stand for (fm-key) leaves it out.
-   A dotted underline in a wireframe (wf-sample) marks a sample value: made-up data, not the app's.
+   Letters shaded, with a dotted underline, in a wireframe (wf-sample) mark a sample value: made-up
+   data, not the app's.
    The wireframe parts' sizes and grays follow Figma's Simple Design System (github.com/figma/sds,
    MIT). */
 
@@ -72,20 +73,18 @@ body {
   padding: 0 max(32px, calc((100% - var(--fm-max)) / 2 + 32px));
   background: var(--fm-bg);
 }
-/* The entry pages' line, above the header of the selected one's panel, set in as the panel is
-   (on screen, it stays at the window's top: below). */
-.fm-entries { margin: 0 max(32px, calc((100% - var(--fm-max)) / 2 + 32px)); }
+.fm-flows { padding-top: 10px; } /* from the line over it */
 .fm-tabs { position: sticky; top: 0; z-index: 10; gap: 4px; border-bottom: 1px solid var(--fm-line); }
 .fm-tabs,
 .fm-entries,
+.fm-entry-list,
 .fm-features {
   display: flex;
   overflow-x: auto;
   white-space: nowrap;
   scrollbar-width: thin;
 }
-.fm-tab,
-.fm-entry {
+.fm-tab {
   flex: none;
   padding: 12px 10px 10px;
   border: 0;
@@ -97,45 +96,69 @@ body {
   text-decoration: none;
   cursor: pointer;
 }
-.fm-entry { font-size: 14px; }
-:is(.fm-tab, .fm-entry):hover { color: var(--fm-ink); }
-:is(.fm-tab, .fm-entry).is-current { border-bottom-color: var(--fm-ink); color: var(--fm-ink); font-weight: 700; }
+.fm-tab:hover { color: var(--fm-ink); }
+.fm-tab.is-current { border-bottom-color: var(--fm-ink); color: var(--fm-ink); font-weight: 700; }
 .fm-tab-id { margin-right: 2px; font-family: var(--fm-mono); font-size: 12px; }
-/* On the line, the spec's title first, its versions and what the colors stand for after it, and the
-   current screen last: on screen only (below). */
-.fm-doc, .fm-ver-bar, .fm-key, .fm-doc-rule, .fm-here { display: none; }
+/* On the line, at its left end the spec's title and the flow page, and at its right end what the
+   colors stand for, its versions, Watch, what replays its steps, and the current screen: on screen
+   only (below). */
+.fm-doc, .fm-flow-link, .fm-ver-bar, .fm-watch-btn, .fm-replay-open, .fm-replay-bar, .fm-key, .fm-doc-rule, .fm-here { display: none; }
 
-/* Entry pages as tabs on a line; the selected one's panel hangs from that line. */
-.fm-entries { padding-top: 4px; box-shadow: inset 0 -1px 0 var(--fm-line); }
-.fm-panel {
-  border: 1px solid var(--fm-line);
-  border-top: 0;
-  border-radius: 0 0 10px 10px;
-  background: var(--fm-paper);
+/* Under the line, one panel. */
+.fm-panel { border: 1px solid var(--fm-line); border-radius: 10px; background: var(--fm-paper); }
+
+/* Along its top the entry pages, and on the flow page all of them first: folder tabs on a band, the
+   selected one open into the panel under it, over the band's rule. */
+.fm-entry-list {
+  align-items: flex-end;
+  gap: 2px;
+  padding: 6px 8px 0;
+  border-radius: 9px 9px 0 0;
+  background: var(--fm-soft);
+  box-shadow: inset 0 -1px 0 var(--fm-line);
 }
-
-/* Its features, a step below: smaller tabs on a light band along the panel's top. */
-.fm-features { gap: 2px; padding: 0 12px; background: var(--fm-fill); box-shadow: inset 0 -1px 0 var(--fm-line); }
-.fm-feature {
+.fm-entry,
+.fm-flow-all {
   flex: none;
-  padding: 7px 8px 5px;
-  border: 0;
-  border-bottom: 2px solid transparent;
+  padding: 7px 14px 9px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 7px 7px 0 0;
   background: none;
   color: var(--fm-muted);
-  font: 500 12px/1.5 var(--fm-font);
+  font: 600 13.5px/1.35 var(--fm-font);
   cursor: pointer;
 }
-.fm-feature:hover { color: var(--fm-ink); }
-.fm-feature.is-current { border-bottom-color: var(--fm-ink); color: var(--fm-ink); font-weight: 700; }
+:is(.fm-entry, .fm-flow-all):hover { background: rgba(255, 255, 255, 0.45); color: var(--fm-ink); }
+:is(.fm-entry, .fm-flow-all).is-current { border-color: var(--fm-line); background: var(--fm-paper); color: var(--fm-ink); font-weight: 700; }
+
+/* In it the selected one's features, a step below: small capsules, the selected one in ink. */
+.fm-features { align-items: center; gap: 6px; padding: 7px 12px; border-bottom: 1px solid var(--fm-line); }
+.fm-features:empty { display: none; }
+.fm-feature {
+  flex: none;
+  height: 25px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--fm-fill);
+  color: var(--fm-muted);
+  font: 500 12px/23px var(--fm-font);
+  cursor: pointer;
+}
+.fm-feature:hover { border-color: var(--fm-line); color: var(--fm-ink); }
+.fm-feature.is-current { border-color: var(--fm-ink); background: var(--fm-ink); color: var(--fm-paper); font-weight: 600; }
 /* The selected feature's goal: a faint line under the features, over the cards. */
 .fm-goal { margin: 0; padding: 10px 14px 0; color: var(--fm-muted); font-size: 12px; line-height: 1.5; }
 
-/* The current screen between the screens before and after it: a column of cards on each side. */
+/* The current screen between the screens before and after it: a column of cards on each side, and
+   one arrow between. Printed, so, every card whole; on screen, as tall on every screen (below). */
 .fm-path { display: flex; align-items: center; gap: 12px; padding: 12px; overflow-x: auto; scrollbar-width: thin; }
 .fm-path:empty { display: none; }
+.fm-goal:has(+ .fm-path:empty) { padding-bottom: 10px; }
 .fm-col { display: flex; flex: 0 1 320px; flex-direction: column; gap: 8px; min-width: 230px; }
 .fm-path-arrow { flex: none; color: var(--fm-muted); font-size: 16px; line-height: 1; }
+.fm-path-lines, .fm-more-btn { display: none; }
 .fm-now,
 .fm-card {
   min-width: 0;
@@ -163,7 +186,7 @@ body {
    in its head (see the badges, below). */
 /* A screen that has a `want` or an `unbuilt`, is new, or that the version added or changed: a dot
    beside its id, in its card or tab. */
-:is(.fm-card, .fm-now, .fm-tab):is(.is-want, .is-unbuilt, .is-ver-add, .is-ver-mod) :is(.fm-card-id, .fm-tab-id)::after {
+:is(.fm-card, .fm-now, .fm-fn, .fm-tab):is(.is-want, .is-unbuilt, .is-ver-add, .is-ver-mod) :is(.fm-card-id, .fm-tab-id)::after {
   content: "";
   display: inline-block;
   width: 7px;
@@ -179,7 +202,7 @@ body {
 .fm-card-head > del { overflow: hidden; text-overflow: ellipsis; }
 .fm-card-head > .fm-tag { flex: none; margin: 0; }
 .fm-tab > .fm-tag { margin: 0 0 0 6px; }
-.fm-card.is-ver-del .fm-thumb { opacity: 0.45; }
+:is(.fm-card, .fm-fn).is-ver-del .fm-thumb { opacity: 0.45; }
 .fm-now-purpose,
 .fm-cue {
   display: -webkit-box;
@@ -214,7 +237,7 @@ body {
 }
 .fm-mini.is-desktop { width: 1024px; transform: scale(0.09375); }
 
-:where(.fm-tab, .fm-entry, .fm-feature, .fm-card, .fm-state, .fm-view, .fm-open, .fm-doc, .fm-ver-pick, .fm-diff-btn, .fm-zoom):focus-visible { outline: 2px solid var(--fm-muted); outline-offset: -2px; }
+:where(.fm-tab, .fm-entry, .fm-feature, .fm-card, .fm-more-btn, .fm-state, .fm-view, .fm-open, .fm-doc, .fm-flow-link, .fm-flow-all, .fm-flow-lines, .fm-ver-pick, .fm-diff-btn, .fm-watch-btn, .fm-replay-open, .fm-replay-bar > button, .fm-zoom):focus-visible { outline: 2px solid var(--fm-muted); outline-offset: -2px; }
 
 /* ---------- page ---------- */
 
@@ -257,7 +280,7 @@ body {
   .fm-page.is-under { flex-direction: column; flex-wrap: nowrap; align-items: center; }
   .fm-page.is-under .fm-spec { flex: none; width: min(var(--fm-device), 100%); max-width: none; }
   /* A desktop's wireframe smaller by --fm-zoom, laid out at its own width, its frame round it at
-     its own size; the app in Live the same; the badges' layer the same, so a badge stands where it
+     its own size; the app in App the same; the badges' layer the same, so a badge stands where it
      would on the wireframe at its own size (fermata.js, inLayer), as big as there, but at least
      16px across with an 11px number (--fm-up, --fm-up-text). */
   .fm-page.is-zoomed .fm-device.is-desktop { width: calc(1021px * var(--fm-zoom) + 3px); }
@@ -273,7 +296,7 @@ body {
   .fm-page.is-zoomed .fm-badge.is-open::before { transform: scale(var(--fm-up, 1)); transform-origin: 100% 0; }
 }
 
-/* ---------- the toolbar: Spec | Live (serve.mjs --app), then the states, above the device, and last
+/* ---------- the toolbar: Spec | App (serve.mjs --app), then the states, above the device, and last
    the button that adds a number ---------- */
 
 /* One row, as wide as the device, wrapping onto more lines. */
@@ -304,7 +327,7 @@ body {
 .fm-state:hover { border-color: var(--fm-muted); color: var(--fm-ink); }
 .fm-state.is-current { border-color: var(--fm-ink); background: var(--fm-paper); color: var(--fm-ink); font-weight: 700; }
 
-/* Spec | Live: Live shows the app in the device, in place of the states, and its address to open. */
+/* Spec | App: App shows the app in the device, in place of the states, and its address to open. */
 .fm-switch { display: flex; flex: none; border: 1px solid var(--fm-ink); border-radius: 13px; overflow: hidden; }
 .fm-view {
   height: 24px;
@@ -322,7 +345,8 @@ body {
 .fm-open:hover { color: var(--fm-ink); }
 /* Adding a number: a round button at the first row's right end, the states wrapping before it, as
    light as a state's; a "+" in a small dashed circle, as the number it adds is drawn. On, in ink.
-   Its room is kept on a screen that is to read only, where it isn't, so nothing moves between them. */
+   Its room is kept on a screen that is to read only, where it isn't, so nothing moves between them;
+   only a desktop's Expand button (below) takes it. */
 .fm-tools { position: relative; min-height: 26px; padding-right: 34px; }
 .fm-add {
   display: inline-flex;
@@ -385,6 +409,8 @@ body {
   background: var(--fm-soft);
 }
 .fm-device.is-desktop { width: 1024px; border-radius: 10px; border-top-width: 18px; }
+/* No screen written yet (fermata.js, Watch): where the first will be, dashed. */
+.fm-device.is-empty { height: 640px; border-color: var(--fm-muted); border-style: dashed; background: none; }
 
 /* The screen, whose parts take their sizes and grays from these: a phone's at SDS's medium size,
    a desktop's at its small one. Paddings and gaps are multiples of 4. */
@@ -594,6 +620,30 @@ body {
   /* Its first line over the paper: what scrolls under it must not show. */
   html:not(.fm-look) .fm-row.is-reading:not(.is-picked, .is-ver-add, .is-ver-del, .fm-row-del) > .fm-row-head { background: linear-gradient(rgba(250, 196, 0, 0.07), rgba(250, 196, 0, 0.07)) var(--fm-paper); }
 }
+
+/* ---------- the cursor that draws what changed (fermata.js, actOnScreen) ---------- */
+
+/* What waits for its turn is only clear: it keeps its place, and a press on it lands on it. A text
+   being typed is clear under its copy. */
+.fm-stage-wait { opacity: 0 !important; }
+.fm-stage-typing, .fm-stage-typing * { color: transparent !important; text-decoration-color: transparent !important; }
+.fm-stage-typing::placeholder, .fm-stage-typing *::placeholder { color: transparent !important; }
+
+/* Over the page, under what opens over it: the cursor by its tip, and the ring a press leaves. */
+.fm-actor { position: fixed; inset: 0; z-index: 35; overflow: hidden; pointer-events: none; }
+.fm-actor-cursor, .fm-actor-ring { position: absolute; top: 0; left: 0; will-change: transform; }
+.fm-actor-cursor { width: 20px; height: 20px; margin: -2px 0 0 -3px; transform-origin: 3px 2px; }
+.fm-actor-cursor svg { display: block; overflow: visible; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.35)); }
+.fm-actor-cursor path { fill: var(--fm-ink); stroke: #fff; stroke-width: 1.5px; stroke-linejoin: round; }
+.fm-actor-ring { width: 24px; height: 24px; margin: -12px 0 0 -12px; border: 2px solid var(--fm-ink); border-radius: 50%; }
+.fm-actor-ring[hidden] { display: none; }
+
+/* The copy of a text as it is typed, over it, its letters and its padding set by fermata.js. Its
+   caret takes no room, so a text that just fits doesn't break for it. */
+.fm-page.is-acting > .fm-spec { position: relative; }
+.fm-actor-type { display: flex; position: absolute; z-index: 2; overflow: hidden; pointer-events: none; }
+.fm-actor-line { flex: 1 1 auto; min-width: 0; }
+.fm-actor-caret { display: inline-block; width: 1.5px; height: 1em; margin: 0 -2.5px 0 1px; background: currentColor; vertical-align: -0.15em; }
 
 /* ---------- toast: fixed to the window; fermata.js places it when it shows ---------- */
 
@@ -886,7 +936,7 @@ span.fm-lines,
    built of a screen taken out is there yet: as ever. */
 .fm-row-del,
 .fm-line.is-ver-del,
-:is(.fm-row, .fm-oc, .fm-tab, .fm-card, .fm-now, .fm-ov-screen, .fm-ov-table tr).is-ver-del,
+:is(.fm-row, .fm-oc, .fm-tab, .fm-card, .fm-now, .fm-fn, .fm-ov-screen, .fm-ov-table tr).is-ver-del,
 .fm-own.is-ver-del > .fm-head,
 .fm-own.is-ver-del > .fm-desc > :not(.fm-note, .fm-del-more) { --fm-ink: var(--fm-del); --fm-text: var(--fm-del); --fm-muted: var(--fm-del); color: var(--fm-del); }
 .fm-line.is-ver-del,
@@ -1287,16 +1337,23 @@ textarea.wf-input {
   line-height: var(--wf-small-lh);
 }
 
-/* A sample value (a book's title, a date, a count): made-up data where the app shows its own, with
-   a gray dotted underline; pointed at, the page says so. On the same element a part's own gray wins
-   (secondary text's, the main button's, a disabled part's), and inside such a part it takes that. */
+/* A sample value (a book's title, a date, a count): made-up data where the app shows its own, its
+   letters shaded with a gray dotted underline; pointed at, the page says so. On the same element a
+   part's own gray wins (secondary text's, the main button's, a disabled part's), and inside such a
+   part it takes that. */
 :where(.wf-sample) { color: var(--wf-sample); }
 .wf-sample {
-  text-decoration: underline dotted 1px var(--wf-muted);
+  text-decoration: underline dotted 1.5px var(--wf-muted);
   text-underline-offset: 3px;
 }
 :is(.wf-meta, .wf-empty, .wf-area, .wf-rough, .wf-button.is-primary, :disabled) .wf-sample { color: inherit; }
 .wf-button.is-primary .wf-sample, .wf-button.is-primary.wf-sample { text-decoration-color: currentColor; }
+/* The shading, under the letters alone: highlights that fermata.js sets on them (paintSamples), so
+   nothing in the wireframe changes for it; light on the main button. export-page.js draws the same.
+   Printed with no backgrounds too, and the main button then keeps its own: its letters stay light. */
+::highlight(fm-sample) { background-color: rgba(0, 0, 0, 0.085); }
+::highlight(fm-sample-invert) { background-color: rgba(255, 255, 255, 0.22); }
+.wf-sample, .wf-button.is-primary:has(.wf-sample) { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 
 :where(.wf-input, .wf-select, .wf-button, .wf-link, .wf-toggle):focus-visible {
   outline: 2px solid var(--wf-muted);
@@ -1308,15 +1365,17 @@ textarea.wf-input {
 @media screen {
   /* Secondary text at 4.5:1 or more on paper, the page's ground, a want's box and a question's. */
   :root { --fm-muted: #6b6b6b; }
+  /* And on the entry pages' band, which is darker. */
+  :is(.fm-entry, .fm-flow-all):not(.is-current, :hover) { color: #616161; }
 
-  /* The line at the window's top: the screens' tabs, or the entry pages, whose line stays there as
-     the tabs do; the selected one's panel stays under it, or, where the window scrolls the page,
-     scrolls away under it. On it, the spec's title first, which opens the overview, its versions
-     (with versions.js) and a short rule after it; last, at its right end, the current screen's id
-     and name once its head has scrolled out of view (fermata.js, markHere). As tall as the line's
-     tabs. */
-  .fm-entries { position: sticky; top: 0; z-index: 10; margin: 0; padding: 4px max(32px, calc((100% - var(--fm-max)) / 2 + 32px)) 0; background: var(--fm-bg); }
-  .fm-doc {
+  /* The line at the window's top, which stays there; the entry pages' panel stays under it, or, where
+     the window scrolls the page, scrolls away under it. At its left end the spec's title, which
+     opens the overview, the flow page's link and, with no flows.js, a short rule and the screens'
+     tabs; at its right end what the colors stand for, its versions (with versions.js), Watch
+     (served by serve.mjs) and what replays its steps, and last the current screen's id and name
+     once its head has scrolled out of view (fermata.js, markHere). */
+  .fm-entries { position: sticky; top: 0; z-index: 10; padding: 4px max(32px, calc((100% - var(--fm-max)) / 2 + 32px)) 0; background: var(--fm-bg); box-shadow: inset 0 -1px 0 var(--fm-line); }
+  :is(.fm-doc, .fm-flow-link) {
     display: block;
     flex: none;
     padding: 12px 0 10px;
@@ -1325,15 +1384,27 @@ textarea.wf-input {
     font-weight: 600;
     text-decoration: none;
   }
-  .fm-tabs .fm-doc { font-size: 13px; }
-  .fm-doc:hover { text-decoration: underline; text-underline-offset: 3px; }
-  .fm-doc.is-current { border-bottom-color: var(--fm-ink); text-decoration: none; }
+  .fm-flow-link { color: var(--fm-muted); font-weight: 400; }
+  .fm-doc + .fm-flow-link { margin-left: 14px; }
+  .fm-tabs :is(.fm-doc, .fm-flow-link) { font-size: 13px; }
+  :is(.fm-doc, .fm-flow-link):hover { color: var(--fm-ink); text-decoration: underline; text-underline-offset: 3px; }
+  :is(.fm-doc, .fm-flow-link).is-current { border-bottom-color: var(--fm-ink); color: var(--fm-ink); font-weight: 600; text-decoration: none; }
+  /* The first thing at the right end takes the room between the two ends; where there is none and
+     the line scrolls sideways, the last at the left end stands 16px off it. Between the others, as
+     much on either line (the tabs' has a gap of its own). */
+  :is(.fm-entries, .fm-tabs) > :not(.fm-key, .fm-ver-bar, .fm-watch-btn, .fm-replay-open, .fm-replay-bar, .fm-here) + :is(.fm-key, .fm-ver-bar, .fm-watch-btn, .fm-replay-open, .fm-replay-bar, .fm-here),
+  :is(.fm-entries, .fm-tabs) > :is(.fm-key, .fm-ver-bar, .fm-watch-btn, .fm-replay-open, .fm-replay-bar, .fm-here):first-child { margin-left: auto; }
+  :is(.fm-entries, .fm-tabs) > :not(.fm-key, .fm-ver-bar, .fm-watch-btn, .fm-replay-open, .fm-replay-bar, .fm-here):has(+ :is(.fm-key, .fm-ver-bar, .fm-watch-btn, .fm-replay-open, .fm-replay-bar, .fm-here.is-on)) { margin-right: 16px; }
+  .fm-entries > .fm-key + :is(.fm-ver-bar, .fm-watch-btn) { margin-left: 12px; }
+  .fm-tabs > .fm-key + :is(.fm-ver-bar, .fm-watch-btn) { margin-left: 8px; }
+  .fm-entries > :is(.fm-ver-bar + .fm-watch-btn, .fm-watch-btn + :is(.fm-replay-open, .fm-replay-bar)) { margin-left: 6px; }
+  .fm-tabs > :is(.fm-ver-bar + .fm-watch-btn, .fm-watch-btn + :is(.fm-replay-open, .fm-replay-bar)) { margin-left: 2px; }
   /* The version on the page, to pick another, and whether what it changed shows, as the states'
      buttons over the device. */
   .fm-ver-bar { display: flex; flex: none; align-items: center; align-self: center; gap: 6px; }
-  .fm-doc + .fm-ver-bar { margin-left: 12px; }
   .fm-ver-pick,
-  .fm-diff-btn {
+  .fm-diff-btn,
+  .fm-watch-btn {
     height: 26px;
     margin: 0;
     padding: 0 10px;
@@ -1352,14 +1423,52 @@ textarea.wf-input {
     color: var(--fm-ink);
     font-variant-numeric: tabular-nums;
   }
-  :is(.fm-ver-pick, .fm-diff-btn):hover { border-color: var(--fm-muted); color: var(--fm-ink); }
-  .fm-diff-btn[aria-pressed="true"] { border-color: var(--fm-ink); background: var(--fm-paper); color: var(--fm-ink); font-weight: 700; }
+  :is(.fm-ver-pick, .fm-diff-btn, .fm-watch-btn):hover { border-color: var(--fm-muted); color: var(--fm-ink); }
+  :is(.fm-diff-btn, .fm-watch-btn)[aria-pressed="true"] { border-color: var(--fm-ink); background: var(--fm-paper); color: var(--fm-ink); font-weight: 700; }
+  /* Watch, a dot before it: filled while it is on, a ring while it isn't. In ink, for none of the
+     colors is its. */
+  .fm-watch-btn { display: flex; flex: none; align-items: center; align-self: center; gap: 6px; }
+  .fm-watch-btn::before { content: ""; width: 6px; height: 6px; border: 1px solid currentColor; border-radius: 50%; }
+  .fm-watch-btn[aria-pressed="true"]::before { background: currentColor; }
+  /* What replays the spec's steps, and while it does its bar, in ink as what is on is: play or pause, a
+     step back and on with which step it is between, how fast, and close. Each button as wide for any
+     sign it has, so none moves from under the pointer as it is pressed. */
+  .fm-replay-open,
+  .fm-replay-bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    align-self: center;
+    height: 26px;
+    margin: 0;
+    border: 1px solid var(--fm-line);
+    border-radius: 13px;
+  }
+  .fm-replay-bar { gap: 2px; padding: 0 4px; border-color: var(--fm-ink); background: var(--fm-paper); }
+  :is(.fm-replay-open, .fm-replay-bar > button) {
+    justify-content: center;
+    min-width: 24px;
+    background: none;
+    color: var(--fm-ink);
+    font: 600 12px/1 var(--fm-font);
+    font-variant-numeric: tabular-nums;
+    font-variant-emoji: text;
+    cursor: pointer;
+  }
+  .fm-replay-open { padding: 0 10px; color: var(--fm-muted); font-size: 10px; }
+  .fm-replay-open:hover { border-color: var(--fm-muted); color: var(--fm-ink); }
+  .fm-replay-bar > button { height: 22px; padding: 0 6px; border: 0; border-radius: 11px; }
+  .fm-replay-bar > .fm-replay-play { font-size: 10px; }
+  .fm-replay-bar > .fm-replay-speed { min-width: 38px; }
+  .fm-replay-bar > button:not([aria-disabled="true"]):hover { background: var(--fm-fill); }
+  .fm-replay-bar > [aria-disabled="true"] { opacity: 0.35; cursor: default; }
+  .fm-replay-step { padding: 0 4px; color: var(--fm-muted); font: 500 12px/1 var(--fm-font); font-variant-numeric: tabular-nums; }
   /* What the colors on the page stand for: a dot and its word each, that of what was taken out
      struck through as its texts are. */
-  .fm-key { display: flex; flex: none; align-items: center; align-self: center; gap: 10px; margin-left: 12px; color: var(--fm-muted); font-size: 12px; line-height: 16px; }
-  .fm-key:first-child { margin: 0 12px 0 0; }
+  .fm-key { display: flex; flex: none; align-items: center; align-self: center; gap: 10px; color: var(--fm-muted); font-size: 12px; line-height: 16px; }
   .fm-key-item.is-ver-del { color: var(--fm-del); text-decoration: line-through; }
   .fm-doc-rule { display: block; flex: none; align-self: center; width: 1px; height: 16px; margin: 0 6px 0 12px; background: var(--fm-line); }
+  .fm-doc-rule:not(:has(~ .fm-tab)) { display: none; } /* no screen after it yet */
   .fm-here {
     display: flex;
     flex: none;
@@ -1368,42 +1477,51 @@ textarea.wf-input {
     align-items: baseline;
     gap: 8px;
     max-width: 40%;
-    margin-left: auto;
-    padding: 12px 0 10px 24px;
+    padding: 12px 0 10px 16px;
     background: var(--fm-bg);
-    opacity: 0;
-    visibility: hidden;
     transition: opacity 0.15s, visibility 0.15s;
   }
-  .fm-here.is-on { opacity: 1; visibility: visible; }
-  /* Its ground over the entry pages' line drawn again, so the line runs on under it. */
+  /* While it doesn't show, it takes no room but its height, so what is before it is at the line's
+     right end, and the line stays as high. */
+  .fm-here:not(.is-on) { width: 0; padding-right: 0; padding-left: 0; overflow: hidden; opacity: 0; visibility: hidden; }
+  .fm-tabs > :is(.fm-key, .fm-ver-bar, .fm-watch-btn, .fm-replay-open, .fm-replay-bar) ~ .fm-here:not(.is-on) { margin-left: -4px; } /* the line's gap */
+  /* Its ground over the line's rule draws it again, so the rule runs on under it. */
   .fm-entries > .fm-here { box-shadow: inset 0 -1px 0 var(--fm-line); }
   .fm-here-id { flex: none; color: var(--fm-ink); font: 600 12px var(--fm-mono); }
   .fm-here-name { overflow: hidden; color: var(--fm-ink); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-  /* The overview has the line only. */
-  .fm-at-overview .fm-flows { display: none; }
+  /* The overview has the line only, and the flow page the entry pages too, to pick what it shows: a
+     band with no panel under it, the one picked a raised button. */
+  .fm-at-overview .fm-flows, .fm-at-flow :is(.fm-features, .fm-goal, .fm-path) { display: none; }
+  .fm-at-flow .fm-entry-list { padding: 6px 8px; border-radius: 9px; box-shadow: none; }
+  .fm-at-flow :is(.fm-entry, .fm-flow-all) { padding: 6px 13px; border: 1px solid transparent; border-radius: 7px; }
+  .fm-at-flow :is(.fm-entry, .fm-flow-all).is-current { border-color: var(--fm-line); }
 
-  /* A desktop's wireframe shown smaller: how much of its size it shows, before the button that
-     adds a number; pressed, the wireframe at its own size above the spec, and back. */
+  /* A desktop's wireframe shown smaller: a button, as the states', before the one that adds a
+     number; pressed, the wireframe at its own size above the spec, and back. */
   .fm-zoom {
     display: inline-flex;
     position: absolute;
     top: 0;
-    right: 34px;
+    right: 32px;
     align-items: center;
+    gap: 5px;
     height: 26px;
-    padding: 0 8px;
-    border: 0;
+    padding: 0 10px;
+    border: 1px solid var(--fm-line);
     border-radius: 13px;
     background: none;
     color: var(--fm-muted);
-    font: 500 12px var(--fm-font);
-    font-variant-numeric: tabular-nums;
+    font: 500 12px/1 var(--fm-font);
     cursor: pointer;
   }
+  .fm-zoom > svg { flex: none; }
   .fm-zoom[hidden], .fm-stage.is-live .fm-zoom { display: none; }
-  .fm-zoom:hover { background: var(--fm-fill); color: var(--fm-ink); }
-  .fm-tools:has(> .fm-zoom:not([hidden])) { padding-right: 84px; }
+  .fm-zoom:hover { border-color: var(--fm-muted); color: var(--fm-ink); }
+  .fm-zoom[aria-pressed="true"] { border-color: var(--fm-ink); background: var(--fm-paper); color: var(--fm-ink); font-weight: 700; }
+  /* Its room in the states' first row, for its longest word; at the row's end where there is no +. */
+  .fm-tools:has(> .fm-zoom:not([hidden])) { padding-right: 132px; }
+  .fm-tools:not(:has(> .fm-add)) > .fm-zoom { right: 0; }
+  .fm-tools:has(> .fm-zoom:not([hidden])):not(:has(> .fm-add)) { padding-right: 100px; }
 
   /* The spec: its column at most 760px wide, its text 14px on lines of 22px, a list's lines 2px
      apart; a line's full stop at its end gone (fermata.js, linesOf), so the lines read alike. The
@@ -1639,33 +1757,270 @@ del.fm-ov-part { color: var(--fm-del); }
 .fm-ov-table .fm-ov-n { padding-left: 16px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .fm-ov-ver { color: var(--fm-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-/* Narrow: the cards before, the current screen and the cards after, one under another. */
-@media (max-width: 720px) {
+/* ---------- the cards before and after the current screen, on screen ---------- */
+
+/* Printed on narrow paper: the cards before, the current screen and the cards after, one under
+   another. */
+@media print and (max-width: 720px) {
   .fm-path { flex-direction: column; align-items: stretch; }
   .fm-col, .fm-now { flex: none; min-width: 0; }
   .fm-path-arrow { align-self: center; transform: rotate(90deg); }
 }
 
+@media screen {
+  .fm-more-btn {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    padding: 0 10px;
+    border: 1px solid var(--fm-line);
+    border-radius: 8px;
+    background: var(--fm-fill);
+    color: var(--fm-text);
+    font: 600 12px/1 var(--fm-font);
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+  }
+  .fm-more-btn:is(:hover, [aria-expanded="true"]) { border-color: var(--fm-muted); color: var(--fm-ink); }
+
+  /* All the cards of a side, over the page under the button that opened it (fermata.js, openMore). */
+  .fm-more-pop {
+    display: flex;
+    position: fixed;
+    z-index: 40; /* over all else */
+    flex-direction: column;
+    gap: 6px;
+    width: min(320px, calc(100vw - 24px));
+    max-height: min(360px, calc(100vh - 24px));
+    padding: 8px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    border: 1px solid var(--fm-line);
+    border-radius: 12px;
+    background: var(--fm-paper);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.16);
+  }
+  .fm-more-pop > .fm-card { flex: none; }
+  .fm-more-pop .fm-cue { display: block; }
+}
+
+/* As tall on every screen, however many lead here or on from here: one card whole; two or three in
+   its height, a line or two each, with no preview; of more, two and how many more (fermata.js,
+   cardsOf). A card's height is a preview's, 66px, and its padding and borders. The lines from each to
+   the current screen say which are side by side, dashed where no move joins them. */
+@media screen and (min-width: 721px) and (min-height: 680px) {
+  .fm-col, .fm-now { height: 84px; }
+  .fm-col { flex: 0 1 280px; justify-content: center; gap: 0; min-width: 220px; }
+  .fm-col > .fm-card { flex: 0 0 auto; height: 84px; }
+  .fm-col > .is-over { display: none; }
+  .fm-path-one { display: none; }
+  .fm-path-lines { display: block; fill: none; stroke: #9a9a9a; stroke-linecap: round; stroke-width: 1.5; }
+  .fm-path-lines > .is-unwired { stroke-dasharray: 3 4; }
+  .fm-path-lines > .is-ver-del { stroke: var(--fm-del); }
+
+  .fm-col:not([data-count="1"]) > .fm-card { padding: 0 10px; }
+  .fm-col:not([data-count="1"]) .fm-thumb { display: none; }
+  .fm-col:not([data-count="1"]) .fm-card-text { width: 100%; }
+  .fm-col[data-count="2"] { gap: 6px; }
+  .fm-col[data-count="2"] > .fm-card { height: 39px; }
+  .fm-col[data-count="2"] .fm-card-text { gap: 0; }
+  .fm-col[data-count="2"] .fm-card-head { line-height: 18px; }
+  .fm-col[data-count="2"] .fm-cue { font-size: 11px; line-height: 16px; -webkit-line-clamp: 1; }
+  .fm-col:is([data-count="3"], [data-count="4+"]) { gap: 3px; }
+  .fm-col:is([data-count="3"], [data-count="4+"]) > :is(.fm-card, .fm-more-btn) { height: 26px; border-radius: 6px; }
+  .fm-col:is([data-count="3"], [data-count="4+"]) .fm-card-text { flex-direction: row; align-items: center; gap: 8px; }
+  .fm-col:is([data-count="3"], [data-count="4+"]) .fm-card-head { flex: 1 1 auto; font-size: 12px; line-height: 24px; }
+  .fm-col:is([data-count="3"], [data-count="4+"]) .fm-cue { display: block; flex: 0 1 auto; max-width: 50%; font-size: 11px; line-height: 24px; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+/* A narrow or a low window: the menus lower, one card a side, its id and name on one line, beside
+   it how many more, and no goal over them. The row scrolls sideways. */
+@media screen and (max-width: 720px), screen and (max-height: 679px) {
+  .fm-goal:not(:has(+ .fm-path:empty)), .fm-path :is(.fm-thumb, .fm-cue, .fm-now-purpose) { display: none; }
+  .fm-path { padding: 8px 12px; }
+  .fm-col { flex: none; flex-direction: row; gap: 6px; min-width: 0; }
+  .fm-now, .fm-col > .fm-card { flex: none; min-width: 0; max-width: 220px; padding: 3px 10px; }
+  .fm-now .fm-card-head { font-size: 13px; }
+  .fm-col > :is(.is-over, .is-compact-over) { display: none; }
+  .fm-more-btn { padding: 0 8px; }
+}
+
+/* ---------- the flow page (#/flow) ---------- */
+
+/* As large as what it holds, the window scrolling it both ways, the line at the top staying, and the
+   entry pages under it as it scrolls sideways. */
+@media screen {
+  .fm-at-flow body { width: max-content; min-width: 100%; }
+  .fm-at-flow body > :is(.fm-entries, .fm-tabs, .fm-flows) { left: 0; width: 100vw; padding-right: var(--fm-side); padding-left: var(--fm-side); }
+  .fm-at-flow body > .fm-flows { position: sticky; }
+  .fm-at-flow { --fm-side: max(32px, calc((100vw - var(--fm-max)) / 2 + 32px)); }
+}
+.fm-flow-page { padding: 24px var(--fm-side, 32px) 64px; }
+.fm-flow-map { position: relative; }
+.fm-flow-lane { position: absolute; right: 0; left: 0; height: 24px; }
+.fm-flow-lane > h2 { position: sticky; left: 32px; width: max-content; margin: 0; color: var(--fm-ink); font-size: 14px; font-weight: 700; line-height: 20px; }
+/* Screens of one address, in one frame. */
+.fm-flow-route { position: absolute; border: 1px solid var(--fm-line); border-radius: 14px; background: var(--fm-soft); opacity: 0.6; }
+
+/* A screen: a card's preview, and beside it its id over its name. One with no preview is lower, a
+   screen of another entry page faint; one that isn't written yet, or a skeleton, dashed. */
+.fm-fn {
+  display: flex;
+  position: absolute;
+  z-index: 1;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border: 1px solid var(--fm-line);
+  border-radius: 8px;
+  background: var(--fm-paper);
+  color: var(--fm-text);
+  font-size: 13px;
+  line-height: 18px;
+  text-decoration: none;
+  transition: opacity 0.12s;
+}
+a.fm-fn:is(:hover, :focus-visible) { z-index: 4; border-color: var(--fm-ink); outline: none; }
+a.fm-fn:focus-visible { box-shadow: 0 0 0 2px var(--fm-muted); }
+.fm-fn.is-pill { padding: 0 12px; border-radius: 20px; }
+.fm-fn.is-ext { background: var(--fm-bg); }
+.fm-fn:is(.is-rough, .is-missing) { border-style: dashed; }
+.fm-fn.is-missing { background: none; color: var(--fm-muted); }
+.fm-fn.is-last { border-color: var(--fm-ink); box-shadow: 0 0 0 1px var(--fm-ink); }
+.fm-fn-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.fm-fn-id { display: flex; flex: none; align-items: center; gap: 6px; white-space: nowrap; }
+.fm-fn-id > .fm-tag { margin: 0; }
+.fm-fn-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--fm-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.fm-fn.is-pill .fm-fn-text { flex: 1 1 auto; flex-direction: row; align-items: center; gap: 6px; }
+.fm-fn.is-pill .fm-fn-name { display: block; white-space: nowrap; text-overflow: ellipsis; }
+
+/* Right beside it, a tag for each type of outcome it has, as in the spec, on a ground that hides what
+   runs under it: where each stands goes by these heights and gaps (fermata.js, TAGS). */
+.fm-fn-tags {
+  display: flex;
+  position: absolute;
+  z-index: 2;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  transform: translateY(-50%);
+  transition: opacity 0.12s;
+}
+.fm-fn-tag {
+  height: 18px;
+  margin: 0;
+  padding: 0 6px;
+  background: var(--fm-paper);
+  line-height: 16px;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity 0.12s;
+}
+.fm-fn-tags.is-dense { gap: 2px; }
+.fm-fn-tags.is-dense > .fm-fn-tag { height: 15px; padding: 0 5px; font-size: 10px; line-height: 13px; }
+.fm-fn-tag:is(:hover, :focus-visible) { outline: 2px solid var(--fm-ink); outline-offset: 1px; }
+
+/* An edge: a move a line with a full arrowhead, one that goes back as well; two screens no move
+   joins yet, dashed, its arrowhead open. The screen's own outcomes, and the shared parts' moves, show
+   only as one of their screens stands out; those that aren't a screen's next step (is-more), then or
+   with every line shown. */
+.fm-flow-svg { position: absolute; inset: 0; overflow: visible; fill: none; stroke: #a3a3a3; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.5; }
+.fm-fe { transition: opacity 0.12s; }
+.fm-fe-head { fill: #a3a3a3; }
+.fm-fe-hit { stroke: transparent; stroke-width: 14; pointer-events: stroke; }
+.fm-fe:is(.is-listed, .is-redirect) .fm-fe-line { stroke-dasharray: 5 4; }
+.fm-fe:is(.is-listed, .is-redirect) .fm-fe-head { fill: none; }
+.fm-fe.is-ver-del { stroke: var(--fm-del); }
+.fm-fe.is-ver-del .fm-fe-head { fill: var(--fm-del); }
+.fm-fe.is-quiet:not(.is-on),
+.fm-flow-page:not(.is-all-lines) .fm-fe.is-more:not(.is-on) { display: none; }
+.fm-fe.is-on { stroke: var(--fm-ink); }
+.fm-fe.is-on:not(.is-listed, .is-redirect) .fm-fe-head { fill: var(--fm-ink); }
+.fm-fe.is-redirect.is-on { stroke: var(--fm-muted); }
+.fm-fe.is-ver-del.is-on { stroke: var(--fm-del); }
+
+/* The numbers of the parts that move along it, on its line, as it stands out, with their `when`, or
+   with every line shown. */
+.fm-fe-cues { display: flex; position: absolute; z-index: 2; gap: 2px; transform: translate(-50%, -50%); }
+.fm-fe-cue { display: flex; align-items: center; gap: 4px; color: var(--fm-ink); font-size: 12px; line-height: 16px; text-decoration: none; white-space: nowrap; }
+.fm-fe-cue .fm-cue-n { margin: 0; box-shadow: inset 0 0 0 1px #a3a3a3, 0 0 0 2px var(--fm-bg); background: var(--fm-paper); color: var(--fm-muted); }
+.fm-fe-cue:is(:hover, :focus-visible) .fm-cue-n, .fm-fe-cues.is-on .fm-cue-n { box-shadow: none; background: var(--fm-ink); color: var(--fm-paper); }
+.fm-fe-when, .fm-fe-cues:not(.is-on) > .is-same { display: none; }
+.fm-fe-cues.is-tucked:not(.is-near, .is-on),
+.fm-flow-page:not(.is-all-lines) .fm-fe-cues:not(.is-on) { visibility: hidden; }
+.fm-fe-cues.is-on { z-index: 3; flex-direction: column; }
+.fm-fe-cues.is-on:is(:hover, :focus-within) { z-index: 5; } /* over another that has no room beside it */
+.fm-fe-cues.is-right { transform: translate(max(-50%, calc(0px - var(--near))), -50%); } /* right of the card pointed at, and no nearer */
+.fm-fe-cues.is-left { transform: translate(min(-50%, calc(var(--near) - 100%)), -50%); }
+.fm-fe-cues.is-on > .fm-fe-cue { max-width: 140px; padding: 2px 8px 2px 3px; border: 1px solid var(--fm-line); border-radius: 11px; background: var(--fm-paper); }
+.fm-fe-cues.is-on > .fm-fe-cue:is(:hover, :focus-visible) { max-width: none; border-color: var(--fm-ink); outline: none; }
+.fm-fe-cues.is-on .fm-fe-when { display: block; overflow: hidden; text-overflow: ellipsis; }
+.fm-fe-cues.is-on .fm-fe-when:first-child { padding-left: 5px; }
+
+.fm-flow-page.is-tracing :is(.fm-fn, .fm-fn-tags):not(.is-on) { opacity: 0.35; }
+.fm-fn-tags.is-typed > .fm-fn-tag:not(.is-on) { opacity: 0.4; } /* the others beside the one pointed at */
+.fm-flow-page.is-tracing .fm-fe:not(.is-on) { opacity: 0.25; }
+.fm-flow-page.is-tracing .fm-fe-cues:not(.is-on) { visibility: hidden; }
+
+/* The button that shows every line: at the right end of the entry pages, or, with none, of a line over
+   the screens. */
+.fm-flow-tools { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.fm-flow-lines {
+  flex: none;
+  align-self: center;
+  height: 26px;
+  margin-left: auto;
+  padding: 0 10px;
+  border: 1px solid var(--fm-line);
+  border-radius: 13px;
+  background: var(--fm-paper);
+  color: var(--fm-muted);
+  font: 500 12px/1 var(--fm-font);
+  cursor: pointer;
+}
+.fm-entry-list > :is(.fm-entry, .fm-flow-all):has(+ .fm-flow-lines) { margin-right: 12px; }
+.fm-flow-lines:hover { border-color: var(--fm-muted); color: var(--fm-ink); }
+.fm-flow-lines[aria-pressed="true"] { border-color: var(--fm-ink); background: var(--fm-paper); color: var(--fm-ink); font-weight: 700; }
+
 @media (max-width: 640px) {
-  .fm-tabs, .fm-flows { padding: 0 16px; }
+  .fm-tabs { padding: 0 16px; }
+  .fm-flows { padding: 8px 16px 0; }
   .fm-page { gap: 32px; padding: 16px 16px 48px; }
   .fm-row { --fm-row-x: 10px; }
+}
+@media (max-height: 679px) { .fm-flows { padding-top: 6px; } }
+/* Lower still, the menus closer, which leaves the device 120px or more over the spec under it. */
+@media screen and (max-height: 599px) {
+  .fm-entries { padding-top: 0; }
+  .fm-flows, .fm-entry-list { padding-top: 4px; }
+  .fm-entry { padding: 4px 12px 5px; }
+  .fm-features { padding: 4px 12px; }
+  .fm-path { padding: 5px 12px; }
 }
 
 /* ---------- panes: on screen, in a window 480px high or more ---------- */
 
 /* The page is as tall as the window: the menus stay at its top, and under them the device and the
    spec each scroll in a pane of its own (a unit with no screen: the page), what is at a pane's end
-   scrolling clear of the talk box and the bar (--fm-island, fermata.js). Neither the overview nor
-   look mode, each as tall as what it holds. */
+   scrolling clear of the talk box and the bar (--fm-island, fermata.js). Not the overview, the flow
+   page nor look mode, each as tall as what it holds. */
 .fm-island-grip { display: none; }
 @media screen and (min-height: 480px) {
-  html:not(.fm-look, .fm-at-overview) body { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+  html:not(.fm-look, .fm-at-overview, .fm-at-flow) body { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
   body > :is(.fm-tabs, .fm-entries, .fm-flows) { flex: none; }
-  /* The cards on one row, however many lead here or on from here, so the menus stay as low as that:
-     the row scrolls sideways, and the current screen stays in it, on the row's ground. */
-  .fm-col { flex: 0 1 auto; flex-direction: row; min-width: min-content; }
-  .fm-col > .fm-card { flex: 0 1 320px; min-width: 230px; }
+  /* Where the cards' row scrolls sideways, the current screen stays in it, on the row's ground. */
   .fm-now { position: sticky; right: 0; left: 0; z-index: 1; box-shadow: 0 0 0 12px var(--fm-paper); }
 
   html:not(.fm-look) body > .fm-page { flex: 1 1 auto; min-height: 0; padding-top: 0; padding-bottom: 0; overflow: hidden; }
@@ -1702,6 +2057,11 @@ del.fm-ov-part { color: var(--fm-del); }
   /* A unit with no screen: the page scrolls, from anywhere on it. */
   html:not(.fm-look) body > .fm-page.is-none { max-width: none; overflow: hidden auto; overscroll-behavior: contain; scroll-padding-bottom: var(--fm-island, 0px); scrollbar-gutter: stable; scrollbar-width: thin; }
   .fm-page.is-none .fm-spec { --fm-stick: 0px; padding-bottom: max(64px, var(--fm-island, 0px)); }
+
+  /* No screen yet: the empty device whole, in a lower window too. */
+  html:not(.fm-look) body > .fm-page.is-empty { padding: 24px 32px; }
+  .fm-page.is-empty .fm-stage { height: 100%; }
+  .fm-page.is-empty .fm-device { height: min(640px, 100%); }
 
   /* The spec under the device: an island at the window's bottom, clear of its sides, and all of the
      device scrolls into view above it, sideways too. */
@@ -1754,14 +2114,8 @@ del.fm-ov-part { color: var(--fm-del); }
   .fm-page.is-under .is-folded h1 { overflow: hidden; font-size: 15px; line-height: 24px; text-overflow: ellipsis; white-space: nowrap; }
   .fm-page.is-under .is-folded .fm-head-meta { flex: none; }
 
-  /* A narrow or a low window: the menus lower, a card its id and name on one line. */
+  /* A narrow or a low window: less over the device and the spec, as over the menus' cards (above). */
   @media (max-width: 720px), (max-height: 679px) {
-    .fm-goal, .fm-path :is(.fm-thumb, .fm-cue, .fm-now-purpose) { display: none; }
-    .fm-path { flex-direction: row; align-items: center; padding: 8px 12px; }
-    .fm-path-arrow { transform: none; }
-    .fm-col { flex: none; }
-    .fm-now, .fm-col > .fm-card { flex: none; min-width: 0; max-width: 220px; padding: 3px 10px; }
-    .fm-now .fm-card-head { font-size: 13px; }
     .fm-page:is(.is-beside, .is-under) .fm-stage-head { padding-top: 12px; }
     .fm-page:is(.is-beside, .is-none) :is(.fm-own, .fm-unsure-bar) { margin-top: 12px; }
   }
@@ -1769,9 +2123,10 @@ del.fm-ov-part { color: var(--fm-del); }
   @media (max-height: 599px) { .fm-page.is-under .fm-stage-head { position: static; } }
 }
 
-/* Printed: the states above the device, as they show; not Spec | Live, nor a toolbar with no states. */
+/* Printed: the states above the device, as they show; not the line at the top, Spec | App, nor a
+   toolbar with no states. */
 @media print {
-  .fm-switch, .fm-states::before, .fm-bar, .fm-undo, .fm-reply:empty, .fm-add, .fm-ask, .fm-tip, .fm-hover, .fm-reads, .fm-news, .fm-unsure-bar { display: none; }
+  .fm-entries, .fm-flow-lines, .fm-switch, .fm-states::before, .fm-bar, .fm-more-pop, .fm-undo, .fm-reply:empty, .fm-add, .fm-ask, .fm-tip, .fm-hover, .fm-reads, .fm-news, .fm-unsure-bar { display: none; }
   .fm-tools:not(:has(.fm-states)), .fm-stage.is-live .fm-tools { display: none; }
   /* A menu many screens share, a line each, its screens' ids in small type under it. */
   .fm-menus { display: block; }

@@ -3,8 +3,8 @@
 // numbers in their groups and its boxes where the page draws them; a scoped run that keeps the
 // other screens' files, a whole run that removes those of screens gone and keeps a file of the
 // user's, units with no screen and skeletons, states a file name can't hold as they are each in a
-// file of its own, a sample value's dotted line under its letters alone, beside a link's own, what a
-// version changed in its colors, a screen it took out and the earlier versions, the spec's other
+// file of its own, a sample value's shading behind its letters alone and its dotted line under them,
+// beside a link's own, and the shading in the PDF's copy too, what a version changed in its colors, a screen it took out and the earlier versions, the spec's other
 // files as they were and no temporary file left. One browser for each run of export.mjs, and one of
 // the tests' own to read the files and the page.
 
@@ -414,7 +414,7 @@ describe("export.mjs on rough places and skeletons", { skip: SKIP, timeout: 2 * 
 });
 
 // An SVG's text-decoration draws a plain line, as a link's: a sample value's dotted one (wf-sample)
-// is a line of its own right after each line of its text.
+// is a line of its own right after each line of its text, and its shading a shape right before it.
 describe("export.mjs on sample values", { skip: SKIP, timeout: 2 * RUN_MS }, () => {
   let p;
   let svg;
@@ -431,14 +431,14 @@ describe("export.mjs on sample values", { skip: SKIP, timeout: 2 * RUN_MS }, () 
     '<p data-n="8" class="wf-sample" style="white-space:pre">  Kept  \n   \n  as typed  </p>',
   ].join("\n");
   const attrs = (text) => Object.fromEntries([...text.matchAll(/([\w:-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
-  // A part's texts in order: the words, the place, the text's own decoration, and the line drawn
-  // right after it, if any.
-  const textsWithLines = (n) => [...group(svg, `part-${n}`).matchAll(/<text\b([^>]*)>([^<]*)<\/text>(?:\s*<line\b([^>]*)\/>)?/g)].map(([, text, words, line]) => {
+  // A part's texts in order: the words, the place, the text's own decoration, the shading drawn right
+  // before it and the line right after it, if any.
+  const textsWithLines = (n) => [...group(svg, `part-${n}`).matchAll(/(?:<rect\b([^>]*fill-opacity[^>]*)\/>\s*)?<text\b([^>]*)>([^<]*)<\/text>(?:\s*<line\b([^>]*)\/>)?/g)].map(([, shade, text, words, line]) => {
     const { x, y, "text-decoration": own = null } = attrs(text);
-    return { words, x: Number(x), y: Number(y), own, line: line ? attrs(line) : null };
+    return { words, x: Number(x), y: Number(y), own, shade: shade ? attrs(shade) : null, line: line ? attrs(line) : null };
   });
-  // The left and right of some words of a part on the page, from the device's left edge, and those
-  // of the sample value they are in.
+  // The left, right, top and bottom of some words of a part on the page, from the device's top left
+  // corner, and those of the sample value they are in.
   const onPage = (n, words) => read.tab.eval(`(() => {
     const texts = document.createTreeWalker(document.querySelector('.fm-screen [data-n="${n}"]'), NodeFilter.SHOW_TEXT);
     while (!texts.nextNode().data.includes(${JSON.stringify(words)}));
@@ -446,22 +446,27 @@ describe("export.mjs on sample values", { skip: SKIP, timeout: 2 * RUN_MS }, () 
     const range = document.createRange();
     range.setStart(node, node.data.indexOf(${JSON.stringify(words)}));
     range.setEnd(node, range.startOffset + ${words.length});
-    const left = document.querySelector(".fm-device").getBoundingClientRect().left;
-    return [range, node.parentElement.closest(".wf-sample")].map((el) => el.getBoundingClientRect()).map((r) => [r.left - left, r.right - left]);
+    const { left, top } = document.querySelector(".fm-device").getBoundingClientRect();
+    return [range, node.parentElement.closest(".wf-sample")].map((el) => el.getBoundingClientRect()).map((r) => [r.left - left, r.right - left, r.top - top, r.bottom - top]);
   })()`);
   // The line after a text: straight, 3px under its baseline to its top, from the left of the text's
-  // first letter to the right of its last as the page draws them, its dots from a whole pixel on.
-  async function dotted(n, { words, y, line }, { stroke = WF.muted, dash = "1 1" } = {}) {
-    const says = `part ${n}, "${words}": ${JSON.stringify(line)}`;
-    assert.ok(line, says);
-    assert.deepEqual([line.stroke, line["stroke-width"], line["stroke-dasharray"]], [stroke, "1", dash], says);
+  // first letter to the right of its last as the page draws them, its dots from a whole pixel on. And
+  // the shading behind it, as wide, and as tall as the page's line of letters.
+  async function dotted(n, { words, y, line, shade }, { stroke = WF.muted, dash = "1.5 1.5", fill = ["#000000", "0.085"] } = {}) {
+    const says = `part ${n}, "${words}": ${JSON.stringify({ line, shade })}`;
+    assert.ok(line && shade, says);
+    assert.deepEqual([line.stroke, line["stroke-width"], line["stroke-dasharray"]], [stroke, "1.5", dash], says);
     assert.equal(line.y1, line.y2, says);
-    assert.ok(Math.abs(Number(line.y1) - y - 3.5) < 0.02, says);
+    assert.ok(Math.abs(Number(line.y1) - y - 3.75) < 0.02, says);
     const frame = attrs(group(svg, "device").match(/<rect\b[^>]*>/)[0]);
     const left = Number(frame.x) - Number(frame["stroke-width"]) / 2;
     const ends = [Number(line.x1) - left, Number(line.x2) - left];
-    const [[from, to], sample] = await onPage(n, words.trim());
+    const [[from, to, top, bottom], sample] = await onPage(n, words.trim());
     assert.ok(Math.abs(ends[0] - from) < 0.1 && Math.abs(ends[1] - to) < 0.1, `${says}, from the frame ${ends}; on the page ${[from, to]}`);
+    assert.deepEqual([shade.fill, shade["fill-opacity"], shade.rx, shade.x], [...fill, "2", line.x1], says);
+    assert.ok(Math.abs(Number(shade.x) + Number(shade.width) - Number(line.x2)) < 0.02, says);
+    const above = Number(shade.y) - (Number(frame.y) - Number(frame["stroke-width"]) / 2);
+    assert.ok(Math.abs(above - top) < 0.1 && Math.abs(above + Number(shade.height) - bottom) < 0.1, `${says}, from the frame ${above}; on the page ${[top, bottom]}`);
     const start = Number(line.x1) - Number(line["stroke-dashoffset"] || 0);
     assert.ok(Math.abs(start - Math.round(start)) < 0.02, says);
     return { ends, sample };
@@ -487,17 +492,17 @@ describe("export.mjs on sample values", { skip: SKIP, timeout: 2 * RUN_MS }, () 
     p?.remove();
   });
 
-  test("on one line, a dotted line as wide as its letters, with no space at either end; none under the words beside it, and no underline of the text's own", async () => {
+  test("on one line, the shading and a dotted line as wide as its letters, with no space at either end; neither on the words beside it, and no underline of the text's own", async () => {
     const [by, name, today, ...more] = textsWithLines(1);
     assert.deepEqual([by.words, name.words, today.words, more.length], ["By", "Hermann Hesse", "today", 0]);
-    assert.deepEqual([by.line, today.line, by.own, name.own, today.own], [null, null, null, null, null]);
+    assert.deepEqual([by.line, today.line, by.shade, today.shade, by.own, name.own, today.own], [null, null, null, null, null, null, null]);
     const { ends, sample } = await dotted(1, name);
     assert.equal(Number(name.line.x1), name.x);
     // The page draws a space on both sides of the name, inside the sample value.
     assert.ok(ends[0] - sample[0] > 2 && sample[1] - ends[1] > 2, `the line ${ends}, the sample ${sample}`);
   });
 
-  test("on more than one, a dotted line for each, as wide as that line's letters", async () => {
+  test("on more than one, a shading and a dotted line for each, as wide as that line's letters", async () => {
     for (const [n, whole] of [[2, "A sample value long enough to be broken onto a second line"], [3, "someone whose name is long enough to be broken"]]) {
       const lines = textsWithLines(n).filter((text) => text.line);
       assert.ok(lines.length >= 2, `part ${n}: ${JSON.stringify(lines)}`);
@@ -508,30 +513,44 @@ describe("export.mjs on sample values", { skip: SKIP, timeout: 2 * RUN_MS }, () 
         assert.equal(Number(text.line.x1), text.x);
       }
     }
-    assert.deepEqual(textsWithLines(3).filter((text) => !text.line).map((text) => text.words), ["By", "today"]);
+    assert.deepEqual(textsWithLines(3).filter((text) => !text.line && !text.shade).map((text) => text.words), ["By", "today"]);
   });
 
-  test("in a link, the link's own plain underline under all its words, and the dotted line under the sample value as well", async () => {
+  test("in a link, the link's own plain underline under all its words, and the sample value's shading and dotted line as well", async () => {
     for (const n of [4, 5]) {
       const [all, name, ...more] = textsWithLines(n);
-      assert.deepEqual([all.words, all.own, all.line, name.words, name.own, more.length], ["See all of", "underline", null, "Jamie", "underline", 0], `part ${n}`);
+      assert.deepEqual([all.words, all.own, all.line, all.shade, name.words, name.own, more.length], ["See all of", "underline", null, null, "Jamie", "underline", 0], `part ${n}`);
       await dotted(n, name);
     }
   });
 
-  test("in the text's color on the main button; dashed where it is, a line through a word kept; in a text kept as typed, none under a line of spaces", async () => {
+  test("in the text's color on the main button, and the shading light; dashed where it is, a line through a word kept; in a text kept as typed, neither for a line of spaces", async () => {
+    const drawn = (texts) => texts.map((text) => [text.words, Boolean(text.line), Boolean(text.shade)]);
     const pay = textsWithLines(6);
-    assert.deepEqual(pay.map((text) => [text.words, Boolean(text.line)]), [["Pay", false], ["12,000", true], ["won", false]]);
-    await dotted(6, pay[1], { stroke: "#f5f5f5" });
+    assert.deepEqual(drawn(pay), [["Pay", false, false], ["12,000", true, true], ["won", false, false]]);
+    await dotted(6, pay[1], { stroke: "#f5f5f5", fill: ["#ffffff", "0.22"] });
     const now = textsWithLines(7);
     assert.deepEqual(now.map((text) => [text.words, text.own]), [["Now", null], ["12,000", "line-through"]]);
-    for (const text of now) await dotted(7, text, { dash: "3 3" });
+    for (const text of now) await dotted(7, text, { dash: "4.5 4.5" });
     const typed = textsWithLines(8);
-    assert.deepEqual(typed.map((text) => [text.words, Boolean(text.line)]), [["  Kept  ", true], ["   ", false], ["  as typed  ", true]]);
+    assert.deepEqual(drawn(typed), [["  Kept  ", true, true], ["   ", false, false], ["  as typed  ", true, true]]);
     for (const text of [typed[0], typed[2]]) {
       await dotted(8, text);
       assert.ok(Number(text.line.x1) > text.x + 2, "it starts at the first letter, not at the spaces before it");
     }
+  });
+
+  test("the device the PDF prints has the letters in a span that its stylesheet shades as the page does", async () => {
+    const { device } = await read.copies(pathToFileURL(p.path("fermata/index.html")).href, "S-01", []);
+    assert.ok(device.includes('By<span class="wf-sample">  <span class="fm-sample">Hermann Hesse</span>  </span>today'), device);
+    assert.ok(device.includes('Pay <span class="wf-sample"><span class="fm-sample-invert">12,000</span></span> won'), device);
+    assert.ok(device.includes('  <span class="fm-sample">Kept</span>  \n   \n  <span class="fm-sample">as typed</span>  '), device);
+    const [, css] = readFileSync(join(SKILL, "scripts/export.mjs"), "utf8").match(/const PRINT_CSS = `([^`]*)`/);
+    p.write("fermata/pdf-sample.html", `<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="runtime/fermata.css"><style>${css}</style></head><body>${device}</body></html>`);
+    await read.tab.goto(pathToFileURL(p.path("fermata/pdf-sample.html")).href);
+    const grounds = await read.tab.eval(`[".fm-sample", ".fm-sample-invert"].map((name) => getComputedStyle(document.querySelector(name)).backgroundColor.match(/[\\d.]+/g).map(Number))`);
+    // The browser may keep the share in 256ths.
+    assert.deepEqual(grounds.map(([r, g, b, a]) => [r, g, b, a.toFixed(2)]), [[0, 0, 0, "0.09"], [255, 255, 255, "0.22"]]);
   });
 });
 
