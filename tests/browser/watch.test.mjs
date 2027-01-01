@@ -95,6 +95,8 @@ describe("Watch on the spec page", { skip: SKIP, timeout: 240000 }, () => {
   before(async () => {
     browser = await launch();
     tab = await browser.open("about:blank", { width: 1280, height: 900 });
+    // Whatever the system asks for: GitHub's Windows and macOS runners ask for less motion, and then no cursor draws.
+    await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
   });
   after(() => browser?.close());
 
@@ -136,11 +138,12 @@ describe("Watch on the spec page", { skip: SKIP, timeout: 240000 }, () => {
     assert.deepEqual(now, want, what);
   }
   // What shows: the screen (null: none), what Watch's button says, and whether it is on.
-  const shows = (screen, says, on, what) => until(`(() => {
+  const SHOWN = `(() => {
     const id = document.querySelector(".fm-head .fm-id");
     const button = document.querySelector(".fm-watch-btn");
     return [id && id.textContent, button.textContent, button.getAttribute("aria-pressed") === "true"];
-  })()`, [screen, says, on], what);
+  })()`;
+  const shows = (screen, says, on, what) => until(SHOWN, [screen, says, on], what);
   // The part that stands out, in the spec and on the wireframe.
   const standsOut = (n, what) => until(`[".fm-table .fm-row.is-hot .fm-num", ".fm-badges .fm-badge.is-hot"].map((s) => [...document.querySelectorAll(s)].map((el) => el.textContent).join())`, [n, n], what);
   // How far what stands last on the line at the top, but for the screen's id and name, is from its right end.
@@ -159,7 +162,12 @@ describe("Watch on the spec page", { skip: SKIP, timeout: 240000 }, () => {
   const key = async (name, keyCode, text) => {
     for (const type of ["keyDown", "keyUp"]) await tab.send("Input.dispatchKeyEvent", { type, key: name, code: name, windowsVirtualKeyCode: keyCode, ...(text && type === "keyDown" ? { text } : {}) });
   };
-  const wheel = () => tab.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: 900, y: 600, deltaX: 0, deltaY: 8 });
+  // Until the page has heard of it: the browser answers before that.
+  const wheel = async () => {
+    await tab.eval(`window.wheeled = false, addEventListener("wheel", (event) => { window.wheeled = event.isTrusted; }, { once: true, passive: true }), true`);
+    await tab.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: 900, y: 600, deltaX: 0, deltaY: 8 });
+    await tab.until("window.wheeled");
+  };
   const desc = (n) => `.fm-row[data-row="${n}"] .fm-desc > .fm-fields > dd`;
   const says = (n) => tab.eval(`document.querySelector(${q(`${desc(n)} .fm-line`)}).textContent`);
   // A text of the table typed over, and not ended.
@@ -818,7 +826,7 @@ describe("Watch on the spec page", { skip: SKIP, timeout: 240000 }, () => {
         await sleep(200);
         assert.deepEqual(await watched("acts"), []);
       } finally {
-        await tab.send("Emulation.setEmulatedMedia", { features: [] });
+        await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
       }
     });
   });
@@ -1003,9 +1011,18 @@ describe("Watch on the spec page", { skip: SKIP, timeout: 240000 }, () => {
           ["the app, in App", () => press('.fm-view[data-view="live"]'), () => press('.fm-view[data-view="spec"]'), 300],
         ]) {
           await begin();
+          if (!end) {
+            // Each thing the page shows from here on, as it comes: it is held for a while only, which a slow runner may not look in.
+            await tab.eval(`window.seen = [JSON.stringify(${SHOWN})], true`);
+            await watching(`const now = JSON.stringify(${SHOWN}); if (now !== seen.at(-1)) seen.push(now);`);
+          }
           p.write(at("CLUB-02"), plain("CLUB-02", `After ${what}`));
-          await shows("CLUB-01", "Watch · CLUB-02", true, what);
-          if (end) {
+          if (!end) {
+            // And still at it as the page hears of the file, however late: for up to 10 s.
+            for (const stop = Date.now() + 10000; await tab.eval("seen.length") < 2 && Date.now() < stop;) await begin();
+            assert.deepEqual((await watched("seen")).slice(0, 2).map((text) => JSON.parse(text)), [["CLUB-01", "Watch", true], ["CLUB-01", "Watch · CLUB-02", true]], what);
+          } else {
+            await shows("CLUB-01", "Watch · CLUB-02", true, what);
             await sleep(ms);
             await shows("CLUB-01", "Watch · CLUB-02", true, `still at it: ${what}`);
             await end();
