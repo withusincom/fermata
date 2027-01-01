@@ -2,8 +2,8 @@
 // scrolls in a pane of its own, and the toolbar and the device stay in view;
 // pressing a badge or a number in the table picks its part, which shows a box in ink and rings,
 // and brings its row, or the part, into view; the same number again, Esc or another screen lets it
-// go, another state keeps it. A desktop's wireframe shown smaller says by how much, and a press
-// shows it at its own size above the spec, and back. Presses are the mouse's, so what the badges'
+// go, another state keeps it. A desktop's wireframe shown smaller has a button that expands it to
+// its own size above the spec, and collapses it again. Presses are the mouse's, so what the badges'
 // layer lets through counts. One browser for the whole file.
 
 import assert from "node:assert/strict";
@@ -320,14 +320,14 @@ describe("a part picked on the spec page", { skip: SKIP, timeout: 120000 }, () =
     await tab.until(rowShows(5));
   });
 
-  test("a desktop's wireframe shown smaller beside the spec says by how much on a button; pressed, at its own size above the spec, and back, the button where it was", async () => {
+  test("a desktop's wireframe shown smaller beside the spec has a button, Expand; pressed, at its own size above the spec, and Collapse on the button, where it was; and back", async () => {
     await open(1440, url("#S-01"));
     const view = () => tab.eval(`(() => {
       const button = document.querySelector(".fm-zoom");
       const r = button.getBoundingClientRect();
       return {
         layout: ["beside", "under"].filter((name) => document.querySelector(".fm-page").classList.contains("is-" + name))[0],
-        says: button.textContent, name: button.getAttribute("aria-label"), top: Math.round(r.top),
+        says: button.textContent, name: button.getAttribute("aria-label"), pressed: button.getAttribute("aria-pressed"), tip: button.title, top: Math.round(r.top),
         device: Math.round(document.querySelector(".fm-device").getBoundingClientRect().width),
       };
     })()`);
@@ -342,16 +342,14 @@ describe("a part picked on the spec page", { skip: SKIP, timeout: 120000 }, () =
     })()`);
     const fitted = await view();
     const smaller = await places();
-    assert.equal(fitted.layout, "beside");
-    assert.match(fitted.says, /^\d\d%$/);
-    assert.equal(fitted.name, `${fitted.says}, Show at actual size`);
+    assert.deepEqual([fitted.layout, fitted.says, fitted.name, fitted.pressed, fitted.tip], ["beside", "Expand", "Show at actual size", "false", "Show at actual size"]);
     assert.ok(fitted.device < 1024, `the device ${fitted.device} wide`);
     await tab.eval(`document.querySelector(".fm-spec").scrollTop = 600, true`);
     const was = (await view()).top;
     await press(".fm-zoom");
     await tab.until(`document.querySelector(".fm-page").classList.contains("is-under")`);
     const full = await view();
-    assert.deepEqual([full.layout, full.says, full.name, full.device, full.top], ["under", "100%", "100%, Fit beside the spec", 1024, was]);
+    assert.deepEqual([full.layout, full.says, full.name, full.pressed, full.tip, full.device, full.top], ["under", "Collapse", "Fit beside the spec", "true", "Fit beside the spec", 1024, was]);
     await placed();
     // The badges where they were on the wireframe shown smaller, as far from their parts.
     (await places()).forEach(([x, y], i) => {
@@ -365,7 +363,7 @@ describe("a part picked on the spec page", { skip: SKIP, timeout: 120000 }, () =
     assert.equal((await view()).layout, "under");
     await press(".fm-zoom");
     await tab.until(`document.querySelector(".fm-page").classList.contains("is-beside")`);
-    assert.deepEqual((await view()).says, fitted.says);
+    assert.deepEqual(await view(), fitted);
   });
 
   test("a text in the table still changes in place and picks nothing; Esc that ends a change keeps the pick", async () => {

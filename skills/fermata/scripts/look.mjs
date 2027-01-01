@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // fermata look: a screenshot of each screen in each of its states, for the agent to look at.
 //   node <skill>/scripts/look.mjs [dir] [--feature "name"] [--screens S-01,S-02]
-//   node <skill>/scripts/look.mjs [dir] --screens S-01[/state] --parts 3,4
+//   node <skill>/scripts/look.mjs [dir] --screens S-01[/state] --parts 3,4 [--before]
+//   node <skill>/scripts/look.mjs [dir] (--feature "name" | --screens S-01[/state][,S-02[/state]])
+//        --preview [--before]
 //   node <skill>/scripts/look.mjs [dir] --walk S-03[/state] [--press "@512,830,@500,412=text"]
 //   node <skill>/scripts/look.mjs [dir] --app http://localhost:5173 [--feature "name" | --screens S-01,S-02]
 //        [--sign-in "/#/login" [--press "@500,390=text,@500,520=text,@500,640"]]
@@ -10,6 +12,13 @@
 // image, with a little of what is above and below them, to <dir>/.look/parts/, keeping every
 // earlier image: in the state named, or else in the first state, the default one first, that
 // shows any of them.
+// --preview shoots each screen named whole, in the state named or else the default one, to show in
+// chat: to <dir>/.look/preview/, keeping every earlier image, each printed as a Markdown image too.
+// A screen taken out since the version kept before shows as it was then.
+// The images of --parts and --preview have the marks the page has: what the version added in
+// green, what it changed in blue, what is planned in orange, a "?" or "!" on a question to answer.
+// With --before they are of the version kept before (versions.js) instead, with its numbers: what
+// was changed since in blue, what was taken out since in red. They need the skill's own runtime.
 // --walk starts at a screen, or in one of its states (S-04/loggedout), presses in order and
 // shoots where that leads, with no badges, to <dir>/.look/walk/, keeping earlier walks' images.
 // A press is a place on the image of the walk so far (@512,830: 512/1000 of its width from the
@@ -41,24 +50,27 @@
 // A unit with no screen (device "none") has nothing to shoot: it is skipped with a note, and a
 // walk can't start there.
 // Exit codes: 0 all shots ok, or nothing to shoot (a walk: its image was shot, even if a press
-// missed; a sign-in: its image was shot, even if it didn't sign in), 1 some shots failed, or none
-// of the parts asked for shows, or the sign-in page couldn't be opened or shot, 2 bad arguments,
-// or the folder, index.html, a feature or a screen can't be found, or no screen in scope is
-// written yet, or a walk or --parts names a unit with no screen or a state its screen doesn't
-// have, or a walk's runtime isn't the skill's, or the app can't be reached, 3 no browser.
+// missed; a sign-in: its image was shot, even if it didn't sign in), 1 some shots failed (a screen
+// index.html doesn't load among them), or none of the parts asked for shows, or the sign-in page
+// couldn't be opened or shot, 2 bad arguments, or the folder, index.html, a feature or a screen
+// can't be found, or no screen in scope is written yet, or a walk, --parts or --preview names a
+// unit with no screen or a state its screen doesn't have, or its runtime isn't the skill's, or
+// --before has no version kept before, or the app can't be reached, 3 no browser.
 // Node 18+, no dependencies; uses Chrome, Chromium, Edge or Brave (or FERMATA_BROWSER).
 
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { delimiter, dirname, join, relative, resolve } from "node:path";
+import { delimiter, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadSpecFile } from "./sandbox.mjs";
+import { readVersions } from "./versions-file.mjs";
 
 const USAGE = [
   'usage: node <skill>/scripts/look.mjs [dir] [--feature "name" | --screens S-01,S-02]',
-  '       node <skill>/scripts/look.mjs [dir] --screens S-01[/state] --parts 3,4',
+  '       node <skill>/scripts/look.mjs [dir] --screens S-01[/state] --parts 3,4 [--before]',
+  '       node <skill>/scripts/look.mjs [dir] (--feature "name" | --screens S-01[/state][,S-02[/state]]) --preview [--before]',
   '       node <skill>/scripts/look.mjs [dir] --walk S-01[/state] [--press "@512,830,@500,412=text"]',
   '       node <skill>/scripts/look.mjs [dir] --app http://localhost:5173 [--feature "name" | --screens S-01,S-02] [--sign-in "/#/login" [--press "@500,390=text,@500,640"]]',
 ].join("\n");
@@ -164,6 +176,8 @@ async function main() {
   let feature = null;
   let screenList = null;
   let partList = null;
+  let preview = false;
+  let before = false;
   let walkFrom = null;
   let pressList = null;
   let app = null;
@@ -176,6 +190,8 @@ async function main() {
     if (flag === "--feature") feature = value();
     else if (flag === "--screens") screenList = value();
     else if (flag === "--parts") partList = value();
+    else if (arg === "--preview") preview = true;
+    else if (arg === "--before") before = true;
     else if (flag === "--walk") walkFrom = value();
     else if (flag === "--press") pressList = value();
     else if (flag === "--app") app = value();
@@ -187,11 +203,12 @@ async function main() {
   if (walkFrom === undefined || walkFrom === "" || pressList === undefined) stop(2, "fermata look: an option is missing its value", USAGE);
   if (signIn === undefined || signIn === "") stop(2, "fermata look: an option is missing its value", USAGE);
   if (partList === undefined || partList === "") stop(2, "fermata look: an option is missing its value", USAGE);
-  // --parts 3,4: the numbers in order, each once. --screens S-04/loggedout then names one screen,
-  // and a state of it after the first /, as a walk's start does.
+  if (before && partList === null && !preview) stop(2, "fermata look: --before needs --parts or --preview", USAGE);
+  if (preview && ((feature === null && screenList === null) || [partList, walkFrom, app, signIn, pressList].some((option) => option !== null))) {
+    stop(2, 'fermata look: --preview needs --screens <id>[/<state>] or --feature "name" (without --parts, --walk or --app)', USAGE);
+  }
+  // --parts 3,4: the numbers in order, each once.
   let partNums = null;
-  let partId = null;
-  let partState = null;
   if (partList !== null) {
     if (screenList === null || [feature, walkFrom, app, signIn, pressList].some((option) => option !== null)) {
       stop(2, "fermata look: --parts needs --screens <id>[/<state>] alone (without --feature, --walk or --app)", USAGE);
@@ -201,11 +218,15 @@ async function main() {
     const bad = numbers.length ? numbers.find((n) => !/^[1-9]\d*$/.test(n)) : partList;
     if (bad !== undefined) stop(2, `fermata look: --parts takes part numbers such as 3 or 3,4, not ${JSON.stringify(bad)}`, USAGE);
     partNums = [...new Set(numbers)].sort((a, b) => a - b);
-    const at = screenList.indexOf("/");
-    partId = (at < 0 ? screenList : screenList.slice(0, at)).trim();
-    partState = at < 0 ? null : screenList.slice(at + 1);
-    if (partState === "") stop(2, `fermata look: missing state after / in ${JSON.stringify(screenList)}`, USAGE);
   }
+  // The screens --parts and --preview name, { id, state }: --screens S-04/loggedout names a state too,
+  // after the first /, as a walk's start does; null for none.
+  const asked = screenList === null || (partNums === null && !preview) ? null
+    : screenList.split(",").map((name) => name.trim()).filter(Boolean).map((name) => {
+      const at = name.indexOf("/");
+      if (at === name.length - 1) stop(2, `fermata look: missing state after / in ${JSON.stringify(name)}`, USAGE);
+      return at < 0 ? { id: name, state: null } : { id: name.slice(0, at).trim(), state: name.slice(at + 1) };
+    });
   const partsText = partNums && `parts ${partNums.join(", ")}`;
   if (feature !== null && screenList !== null) stop(2, "fermata look: use --feature or --screens, not both", USAGE);
   if (walkFrom !== null && (feature !== null || screenList !== null)) stop(2, "fermata look: use --walk without --feature or --screens", USAGE);
@@ -248,9 +269,32 @@ async function main() {
   const screenDir = join(dir, "screens");
   const files = existsSync(screenDir) ? readdirSync(screenDir).filter((name) => name.endsWith(".js")) : [];
   const written = new Set(files.map((name) => name.slice(0, -3)));
-  const inIndex = [...index.replace(/<!--[\s\S]*?-->/g, "").matchAll(/<script\b[^>]*\bsrc\s*=\s*["'](?:\.\/)?screens\/([^"'/]+)\.js["']/gi)]
+  const cleanIndex = index.replace(/<!--[\s\S]*?-->/g, "");
+  const inIndex = [...cleanIndex.matchAll(/<script\b[^>]*\bsrc\s*=\s*["'](?:\.\/)?screens\/([^"'/]+)\.js["']/gi)]
     .map((m) => m[1]).filter((id) => written.has(id));
   const allScreens = [...new Set([...inIndex, ...[...written].sort()])];
+
+  // The version kept before the spec as it is now, as the page takes it (fermata.js, useVersion):
+  // { version, flows, screens: id → { def } }, or null when index.html loads no versions.js.
+  function keptBefore() {
+    const file = join(dir, "versions.js");
+    const text = /<script\b[^>]*\bsrc\s*=\s*["'](?:\.\/)?versions\.js["']/i.test(cleanIndex) ? read(file) : null;
+    if (text === null) return null;
+    const { problems, history, snapshots } = readVersions(file, text);
+    if (problems.length) stop(2, `fermata look: can't read ${shown(file)}: ${problems.join("; ")}`);
+    const last = history.at(-1);
+    return last ? { version: last.version, ...snapshots.get(last.version) } : null;
+  }
+  // What --before shoots, and a screen --preview names that was taken out since.
+  const prior = before || (preview && asked?.some(({ id }) => !written.has(id))) ? keptBefore() : null;
+  if (before && !prior) stop(2, `fermata look: --before needs a version kept before this one, in a versions.js that ${shown(dir)}/index.html loads`);
+  const inPrior = before ? ` in version ${prior.version}` : "";
+  // A screen's definition, { def } or { failed }: as its file has it, or as that version did.
+  const screenOf = (id) => {
+    if (before || !written.has(id)) return prior.screens.get(id);
+    const { calls, failed } = load(join(screenDir, `${id}.js`));
+    return { def: calls.screen[0] && calls.screen[0].def, failed };
+  };
 
   // A state named after a screen's id must be one of the screen's.
   function needState(id, def, state) {
@@ -260,11 +304,16 @@ async function main() {
     if (!keys.includes(state)) stop(2, `fermata look: ${id} has no state ${JSON.stringify(state)}; its states: ${keys.join(", ")}`);
   }
 
+  // Only the skill's own runtime replays presses (--walk), and has the marks of --parts and
+  // --preview: init.mjs brings the spec's up to date.
+  const refresh = `run node ${pathArg(join(SKILL, "scripts/init.mjs"))} ${pathArg(dir)}`;
+
   let targets;
   let scope;
   const notes = [];
   if (feature !== null) {
-    const { calls, failed } = existsSync(join(dir, "flows.js")) ? load(join(dir, "flows.js")) : { calls: { flows: [] }, failed: "there is no flows.js" };
+    const { calls, failed } = before ? { calls: { flows: [prior.flows] }, failed: !prior.flows && `version ${prior.version} had none` }
+      : existsSync(join(dir, "flows.js")) ? load(join(dir, "flows.js")) : { calls: { flows: [] }, failed: "there is no flows.js" };
     const list = calls.flows[calls.flows.length - 1];
     if (failed || !Array.isArray(list)) stop(2, `fermata look: can't read the features in flows.js (${failed || "fermata.flows needs a list"})`);
     const matches = [];
@@ -274,20 +323,24 @@ async function main() {
       names.push(`  ${entry && entry.name}: ${features.map((f) => f && f.name).join(", ")}`);
       for (const f of features) if (f && f.name === feature && Array.isArray(f.screens)) matches.push(...f.screens);
     }
-    if (!matches.length) stop(2, `fermata look: no feature ${JSON.stringify(feature)} in flows.js. Features by entry page:`, ...names);
+    if (!matches.length) stop(2, `fermata look: no feature ${JSON.stringify(feature)} in flows.js${inPrior}. Features by entry page:`, ...names);
     targets = [];
     for (const id of new Set(matches.map(String))) {
-      if (written.has(id)) targets.push(id);
+      if ((before ? prior.screens : written).has(id)) targets.push(id);
       else notes.push(`SKIP  ${id}  not written yet`);
     }
-    scope = `feature ${JSON.stringify(feature)}`;
-  } else if (partNums !== null) {
-    if (!written.has(partId)) stop(2, `fermata look: no screen file for ${partId} in ${shown(screenDir)}`);
-    const from = load(join(screenDir, `${partId}.js`)).calls.screen[0];
-    if (from && from.def && from.def.device === "none") stop(2, `fermata look: ${partId} has no screen to shoot`);
-    if (partState !== null && from && from.def && typeof from.def === "object") needState(partId, from.def, partState);
-    targets = [partId];
-    scope = `screen ${partId}${partState === null ? "" : `/${partState}`}, ${partsText}`;
+    scope = `${preview ? "preview of " : ""}feature ${JSON.stringify(feature)}${inPrior}`;
+  } else if (asked !== null) {
+    for (const { id, state } of asked) {
+      if (before && !prior.screens.has(id)) stop(2, `fermata look: no ${id}${inPrior}`);
+      if (!before && !written.has(id) && !(preview && prior?.screens.has(id))) stop(2, `fermata look: no screen file for ${id} in ${shown(screenDir)}`);
+      const { def } = screenOf(id);
+      if (def && def.device === "none") stop(2, `fermata look: ${id} has no screen to shoot`);
+      if (state !== null && def && typeof def === "object") needState(id, def, state);
+    }
+    targets = [...new Set(asked.map(({ id }) => id))];
+    const list = asked.map(({ id, state }) => (state === null ? id : `${id}/${state}`)).join(", ");
+    scope = preview ? `preview of screens ${list}${inPrior}` : `screen ${list}${inPrior}, ${partsText}`;
   } else if (screenList !== null) {
     targets = [...new Set(screenList.split(",").map((id) => id.trim()).filter(Boolean))];
     const unknown = targets.filter((id) => !written.has(id));
@@ -298,13 +351,11 @@ async function main() {
     const from = load(join(screenDir, `${walkId}.js`)).calls.screen[0];
     if (from && from.def && from.def.device === "none") stop(2, `fermata look: ${walkId} has no screen to walk`);
     if (walkState !== null && from && from.def && typeof from.def === "object") needState(walkId, from.def, walkState);
-    // Only the skill's own runtime replays presses: init.mjs brings the spec's up to date.
     const firstLine = (file) => { const text = read(file); return text == null ? null : text.split(/\r?\n/, 1)[0].trim(); };
     const versionOf = (line) => ((line || "").match(/^\/\*\s*fermata\s+(\S+)\s*\*\/$/) || [])[1] || "(no version)";
     const own = firstLine(join(dir, "runtime/fermata.js"));
     const skill = firstLine(join(SKILL, "assets/runtime/fermata.js"));
     if (own == null || own !== skill) {
-      const refresh = `run node ${pathArg(join(SKILL, "scripts/init.mjs"))} ${pathArg(dir)}`;
       stop(2, own == null
         ? `fermata look: runtime/fermata.js is missing: ${refresh}`
         : `fermata look: runtime is ${versionOf(own)}, the skill has ${versionOf(skill)}, which a walk needs: ${refresh}`);
@@ -316,6 +367,14 @@ async function main() {
     scope = "all screens";
   }
   if (!targets.length) stop(2, `fermata look: no screens to shoot for ${scope}`);
+  if (partNums !== null || preview) {
+    const bytes = (file) => { try { return readFileSync(file); } catch { return null; } };
+    const own = bytes(join(dir, "runtime/fermata.js"));
+    if (own === null) stop(2, `fermata look: runtime/fermata.js is missing: ${refresh}`);
+    if (!own.equals(readFileSync(join(SKILL, "assets/runtime/fermata.js")))) {
+      stop(2, `fermata look: runtime/fermata.js isn't the same as the skill's, which ${preview ? "--preview" : "--parts"} needs: ${refresh}`);
+    }
+  }
   // The running app must answer before anything is shot. Its page's title goes on the first
   // line, so an app other than this project's, answering at that address, shows at once.
   let title = null;
@@ -347,11 +406,12 @@ async function main() {
   // The names of a screen's states after the first in its images' names (<id>--<name>): each key
   // made safe, letters and digits of any language kept, and when two come out the same (a b and
   // a_b, or Error and error, one file where the system doesn't tell case apart), the later one's
-  // with -2, -3 and on, never another state's name. export.mjs names its SVGs the same way.
-  const stateNames = (keys) => {
+  // with -2, -3 and on, never another state's name, nor one of `taken`. export.mjs names its SVGs
+  // the same way.
+  const stateNames = (keys, taken = []) => {
     const same = (name) => name.normalize("NFC").toLowerCase();
     const plain = new Set(keys.map((key) => same(safe(key))));
-    const used = new Set();
+    const used = new Set(taken);
     return new Map(keys.map((key) => {
       const base = safe(key);
       let name = base;
@@ -369,20 +429,37 @@ async function main() {
     url: `${page}?look&max=${MAX_HEIGHT}&press=${steps.map(encodeURIComponent).join(",")}#${encodeURIComponent(id)}${walkState === null ? "" : `/${encodeURIComponent(walkState)}`}`,
     file: join(lookDir, "walk", `${safe(id)}-${createHash("sha1").update(JSON.stringify(walkState === null ? [id, steps] : [id, walkState, steps])).digest("hex").slice(0, 10)}.png`),
   });
+  // A screen in a state (null: it has none) as --parts and --preview shoot it, with the page's marks
+  // (?look&marks, fermata.js): `at`, the screen and the state that must show, as openSpec gives
+  // them, and `name`, its image's. A state of its own called "before" isn't taken for --before's.
+  const marked = (id, keys, key, named) => {
+    const other = key !== null && key !== keys[0];
+    return {
+      label: key === null ? "" : named(key),
+      at: key ? `${id}/${key}` : id,
+      url: `${page}?look&marks${before ? "=before" : ""}#${encodeURIComponent(id)}${other ? `/${encodeURIComponent(key)}` : ""}`,
+      name: [safe(id), before && "before", other && stateNames(keys.slice(1), ["before"]).get(key)].filter(Boolean).join("--"),
+    };
+  };
   // The one shot of --parts: the states to look for the parts in, in order, each with its own
   // address and image; the first that shows any of them is shot (partsShot). Its file is known
   // before that only when there is one state to look in.
   const partsOf = (id, desktop, keys, named) => {
-    const files = stateNames(keys.slice(1));
-    const tries = (partState !== null ? [partState] : keys.length ? keys : [null]).map((key) => {
-      const other = key !== null && key !== keys[0];
-      return {
-        label: key === null ? "" : named(key),
-        url: `${page}?look#${encodeURIComponent(id)}${other ? `/${encodeURIComponent(key)}` : ""}`,
-        file: join(lookDir, "parts", `${safe(id)}--${other ? `${files.get(key)}--` : ""}parts-${partNums.join("-")}.png`),
-      };
+    const [{ state }] = asked;
+    const tries = (state !== null ? [state] : keys.length ? keys : [null]).map((key) => {
+      const view = marked(id, keys, key, named);
+      return { ...view, file: join(lookDir, "parts", `${view.name}--parts-${partNums.join("-")}.png`) };
     });
-    return { id, label: partState === null ? "" : tries[0].label, desktop, tries, file: tries.length === 1 ? tries[0].file : null };
+    return { id, label: state === null ? "" : tries[0].label, desktop, tries, file: tries.length === 1 ? tries[0].file : null };
+  };
+  // --preview's shots of a screen: in each state named, else in the default one, each state once.
+  const previewsOf = (id, desktop, keys, named) => {
+    const first = keys[0] ?? null;
+    const wanted = asked === null ? [first] : asked.filter((one) => one.id === id).map(({ state }) => state ?? first);
+    return [...new Set(wanted)].map((key) => {
+      const view = marked(id, keys, key, named);
+      return { id, desktop, ...view, file: join(lookDir, "preview", `${view.name}.png`) };
+    });
   };
   // The app's address for a screen it has today: --app plus `url`, or a `route` that starts with /
   // and has no parameters; null when there is neither.
@@ -398,8 +475,7 @@ async function main() {
   const shots = [];
   const failures = [];
   for (const id of targets) {
-    const { calls, failed } = load(join(screenDir, `${id}.js`));
-    const def = calls.screen[0] && calls.screen[0].def;
+    const { def, failed } = screenOf(id);
     if (failed || !def || typeof def !== "object") {
       failures.push(`FAIL  ${id}  can't load the screen file${failed ? `: ${failed}` : ""}`);
       continue;
@@ -411,6 +487,7 @@ async function main() {
     if (walkFrom !== null) { shots.push(walkShot(id, desktop)); continue; }
     const named = (key) => `${states[key]} (${key})`;
     if (partNums !== null) { shots.push(partsOf(id, desktop, keys, named)); continue; }
+    if (preview) { shots.push(...previewsOf(id, desktop, keys, named)); continue; }
     // The parts a press may take to another screen, to tell apart states that look the same: those
     // with an outcome that has a `go`, in order.
     const items = def.items && typeof def.items === "object" && !Array.isArray(def.items) ? def.items : {};
@@ -729,8 +806,11 @@ async function main() {
   }
 
   // A spec page opened for its shot, in two passes: the first reads the page's height
-  // (data-fm-height on <html>, set by the runtime in look mode) and a walk's report
-  // (data-fm-walk); the second opens it in a window that tall, so the whole device shows.
+  // (data-fm-height on <html>, set by the runtime in look mode), a walk's report (data-fm-walk) and
+  // which screen shows, in which state (data-fm-screen, data-fm-state: `at`, null from an older
+  // runtime); the second opens it in a window that tall, so the whole device shows. A height of 0
+  // is a screen the page doesn't have: one index.html doesn't load.
+  const unloaded = `not loaded by ${shown(dir)}/index.html`;
   async function openSpec(tab, url, device, budget) {
     const loadAt = async (height) => {
       const error = await tab.go(url, WIDTH[device], height, true);
@@ -738,16 +818,19 @@ async function main() {
       if (!(await tab.runFor(budget, WAIT_MS))) throw new Error(`the page didn't finish in ${WAIT_MS / 1000} s`);
     };
     await loadAt(PROBE_HEIGHT);
-    const [said, walk] = await tab.evaluate(`["data-fm-height", "data-fm-walk"].map((name) => document.documentElement.getAttribute(name))`);
+    const [said, walk, screen, state] = await tab.evaluate(`["height", "walk", "screen", "state"].map((name) => document.documentElement.getAttribute("data-fm-" + name))`);
+    if (said === "0") throw new Error(unloaded);
     const measured = Number(said) || 0;
     const height = Math.min(measured || FALLBACK_HEIGHT[device], MAX_HEIGHT);
     await loadAt(height);
     const note = !measured ? "WARN height not measured, may be cut off"
       : measured > MAX_HEIGHT ? `WARN cut off at ${MAX_HEIGHT}px of ${measured}px` : null;
-    return { height, note, walk };
+    return { height, note, walk, at: state ? `${screen}/${state}` : screen };
   }
   const specShot = (tab) => async (shot) => {
-    const { note, walk } = await openSpec(tab, shot.url, shot.desktop ? "desktop" : "phone", shot.budget ?? BUDGET_MS);
+    const { note, walk, at } = await openSpec(tab, shot.url, shot.desktop ? "desktop" : "phone", shot.budget ?? BUDGET_MS);
+    // Its setup went to another screen: that one's image isn't this one's, to show in chat.
+    if (preview && at !== shot.at) throw new Error(`goes to ${at} as it opens`);
     const bytes = await tab.screenshot(shot.file);
     return { ...shot, bytes, note, walk, problem: null };
   };
@@ -770,12 +853,12 @@ async function main() {
   // those that show, as wide as the whole image.
   const partsShot = (tab) => async (shot) => {
     const device = shot.desktop ? "desktop" : "phone";
-    for (const { label, url, file } of shot.tries) {
-      const { height, note } = await openSpec(tab, url, device, BUDGET_MS);
-      const at = await tab.evaluate(PARTS_AT(partNums, height));
-      if (!at) continue;
-      let y0 = Math.max(0, Math.floor(at.top - PARTS_PAD));
-      let y1 = Math.min(height, Math.ceil(at.bottom + PARTS_PAD));
+    for (const { label, url, file, at } of shot.tries) {
+      const { height, note, at: shows } = await openSpec(tab, url, device, BUDGET_MS);
+      const box = shows === at && await tab.evaluate(PARTS_AT(partNums, height)); // not another screen's, which its setup went to
+      if (!box) continue;
+      let y0 = Math.max(0, Math.floor(box.top - PARTS_PAD));
+      let y1 = Math.min(height, Math.ceil(box.bottom + PARTS_PAD));
       if (y0 <= PARTS_SNAP) y0 = 0;
       if (height - y1 <= PARTS_SNAP) y1 = height;
       const h = Math.min(height - y0, Math.max(y1 - y0, Math.min(PARTS_MIN, height)));
@@ -1061,7 +1144,9 @@ async function main() {
 
   // ---------- run ----------
 
-  mkdirSync(walkFrom !== null ? join(lookDir, "walk") : partNums !== null ? join(lookDir, "parts") : lookDir, { recursive: true });
+  // A walk's images, --parts' and --preview's each have a folder of their own in .look/, and stay there.
+  const folder = walkFrom !== null ? "walk" : partNums !== null ? "parts" : preview ? "preview" : null;
+  mkdirSync(folder ? join(lookDir, folder) : lookDir, { recursive: true });
   if (app !== null) mkdirSync(join(lookDir, "app"), { recursive: true });
   const signInFile = join(lookDir, "app", "sign-in.png");
   const unlink = (file) => { try { unlinkSync(file); } catch { /* not there */ } };
@@ -1069,10 +1154,11 @@ async function main() {
   // This run's own images go first, so a shot that fails leaves no older image in its place.
   for (const shot of shots) if (shot.file) unlink(shot.file);
   if (signIn !== null) unlink(signInFile);
-  // Then, but never in a walk (walks can run at once, and earlier images stay) nor for parts: the
-  // spec's images of the screens shot, all of them for the whole spec, so a screen taken out
-  // leaves none. Beside the app only the default states are shot: the other states' images stay.
-  if (walkFrom === null && partNums === null) {
+  // Then, but never in a walk (walks can run at once, and earlier images stay) nor for parts or a
+  // preview: the spec's images of the screens shot, all of them for the whole spec, so a screen
+  // taken out leaves none. Beside the app only the default states are shot: the other states'
+  // images stay.
+  if (!folder) {
     const whole = feature === null && screenList === null;
     const ofTargets = (name, withStates) => targets.some((id) => name === `${id}.png` || (withStates && name.startsWith(`${id}--`)));
     if (app === null) {
@@ -1170,12 +1256,21 @@ async function main() {
     return failures.length || (signedIn && signedIn.failed) ? 1 : 0;
   }
 
+  // A preview's image as Markdown, to paste into the reply: its path whole, with / on Windows too, in
+  // < > when a space or a bracket in it would end it.
+  const markdown = (r) => {
+    const path = r.file.split(sep).join("/");
+    return `![${r.id}](${/[\s()]/.test(path) ? `<${path}>` : path})`;
+  };
   console.log(`fermata look: ${shown(dir)}/ — ${scope}, ${shots.length} shot${shots.length === 1 ? "" : "s"}`);
   for (const r of results) {
-    if (r.problem) failures.push(`FAIL  ${r.id}${r.label ? `  ${r.label}` : ""}  ${r.problem}`);
-    else console.log([r.id, r.label, partsText, shown(r.file), r.bytes < (r.blank ?? BLANK_BYTES) ? `WARN possibly blank (${r.bytes} bytes)` : r.note, sameAs.get(r)].filter(Boolean).join("  "));
+    if (r.problem) failures.push(`FAIL  ${r.id}${r.label && r.problem !== unloaded ? `  ${r.label}` : ""}  ${r.problem}`);
+    else {
+      console.log([r.id, r.label, partsText, shown(r.file), r.bytes < (r.blank ?? BLANK_BYTES) ? `WARN possibly blank (${r.bytes} bytes)` : r.note, sameAs.get(r)].filter(Boolean).join("  "));
+      if (preview) console.log(markdown(r));
+    }
   }
-  for (const line of [...notes, ...failures]) console.log(line);
-  if (partNums === null) console.log("Look at every image listed above, one by one, before reporting.");
+  for (const line of [...notes, ...new Set(failures)]) console.log(line); // a screen not loaded, once for all its states
+  if (!folder) console.log("Look at every image listed above, one by one, before reporting.");
   return failures.length ? 1 : 0;
 }

@@ -8,7 +8,8 @@
  *           since a wireframe lays itself out with inline styles. Figma and Penpot take shapes and
  *           text, not foreignObject or HTML, so nothing else goes in.
  *   device: the device as HTML for the PDF, with the values a script put in the controls written
- *           into their attributes (copied markup carries attributes only).
+ *           into their attributes (copied markup carries attributes only), and a span round the
+ *           letters the page shades, a sample value's.
  *   head, table: the spec beside the device, as HTML: its table apart, in `table`; the rest, the
  *           screen's own block (its purpose, conditions, ways in and own outcomes), in `head`.
  * What the user may write on the page (changed texts, answers, numbers to add) and the page's own
@@ -68,8 +69,32 @@ function fermataExport(options) {
   // A deep copy, ready to be written out as markup.
   function copyOf(el) {
     const copy = el.cloneNode(true);
-    // What a script set on a control lives in its properties, which markup doesn't carry: into
-    // the attributes. The two trees list their controls in the same order.
+    // A sample value's shading is in the page's highlights (fermata.js, paintSamples), which markup
+    // doesn't carry: a span of the same name round each of their ranges, shaded by export.mjs's
+    // stylesheet. The two trees hold their texts in the same order.
+    const textsIn = (root) => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      const list = [];
+      while (walker.nextNode()) list.push(walker.currentNode);
+      return list;
+    };
+    const copied = textsIn(copy);
+    const twins = new Map(textsIn(el).map((node, i) => [node, copied[i]]));
+    for (const name of ["fm-sample", "fm-sample-invert"]) {
+      // A text's last range first, so the others' places in it stay as they are.
+      for (const range of Array.from(CSS.highlights?.get(name) || []).reverse()) {
+        const text = twins.get(range.startContainer);
+        if (!text) continue;
+        text.splitText(range.endOffset);
+        const letters = text.splitText(range.startOffset);
+        const span = document.createElement("span");
+        span.className = name;
+        letters.replaceWith(span);
+        span.append(letters);
+      }
+    }
+    // What a script set on a control lives in its properties, which markup doesn't carry either:
+    // into the attributes. The two trees list their controls in the same order.
     const from = el.querySelectorAll("input, textarea, option");
     const to = copy.querySelectorAll("input, textarea, option");
     from.forEach((a, i) => {
@@ -165,7 +190,7 @@ function fermataExport(options) {
           groups.numbers.close("g");
         }
       }
-      // The toast, the running app (Live) and anything else of the page's own stay out.
+      // The toast, the running app (App) and anything else of the page's own stay out.
     }
 
     const lines = [
@@ -425,7 +450,7 @@ function fermataExport(options) {
 
     // Each line of a text as the browser broke it, at the place it drew it, with its font. Its first
     // letter's left and its last one's right (from, to), with no space round them, are the ends of a
-    // dotted line under it.
+    // dotted line under it, and of a sample value's shading behind it.
     function text(node, out) {
       const parent = node.parentElement;
       if (!parent || !node.data.trim()) return;
@@ -477,6 +502,7 @@ function fermataExport(options) {
         }
       }
       const { solid, dotted } = decorationsOf(parent);
+      const shade = shadeOf(parent);
       const font = fontOf(cs);
       const color = parseColor(cs.color);
       if (!color || color.a === 0) return;
@@ -485,13 +511,14 @@ function fermataExport(options) {
         words = transformed(words, cs.textTransform);
         if (!words) continue;
         const baseline = line.top + line.height * font.ascent;
+        if (shade && line.to > line.from) out.leaf("rect", { x: X(line.from), y: Y(line.top), width: num(line.to - line.from), height: num(line.height), rx: 2 }, null, shade);
         out.leaf("text", {
           x: X(line.left), y: Y(baseline),
           ...font.attrs,
           "text-decoration": solid || null,
           "xml:space": / {2}|^ | $/.test(words) ? "preserve" : null,
         }, words, fillOf(color));
-        // The dots start on a whole pixel, wherever the text does: 1px dots each across two pixels
+        // The dots start on a whole pixel, wherever the text does: small dots each across two pixels
         // blur into the gaps between them, and the line comes out plain.
         if (line.to > line.from) for (const d of dotted) {
           const x = X(line.from);
@@ -521,6 +548,13 @@ function fermataExport(options) {
         if (s.display !== "inline") break;
       }
       return { solid: Array.from(solid).join(" "), dotted };
+    }
+
+    // The paint of the shading behind a sample value's letters, as fermata.css's highlights have it:
+    // light on the main button. null for any other text.
+    function shadeOf(el) {
+      if (!el.closest(".wf-sample")) return null;
+      return el.closest(".wf-button.is-primary:not(:disabled)") ? ' fill="#ffffff" fill-opacity="0.22"' : ' fill="#000000" fill-opacity="0.085"';
     }
 
     function transformed(words, how) {

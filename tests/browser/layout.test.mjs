@@ -3,8 +3,9 @@
 // room, or under it on a narrow page or for a desktop that can't fit; beside it, the menus, the
 // toolbar and the device stay where they are as the spec scrolls in its pane (panes.test.mjs has
 // more on the panes), the spec's title first on the line at the window's top and the current screen
-// last; and the toolbar above the device, Spec | Live then the states on one row, and + at its right
-// end. One browser for the whole file.
+// last, at its right end; the toolbar above the device, Spec | App then the states on one row, and +
+// at its right end; and the badge of a large region at its top-left corner. One browser for the
+// whole file.
 
 import assert from "node:assert/strict";
 import { copyFileSync } from "node:fs";
@@ -27,7 +28,7 @@ const middle = (r) => r.top + r.height / 2;
 
 // A spec of five units, one per row: [id, name, device, states, parts]. A screen with parts has as
 // many tall numbered blocks and rows in its table, the first of a phone's with an outcome; one with `source` and `url` has the app's
-// address, which Live opens.
+// address, which App opens.
 const RULE = "A rule long enough to take a line or two in the table, so the table runs past the window.";
 const UNITS = [
   ["S-01", "Desk", "desktop", { ok: "Shown", loading: "Loading", failed: "Failed" }, 12],
@@ -76,6 +77,27 @@ function spec() {
   return { files, page };
 }
 
+// On a page of its own: a desktop's screen in two columns, in the narrow one a card with a numbered
+// button on its right, then a line with a numbered link in it, and a button as wide as the screen;
+// then a list in each column, the left one's first row with a numbered button at its right end, and
+// the right one's top a little under that button's middle.
+const COLUMNS = `fermata.screen("S-06", ${q({
+  name: "Accounts", purpose: "A case for the tests.", device: "desktop", version: 1, updated: "2027-01-01",
+  html: [
+    '<div style="display: grid; grid-template-columns: 400px 1fr; gap: 24px">',
+    '<section class="wf-empty" data-n="1" style="height: 186px"><div class="wf-bar"><h2 class="wf-title">AI accounts</h2><button type="button" class="wf-button" data-n="2">Add</button></div></section>',
+    '<section class="wf-empty">Usage</section>',
+    "</div>",
+    '<div class="wf-bar" data-n="3" style="padding: 16px"><span>Two accounts</span><a class="wf-link" data-n="4">All</a></div>',
+    '<button type="button" class="wf-button" data-n="5" style="width: 100%">Open a folder</button>',
+    '<div style="display: grid; grid-template-columns: 400px 1fr; gap: 16px; margin-top: 32px">',
+    '<ul class="wf-list" data-n="6"><li class="wf-row"><span class="wf-text">Claude</span><button type="button" class="wf-button" data-n="7">Connect</button></li><li class="wf-row">Codex</li></ul>',
+    '<div><button type="button" class="wf-button" style="width: 100%; margin-bottom: 8px">Open</button><ul class="wf-list" data-n="8"><li class="wf-row"><span class="wf-text"><span>Recent folder</span><span class="wf-meta">~/work/recent</span></span></li><li class="wf-row">Another folder</li></ul></div>',
+    "</div>",
+  ].join(""),
+  items: Object.fromEntries(["Accounts", "Add", "Count", "All", "Open", "Services", "Connect", "Folders"].map((name, i) => [i + 1, { name, kind: "area" }])),
+})});\n`;
+
 describe("the spec beside or under the device", { skip: SKIP, timeout: 120000 }, () => {
   let p;
   let browser;
@@ -99,12 +121,15 @@ describe("the spec beside or under the device", { skip: SKIP, timeout: 120000 },
 
   before(async () => {
     p = project(null, files);
-    // The app Live shows: a page at any address.
+    p.write("fermata/screens/S-06.js", COLUMNS);
+    p.write("fermata/columns.html", page([]).replace(/^.*<script src="(?!runtime).*\n/gm, "").replace("</body>", '  <script src="screens/S-06.js"></script>\n</body>'));
+    // The app that App shows: a page at any address.
     app = await httpServer((req, res) => {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       res.end("<!doctype html><title>App</title><p>The app</p>");
     });
     p.write("fermata/live.html", page([`  <meta name="fermata-app" content="${app.url}">`]));
+    for (const lang of ["ko", "zh"]) p.write(`fermata/live-${lang}.html`, p.read("fermata/live.html").replace('lang="en"', `lang="${lang}"`));
     // The spec served, with an event that points at S-01's part 12, as serve.mjs --show --n does.
     const serveFiles = staticFiles(p.path("fermata"));
     server = await httpServer((req, res) => {
@@ -134,7 +159,7 @@ describe("the spec beside or under the device", { skip: SKIP, timeout: 120000 },
     assert.deepEqual(await tab.eval(`[getComputedStyle(document.querySelector(".fm-spec")).position, document.querySelectorAll(".fm-side, .fm-fold").length, document.querySelector(".fm-zoom").hidden]`), ["static", 0, true]);
   });
 
-  test("in a laptop's window a desktop's wireframe is shown smaller beside the spec, which keeps 440px or more, clear of it; the button says how much", async () => {
+  test("in a laptop's window a desktop's wireframe is shown smaller beside the spec, which keeps 440px or more, clear of it, with a button to expand it", async () => {
     for (const [width, height] of [[1280, 800], [1440, 900]]) {
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
       await tab.goto(url("index.html", "#S-01"));
@@ -148,7 +173,7 @@ describe("the spec beside or under the device", { skip: SKIP, timeout: 120000 },
       assert.ok(Math.abs(device.width - (1021 * zoom + 3)) <= 1, `the device ${device.width} wide at ${zoom}`);
       assert.ok(spec.left >= device.right + 40, `spec at ${spec.left}, device to ${device.right}`);
       assert.ok(spec.width >= Math.max(440, width * 0.34) - 0.5, `spec ${spec.width} wide in ${width}`);
-      assert.deepEqual(await tab.eval(`[document.querySelector(".fm-zoom").hidden, document.querySelector(".fm-zoom").textContent]`), [false, `${Math.round(zoom * 100)}%`]);
+      assert.deepEqual(await tab.eval(`[document.querySelector(".fm-zoom").hidden, document.querySelector(".fm-zoom").textContent, document.querySelector(".fm-zoom").getAttribute("aria-pressed")]`), [false, "Expand", "false"]);
       // The wireframe is laid out at its own width, only shown smaller.
       assert.equal(await tab.eval(`document.querySelector(".fm-screen").offsetWidth`), 1021);
     }
@@ -257,8 +282,9 @@ describe("the spec beside or under the device", { skip: SKIP, timeout: 120000 },
     assert.equal((await tab.eval(box(".fm-spec"))).width, 760);
   });
 
-  test("the toolbar holds Spec | Live, a rule, then the states, on one row, and + at its right end; Live shows the app's address there in place of the states and +", async () => {
+  test("the toolbar holds Spec | App, a rule, then the states, on one row, and + at its right end; App shows the app's address there in place of the states and +", async () => {
     await open(1920, url("live.html", "#S-01"));
+    const views = () => tab.eval(`[...document.querySelectorAll(".fm-view")].map((el) => el.textContent)`);
     const row = () => tab.eval(`(() => {
       const r = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, top: b.top, right: b.right, height: b.height }; };
       const shown = (el) => el.getClientRects().length > 0;
@@ -274,6 +300,7 @@ describe("the spec beside or under the device", { skip: SKIP, timeout: 120000 },
       };
     })()`);
     const spec = await row();
+    assert.deepEqual(await views(), ["Spec", "App"]);
     // The button that shows the wireframe at its own size before +, hidden while it is.
     assert.deepEqual(spec.tools, ["fm-switch", "fm-states", "fm-open", "fm-zoom", "fm-add"]);
     assert.equal(spec.width, 1024, "as wide as the device");
@@ -295,6 +322,12 @@ describe("the spec beside or under the device", { skip: SKIP, timeout: 120000 },
     assert.equal(await tab.eval(`document.querySelector(".fm-live").src`), `${app.url}/S-01`);
     await click('.fm-view[data-view="spec"]');
     assert.equal((await row()).states.length, 3);
+
+    // The same two in the spec's language.
+    for (const [lang, want] of [["ko", ["설계서", "실제 앱"]], ["zh", ["设计稿", "实际应用"]]]) {
+      await open(1920, url(`live-${lang}.html`, "#S-01"));
+      assert.deepEqual(await views(), want);
+    }
 
     // Opened as a file: the states, with no rule, and +; one state and no app: + alone.
     await open(1920, url("index.html", "#S-01"));
@@ -372,6 +405,41 @@ describe("the spec beside or under the device", { skip: SKIP, timeout: 120000 },
     })()`);
   });
 
+  test("a large region has its badge at its top-left corner, in a narrow column too, and one with a numbered part in it, however low; the part has its own beside it, and a button as wide as the screen at its top right; of a list in each column both have theirs at that corner, a button at the left one's right end its own on its left, and none covers a text", async () => {
+    for (const width of [1440, 1920]) {
+      await open(width, url("columns.html", "#S-06"));
+      // Each badge's middle from its part's top-left corner, and the part's size, in the wireframe's own pixels; and the texts it covers.
+      const at = await tab.eval(`(() => {
+        const texts = [];
+        const range = document.createRange();
+        const walker = document.createTreeWalker(document.querySelector(".fm-screen"), NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          range.selectNodeContents(walker.currentNode);
+          for (const r of range.getClientRects()) texts.push({ r, text: walker.currentNode.textContent });
+        }
+        const zoom = parseFloat(document.querySelector(".fm-page").style.getPropertyValue("--fm-zoom"));
+        return Object.fromEntries([...document.querySelectorAll(".fm-badges .fm-badge")].map((badge) => {
+          const b = badge.getBoundingClientRect();
+          const r = document.querySelector('.fm-screen [data-n="' + badge.textContent + '"]').getBoundingClientRect();
+          return [badge.textContent, { x: (b.left + b.width / 2 - r.left) / zoom, y: (b.top + b.height / 2 - r.top) / zoom, width: r.width / zoom, height: r.height / zoom,
+            covers: texts.filter(({ r: t }) => Math.min(b.right, t.right) - Math.max(b.left, t.left) > 0.5 && Math.min(b.bottom, t.bottom) - Math.max(b.top, t.top) > 0.5).map(({ text }) => text) }];
+        }));
+      })()`);
+      const is = (n, x, y, where) => assert.ok(Math.abs(at[n].x - x) <= 1 && Math.abs(at[n].y - y) <= 1, `${width} wide, badge ${n} ${where}: ${q(at[n])}`);
+      assert.ok(at[1].width < 1021 * 0.45 && at[1].height > 72 && at[3].height < 72 && at[5].height < 72, q(at));
+      is(1, 0, 0, "at the card's top-left corner");
+      is(3, 0, 0, "at the line's");
+      for (const n of [2, 4]) assert.ok((at[n].x > at[n].width || at[n].x < 0) && Math.abs(at[n].y - at[n].height / 2) <= 1, `${width} wide, badge ${n} beside its part: ${q(at[n])}`);
+      is(5, at[5].width, 0, "at the button's top-right corner");
+      is(6, 0, 0, "at the left list's top-left corner");
+      is(8, 0, 0, "at the right list's");
+      assert.ok(at[7].x < 0 && Math.abs(at[7].y - at[7].height / 2) <= 1, `${width} wide, badge 7 on its button's left: ${q(at[7])}`);
+      for (const n of Object.keys(at)) assert.deepEqual(at[n].covers, [], `${width} wide, badge ${n} covers no text`);
+      // In the page in the numbers' order, whichever was placed first.
+      assert.deepEqual(await tab.eval(`[...document.querySelectorAll(".fm-badges .fm-badge")].map((b) => b.textContent)`), ["1", "2", "3", "4", "5", "6", "7", "8"]);
+    }
+  });
+
   test("on the line at the window's top: the spec's title first, a link to the overview; once the screen's head has scrolled out of view, the screen's id and name at its right end", async () => {
     await open(1440, url("index.html", "#S-01"));
     const line = () => tab.eval(`(() => {
@@ -401,7 +469,9 @@ describe("the spec beside or under the device", { skip: SKIP, timeout: 120000 },
     // Printed: neither.
     await tab.send("Emulation.setEmulatedMedia", { media: "print" });
     try {
-      assert.deepEqual(await tab.eval(`[...document.querySelectorAll(".fm-doc, .fm-doc-rule, .fm-here, .fm-zoom")].map((el) => getComputedStyle(el).display)`), ["none", "none", "none", "none"]);
+      assert.deepEqual(await tab.eval(`[...document.querySelectorAll(".fm-doc, .fm-flow-link, .fm-here, .fm-zoom")].map((el) => getComputedStyle(el).display)`), ["none", "none", "none", "none"]);
+      // Nor the line itself; the entry pages under it are.
+      assert.deepEqual(await tab.eval(`[".fm-entries", ".fm-entry"].map((s) => document.querySelector(s).getClientRects().length)`), [0, 1]);
     } finally {
       await tab.send("Emulation.setEmulatedMedia", { media: "" });
     }

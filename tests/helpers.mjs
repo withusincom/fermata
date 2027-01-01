@@ -58,12 +58,16 @@ function keepImages(root) {
 
 const linesOf = (text) => String(text || "").split(/\r?\n/).filter(Boolean);
 
+// The environment the skill's scripts run in here: serve.mjs --open opens no page in the browser of
+// whoever runs the tests, unless a test says otherwise.
+export const scriptEnv = (env) => ({ ...process.env, FERMATA_NO_OPEN: "1", ...env });
+
 // Runs a script of the skill from `cwd`: its exit code and output, split into lines. A run that
 // takes longer than `timeout` ms is killed, so a stuck script fails its test instead of hanging.
 // Synchronous: the test's own servers can't answer while it waits, so use scriptAsync beside them.
 export function script(name, args, cwd, { env, timeout = 60000 } = {}) {
   const run = spawnSync(process.execPath, [join(SCRIPTS, name), ...args], {
-    cwd, encoding: "utf8", timeout, env: env && { ...process.env, ...env },
+    cwd, encoding: "utf8", timeout, env: scriptEnv(env),
   });
   return { code: run.status, out: run.stdout || "", err: run.stderr || "", lines: linesOf(run.stdout) };
 }
@@ -74,7 +78,7 @@ export function scriptAsync(name, args, { cwd, env, timeout = 120000, child: sta
   return new Promise((done) => {
     const at = Date.now();
     const child = spawn(process.execPath, [join(SCRIPTS, name), ...args], {
-      cwd, env: env && { ...process.env, ...env }, windowsHide: true,
+      cwd, env: scriptEnv(env), windowsHide: true,
     });
     let out = "";
     let err = "";
@@ -90,16 +94,17 @@ export function scriptAsync(name, args, { cwd, env, timeout = 120000, child: sta
   });
 }
 
-// A project in a temporary folder: a fixture's copy, or the files given ({ "path": text }).
-// Call remove() when done.
-export function project(fixture, files = {}) {
+// A project in a temporary folder: a fixture's copy, or the files given ({ "path": text }). Without
+// fermata/index.html, `options` are init.mjs's for a new spec (--lang, --title). Call remove() when
+// done.
+export function project(fixture, files = {}, options = []) {
   const root = tempDir();
   if (fixture) copyTree(join(REPO, "tests/fixtures", fixture), root);
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
   }
-  const init = script("init.mjs", ["fermata"], root);
+  const init = script("init.mjs", ["fermata", ...options], root);
   if (init.code !== 0) throw new Error(`init.mjs failed: ${init.err}`);
   return {
     root,
