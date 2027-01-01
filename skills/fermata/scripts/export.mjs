@@ -814,7 +814,9 @@ function fileName(text) {
 const anchor = (id) => `fx-${id}`;
 
 // The PDF's own layout, over the spec page's stylesheets: white paper, the pictures' boxes (sized
-// by FIT), a screen from a new page, and a part's block of the table never cut between two pages.
+// by FIT), a screen from a new page, and a part's block of the table never cut between two pages;
+// and the sample values' shading, on the spans export-page.js puts round their letters, as
+// fermata.css's highlights have it.
 const PRINT_CSS = `
 html, body { background: #fff; }
 body { width: ${CONTENT.width}px; margin: 0; }
@@ -846,6 +848,8 @@ body { width: ${CONTENT.width}px; margin: 0; }
 .fx-figure.is-alone { break-before: page; }
 .fx-states { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px 32px; margin-top: 32px; }
 .fm-table .fm-row { break-inside: avoid; }
+.fm-sample { background: rgba(0, 0, 0, 0.085); }
+.fm-sample-invert { background: rgba(255, 255, 255, 0.22); }
 `;
 
 // In the PDF's page, before printing: each picture scaled down to fit a page, the device kept

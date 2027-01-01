@@ -121,11 +121,12 @@ describe("the spec page in a browser", { skip: SKIP, timeout: 120000 }, () => {
     await open("#S-01");
     assert.deepEqual(await tab.eval(cards), {
       now: ["S-01", true, "변경 예정", WANT],
-      cards: [["S-02", "fm-card", null, "2 Next"]],
+      // Before it and after it, every screen a move joins it to, the selected feature's first.
+      cards: [["S-04", "fm-card", null, "2 Plans"], ["S-02", "fm-card", null, "2 Next"], ["S-03", "fm-card is-want is-compact-over", "새 화면", "4 Compare"]],
     });
     await click('.fm-feature[data-feature="1"]');
-    await tab.until(`document.querySelector(".fm-path .fm-card .fm-card-id")?.textContent === "S-03"`);
-    assert.deepEqual((await tab.eval(cards)).cards, [["S-03", "fm-card is-want", "새 화면", "4 Compare"]]);
+    await tab.until(`document.querySelector('.fm-path .fm-card[data-screen="S-03"]:not(.is-compact-over)')`);
+    assert.deepEqual((await tab.eval(cards)).cards, [["S-04", "fm-card", null, "2 Plans"], ["S-03", "fm-card is-want", "새 화면", "4 Compare"], ["S-02", "fm-card is-compact-over", null, "2 Next"]]);
     await tab.eval(`location.hash = "#S-03"`);
     await tab.until(`document.querySelector(".fm-id")?.textContent === "S-03"`);
     assert.deepEqual(await tab.eval(cards), {

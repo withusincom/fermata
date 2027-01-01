@@ -1,20 +1,25 @@
-// serve.mjs: the spec folder on a local server, and nothing outside it; --show; --background,
-// reused and stopped; an app already answering at --app named before anything is run; notes
-// from the page, taken or refused, waited for, printed and cleared (--notes, --wait, --done), and
-// how far the agent has read them, told to the open pages; and the talk: each memo kept past
-// --done, which marks it done, answered with --reply, never from a page.
+// serve.mjs: the spec folder on a local server, and nothing outside it; --show; what Watch tells the
+// open pages as the spec's files change, and the files it gives them; the steps it keeps for Replay,
+// with no page open too; --background, reused, one beside an app included, and stopped, and a page
+// open at a server it replaced; --open, with a stand-in for the system's opener; an app already
+// answering at --app named before anything is run; notes from the page, taken or refused, waited for,
+// printed and cleared (--notes, --wait, --done), and how far the agent has read them, told to the
+// open pages; and the talk: each memo kept past --done, which marks it done, answered with --reply,
+// never from a page.
 // Every server here is started by the test, on a port it picked free, and stopped by it, pass or
 // fail; the one started without --port (for --stop with no note of it, which looks from port 4747
 // on) is stopped with --stop and the test's own folder.
 
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { appendFileSync, chmodSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { SKILL, copyTree, freePort, httpServer, project, script, scriptAsync } from "./helpers.mjs";
+import { createContext, runInContext } from "node:vm";
+import { SKILL, copyTree, freePort, httpServer, project, script, scriptAsync, scriptEnv } from "./helpers.mjs";
 
 const SERVE = join(SKILL, "scripts/serve.mjs");
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -35,6 +40,16 @@ function get(url, { method = "GET", path, headers = {}, body, timeout = 5000 } =
 }
 
 const answers = (url) => get(url).then(() => true, () => false);
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+// index.html as served: Watch's meta tag taken out, and what it holds.
+function watchOf(body) {
+  const html = String(body);
+  const [tag, content] = html.match(/\n {2}<meta name="fermata-watch" content="([^"]*)">/) || [];
+  assert.ok(tag, html.slice(0, 600));
+  const entities = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" };
+  return { html: html.replace(tag, ""), watch: JSON.parse(content.replace(/&(amp|lt|gt|quot|#39);/g, (_, name) => entities[name])) };
+}
 
 async function until(fn, ms = 10000) {
   for (const stop = Date.now() + ms; ;) {
@@ -45,9 +60,9 @@ async function until(fn, ms = 10000) {
 }
 
 // serve.mjs at a terminal: resolves once it prints its address. stop() ends it.
-function startServe(args, cwd) {
+function startServe(args, cwd, env) {
   return new Promise((done, fail) => {
-    const child = spawn(process.execPath, [SERVE, ...args], { cwd, windowsHide: true });
+    const child = spawn(process.execPath, [SERVE, ...args], { cwd, env: scriptEnv(env), windowsHide: true });
     let out = "";
     let err = "";
     const stop = () => new Promise((ended) => {
@@ -66,25 +81,33 @@ function startServe(args, cwd) {
   });
 }
 
-// A page's stream of events, as a page holds it open: the { screen, n } it is sent, in order,
-// and each event as it came (raw), its id line and all.
+// A page's stream of events, as a page holds it open: the { screen, n } it is sent, in order; what
+// it is told of the spec's files apart from them, in `watches`; each event as it came (raw), its id
+// line and all; and how it was answered (status), and whether it has ended.
 function followEvents(url) {
   const events = [];
+  const watches = [];
   const raw = [];
   let buffer = "";
+  const page = { events, watches, raw, status: null, ended: false, close: () => req.destroy() };
   const req = request(url, (res) => {
+    page.status = res.statusCode;
+    res.on("close", () => { page.ended = true; });
     res.setEncoding("utf8");
     res.on("data", (text) => {
       buffer += text;
       for (let at; (at = buffer.indexOf("\n\n")) >= 0; buffer = buffer.slice(at + 2)) {
         const data = buffer.slice(0, at).split("\n").filter((line) => line.startsWith("data: ")).map((line) => line.slice(6)).join("\n");
-        if (data) { events.push(JSON.parse(data)); raw.push(buffer.slice(0, at)); }
+        if (!data) continue;
+        const event = JSON.parse(data);
+        if (event.watch) watches.push(event.watch); else events.push(event);
+        raw.push(buffer.slice(0, at));
       }
     });
   });
   req.on("error", () => {});
   req.end();
-  return { events, raw, close: () => req.destroy() };
+  return page;
 }
 
 // A process with that pid still runs.
@@ -126,14 +149,24 @@ describe("serve.mjs at a terminal", () => {
     assert.equal(server.err(), "", "the runtime is the skill's, so no warning");
   });
 
-  test("index.html goes out with the event stream's meta tag after <head>; the file stays as it is", async () => {
+  test("index.html goes out with the meta tags for the event stream and Watch after <head>; the file stays as it is", async () => {
     const file = p.read("fermata/index.html");
     for (const path of ["/", "/index.html"]) {
       const res = await get(server.address, { path });
       assert.equal(res.status, 200, path);
       assert.equal(res.headers["content-type"], "text/html; charset=utf-8");
       assert.equal(res.headers["cache-control"], "no-store");
-      assert.equal(String(res.body), file.replace("<head>", '<head>\n  <meta name="fermata-events" content="/__fermata/events">'));
+      const { html, watch } = watchOf(res.body);
+      assert.equal(html, file.replace("<head>", '<head>\n  <meta name="fermata-events" content="/__fermata/events">'), "every file the spec has is loaded already, so no script tag is added");
+      const hash = (...names) => sha256(Buffer.concat(names.map((name) => (name === "\0" ? Buffer.from(name) : readFileSync(p.path("fermata", name))))));
+      const ids = ["S-01", "S-02", "S-03", "S-04", "S-05"];
+      assert.match(watch.key, /^[0-9a-f]{16}\.[0-9a-f]{16}$/);
+      assert.deepEqual(watch, {
+        url: "/__fermata/watch", key: watch.key,
+        runtime: hash("runtime/fermata.js", "\0", "runtime/fermata.css"), title: "Plans screen spec",
+        flows: hash("flows.js"), versions: null,
+        screens: Object.fromEntries(ids.map((id) => [id, hash(`screens/${id}.js`)])), order: ids,
+      });
     }
     assert.equal(p.read("fermata/index.html"), file);
   });
@@ -236,6 +269,309 @@ describe("serve.mjs --show without its server", () => {
   });
 });
 
+// The server of a folder that starts with index.html alone, as init.mjs leaves it: each test writes
+// what it needs there.
+describe("serve.mjs Watch", () => {
+  let p;
+  let server;
+  let base;
+  const page = (title, ...scripts) => ["<!doctype html>", '<html lang="en">', "<head>", `  <title>${title}</title>`, "</head>", "<body>", ...scripts.map((line) => `  ${line}`), "</body>", "</html>", ""].join("\n");
+  const tag = (src) => `<script src="${src}"></script>`;
+  const RUNTIME = tag("runtime/fermata.js");
+  const FLOWS = 'fermata.flows([{ name: "Start", features: [{ name: "Join", status: "flow", screens: ["S-01"] }] }]);\n';
+  const screen = (id, name) => `fermata.screen("${id}", { name: "${name}", html: "", items: {} });\n`;
+  const put = (path, text) => p.write(`fermata/${path}`, text);
+  const remove = (path) => rmSync(p.path("fermata", path), { recursive: true });
+  const hashOf = (path) => sha256(readFileSync(p.path("fermata", path)));
+  const follow = async () => {
+    const open = followEvents(`${base}__fermata/events`);
+    assert.ok(await until(() => open.watches.length === 1), "told as it opens");
+    return open;
+  };
+  // What the page was told last, once it is `want`.
+  async function told(open, what, want) {
+    const now = () => { const { title, flows, versions, screens, order } = open.watches.at(-1); return { title, flows, versions, screens, order }; };
+    await until(() => JSON.stringify(now()) === JSON.stringify(want));
+    assert.deepEqual(now(), want, what);
+  }
+
+  before(async () => {
+    p = project(null, { "fermata/index.html": page("Book &amp; club", RUNTIME, tag("flows.js")), "secret.js": "outside the folder\n" });
+    server = await startServe(["fermata", "--port", String(await freePort())], p.root);
+    base = server.address;
+  });
+  after(async () => {
+    await server?.stop();
+    p?.remove();
+  });
+
+  test("an open page is told what the spec's files hold, with no id: as it opens, and each time one is written, changes or goes; never when none did", async () => {
+    const open = await follow();
+    try {
+      // No id: a page back after a break is sent the last --show by its id, which this mustn't be.
+      assert.deepEqual(open.raw, [`data: ${JSON.stringify({ watch: open.watches[0] })}`]);
+      const want = { title: "Book & club", flows: null, versions: null, screens: {}, order: [] };
+      await told(open, "nothing yet", want);
+
+      put("flows.js", FLOWS);
+      await told(open, "flows.js written", Object.assign(want, { flows: hashOf("flows.js") }));
+      put("screens/S-02.js", screen("S-02", "Books"));
+      await told(open, "screens/ made, with a screen", Object.assign(want, { screens: { "S-02": hashOf("screens/S-02.js") }, order: ["S-02"] }));
+      put("screens/S-01.js", screen("S-01", "Club"));
+      await told(open, "those index.html doesn't load, by their names", Object.assign(want, { screens: { "S-01": hashOf("screens/S-01.js"), "S-02": hashOf("screens/S-02.js") }, order: ["S-01", "S-02"] }));
+      put("screens/S-01.js", screen("S-01", "The club"));
+      await told(open, "a screen changed", Object.assign(want, { screens: { ...want.screens, "S-01": hashOf("screens/S-01.js") } }));
+      put("index.html", page("Book&nbsp;club\n  &#169; &#x2014; 2027", RUNTIME, tag("flows.js"), tag("screens/S-02.js"), `<!-- ${tag("screens/S-09.js")} -->`, tag("screens/S-01.js"), tag("screens/S-08.js")));
+      await told(open, "index.html's title and order, of the screens there are", Object.assign(want, { title: "Book\u00a0club © — 2027", order: ["S-02", "S-01"] }));
+      put("versions.js", "fermata.versions({ current: { version: 1 }, history: [] });\n");
+      await told(open, "versions.js written", Object.assign(want, { versions: hashOf("versions.js") }));
+      remove("screens/S-02.js");
+      await told(open, "a screen gone", Object.assign(want, { screens: { "S-01": hashOf("screens/S-01.js") }, order: ["S-01"] }));
+
+      // The server's own files, a temporary one, a file that isn't a screen's, and one written as it was.
+      const before = open.raw.length;
+      for (const path of [".serve/notes.json", "notes.md", "flows.js.tmp", "screens/S-03.js.tmp", "screens/.S-04.js", "screens/a screen.js", "screens/S-05.txt"]) put(path, "x");
+      put("flows.js", FLOWS);
+      await sleep(2000);
+      assert.deepEqual(open.raw.slice(before), []);
+
+      // The same folder made again, as git does when it changes branches: still watched.
+      remove("screens");
+      await told(open, "screens/ gone", Object.assign(want, { screens: {}, order: [] }));
+      put("screens/S-01.js", screen("S-01", "Back"));
+      await told(open, "screens/ made again", Object.assign(want, { screens: { "S-01": hashOf("screens/S-01.js") }, order: ["S-01"] }));
+      put("screens/S-01.js", screen("S-01", "Back again"));
+      await told(open, "and watched", Object.assign(want, { screens: { "S-01": hashOf("screens/S-01.js") } }));
+      assert.deepEqual(open.events, []);
+    } finally {
+      open.close();
+    }
+  });
+
+  test("while index.html isn't there the pages are told nothing, and keep what they show; once it is back, what changed", async () => {
+    put("screens/S-01.js", screen("S-01", "Club"));
+    put("screens/S-02.js", screen("S-02", "Books"));
+    const open = await follow();
+    try {
+      renameSync(p.path("fermata/index.html"), p.path("index.away"));
+      remove("screens/S-02.js");
+      await sleep(2000);
+      assert.equal(open.raw.length, 1, open.raw.join("\n"));
+      assert.equal((await get(base)).status, 404);
+      renameSync(p.path("index.away"), p.path("fermata/index.html"));
+      assert.ok(await until(() => open.watches.length === 2));
+      assert.deepEqual(open.watches[1].order, ["S-01"]);
+    } finally {
+      open.close();
+    }
+  });
+
+  test("with another runtime the pages are told to reload, and one that opens then is told of it", async () => {
+    const open = await follow();
+    try {
+      appendFileSync(p.path("fermata/runtime/fermata.css"), "\n/* another */\n");
+      assert.ok(await until(() => open.events.length), "told");
+      assert.deepEqual(open.raw.slice(1), ['data: {"reload":true}']);
+      const later = await follow();
+      later.close();
+      assert.notEqual(later.watches[0].runtime, open.watches[0].runtime);
+      assert.deepEqual({ ...later.watches[0], runtime: "" }, { ...open.watches[0], runtime: "" });
+    } finally {
+      open.close();
+    }
+  });
+
+  test("--show of a screen just written: the open pages are given the screen first", async () => {
+    const open = await follow();
+    try {
+      put("screens/S-07.js", screen("S-07", "New"));
+      assert.equal((await get(`${base}__fermata/show?screen=S-07&n=2`)).status, 200);
+      assert.ok(await until(() => open.events.length === 1));
+      assert.equal(open.raw.length, 3, open.raw.join("\n"));
+      assert.ok(open.watches[1].order.includes("S-07"));
+      assert.match(open.raw[2], /^id: \d+\ndata: \{"screen":"S-07","n":"2"\}$/);
+      // It has the id of the last --show, so a page that comes back with it isn't sent there again.
+      const back = followEvents(`${base}__fermata/events`);
+      assert.ok(await until(() => back.watches.length === 1));
+      back.close();
+      assert.deepEqual(back.raw.map((text) => text.replace(/^id: \d+\n/, "").slice(0, 14)), ['data: {"screen', 'data: {"watch"'], "the last --show, then the files");
+    } finally {
+      open.close();
+    }
+  });
+
+  test("a page gets a file by what it holds, in a block, so a const at its top can come again, and a comment may end it; those before it too, and nothing else", async () => {
+    const file = "screens/S-03.js";
+    const write = (limit) => { put(file, `const LIMIT = ${limit};\nclass Row {}\nfermata.screen("S-03", { name: \`Up to ${"$"}{LIMIT}\` }); // no line after this`); return hashOf(file); };
+    const gets = (name, hash) => get(`${base}__fermata/watch?${new URLSearchParams({ file: name, hash })}`);
+    const first = write(12);
+    await get(base); // a look at the files
+    const res = await gets(file, first);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers["content-type"], "text/javascript; charset=utf-8");
+    assert.equal(res.headers["cache-control"], "no-store");
+    assert.equal(String(res.body), `{\n${p.read(`fermata/${file}`)}\n;\n}\n`);
+
+    const second = write(15);
+    await get(base);
+    const names = [];
+    const context = createContext({ fermata: { screen: (id, def) => names.push(def.name) } });
+    runInContext(p.read(`fermata/${file}`), context); // as the page's own tag loads it
+    for (const hash of [first, second, second]) runInContext(String((await gets(file, hash)).body), context);
+    assert.deepEqual(names, ["Up to 15", "Up to 12", "Up to 15", "Up to 15"]);
+    write(18);
+    await get(base);
+    assert.equal((await gets(file, first)).status, 200, "two before");
+    assert.equal((await gets(file, second)).status, 200);
+
+    const secret = hashOf("../secret.js");
+    try { symlinkSync(p.path("secret.js"), p.path("fermata/screens/LINK.js")); } catch { /* no symbolic links here: the rest stands */ }
+    put("screens/.draft.js", "// hidden\n");
+    put("flows.js", FLOWS);
+    const { watch } = watchOf((await get(base)).body);
+    assert.ok(!("LINK" in watch.screens) && !(".draft" in watch.screens), JSON.stringify(watch));
+    for (const [name, hash] of [
+      [file, "0".repeat(64)], [file, ""], [file, second.toUpperCase()], ["", second], ["flows", hashOf("flows.js")], ["/flows.js", hashOf("flows.js")],
+      ["index.html", hashOf("index.html")], ["runtime/fermata.js", hashOf("runtime/fermata.js")], ["screens/.draft.js", hashOf("screens/.draft.js")],
+      ["../secret.js", secret], ["screens/../../secret.js", secret], ["screens/LINK.js", secret], [p.path("secret.js"), secret],
+    ]) {
+      const none = await gets(name, hash);
+      assert.equal(none.status, 404, `${name} ${hash}`);
+      assert.ok(!String(none.body).includes("outside the folder"));
+    }
+    assert.equal((await get(`${base}__fermata/watch`)).status, 404);
+    for (const query of ["steps=", "steps=2", "steps=1&file=", "steps=1&hash="]) assert.equal((await get(`${base}__fermata/watch?${query}`)).status, 404, query);
+  });
+
+  // ----- the steps kept for Replay: each test has a server of its own, which counts from its first -----
+
+  async function withSteps(fn) {
+    const own = project(null, { "fermata/index.html": page("Club", RUNTIME, tag("flows.js")) });
+    let serving = null;
+    try {
+      serving = await startServe(["fermata", "--port", String(await freePort())], own.root);
+      const at = serving.address;
+      const steps = async () => {
+        const res = await get(`${at}__fermata/watch?steps=1`);
+        assert.deepEqual([res.status, res.headers["content-type"], res.headers["cache-control"]], [200, "application/json; charset=utf-8", "no-store"]);
+        const body = JSON.parse(String(res.body));
+        assert.deepEqual(Object.keys(body), ["steps"]);
+        return body.steps;
+      };
+      await fn({
+        own, at, steps,
+        put: (path, text) => own.write(`fermata/${path}`, text),
+        // The steps, once there are this many: nothing here makes the server look at the files.
+        reach: async (count) => { await until(async () => (await steps()).length === count); assert.equal((await steps()).length, count); return steps(); },
+        status: async (name, text) => (await get(`${at}__fermata/watch?${new URLSearchParams({ file: name, hash: sha256(text) })}`)).status,
+      });
+    } finally {
+      await serving?.stop();
+      own.remove();
+    }
+  }
+
+  test("the steps the spec goes through are kept with no page open, the oldest first, and their files; none for a file written as it was; with another runtime/, from there on", async () => {
+    await withSteps(async ({ own, at, steps, put, reach, status }) => {
+      const [club, longer] = [screen("S-01", "Club"), screen("S-01", "The club")];
+      const said = (all) => all.map(({ title, flows, versions, screens, order }) => [title, flows, versions, screens, order]);
+      await reach(1);
+      put("flows.js", FLOWS);
+      await reach(2);
+      put("screens/S-01.js", club);
+      await reach(3);
+      put("screens/S-01.js", longer);
+      await reach(4);
+      put("screens/S-01.js", longer);
+      put("flows.js", FLOWS);
+      await sleep(2000);
+      await reach(4);
+      put("screens/S-01.js", club); // as it was once: a step all the same
+      const want = [["Club", null, null, {}, []], ...[null, club, longer, club].map((text) => ["Club", sha256(FLOWS), null, text ? { "S-01": sha256(text) } : {}, text ? ["S-01"] : []])];
+      assert.deepEqual(said(await reach(5)), want);
+      const info = JSON.parse(String((await get(`${at}__fermata/info`)).body));
+      assert.equal(info.pages, 0);
+      const { url, key, ...now } = watchOf((await get(at)).body).watch;
+      assert.deepEqual((await steps()).at(-1), now, "the last is what a page is told");
+      for (const [name, text] of [["flows.js", FLOWS], ["screens/S-01.js", club], ["screens/S-01.js", longer]]) assert.equal(await status(name, text), 200);
+
+      // Written by another name of the file, which the system needn't tell of: found by looking.
+      const more = FLOWS.replace("Join", "Join in");
+      linkSync(own.path("fermata/flows.js"), own.path("flows-too.js"));
+      writeFileSync(own.path("flows-too.js"), more);
+      assert.equal((await reach(6)).at(-1).flows, sha256(more));
+
+      appendFileSync(own.path("fermata/runtime/fermata.css"), "\n/* another */\n");
+      const [only] = await reach(1);
+      assert.notEqual(only.runtime, now.runtime);
+      assert.deepEqual(said([only]), [["Club", sha256(more), null, { "S-01": sha256(club) }, ["S-01"]]]);
+      assert.deepEqual([await status("screens/S-01.js", club), await status("screens/S-01.js", longer), await status("flows.js", FLOWS)], [200, 404, 404]);
+    });
+  });
+
+  test("a file there that can't be read for a moment counts as it was", { skip: process.platform === "win32" || process.getuid?.() === 0 }, async () => {
+    await withSteps(async ({ own, put, reach, status }) => {
+      put("flows.js", FLOWS);
+      await reach(2);
+      chmodSync(own.path("fermata/flows.js"), 0);
+      put("screens/S-01.js", screen("S-01", "Club"));
+      const [, , last] = await reach(3);
+      assert.deepEqual([last.flows, last.order], [sha256(FLOWS), ["S-01"]]);
+      assert.equal(await status("flows.js", FLOWS), 200);
+    });
+  });
+
+  test("past 200 steps the oldest go, and while their files hold over 16 MB; with them the files no step left has, and never the last two", async () => {
+    await withSteps(async ({ at, steps, put, status }) => {
+      put("flows.js", FLOWS);
+      await get(at); // a look at the files
+      const nth = (i) => screen("S-01", `Club ${i}`);
+      for (let i = 1; i <= 203; i++) {
+        put("screens/S-01.js", nth(i));
+        await get(at);
+      }
+      // 205 in all: gone are the one it started at, the one with flows.js, and three of the screen.
+      const kept = await steps();
+      assert.equal(kept.length, 200);
+      assert.deepEqual([kept[0].screens["S-01"], kept.at(-1).screens["S-01"]], [nth(4), nth(203)].map(sha256));
+      assert.deepEqual(await Promise.all([1, 3, 4, 203].map((i) => status("screens/S-01.js", nth(i)))), [404, 404, 200, 200]);
+      assert.equal(await status("flows.js", FLOWS), 200, "the steps left have it too");
+
+      const big = (mb, text) => `${screen("S-01", text)}/*${text.repeat((mb * 1024 * 1024) / text.length)}*/`;
+      const held = [[7, "a"], [7, "b"], [7, "c"], [17, "d"]].map(([mb, text]) => big(mb, text));
+      for (const [text, want] of [[held[0]], [held[1]], [held[2], held.slice(1, 3)], [held[3], held.slice(2)]]) {
+        put("screens/S-01.js", text);
+        await get(at);
+        if (want) assert.deepEqual((await steps()).map((step) => step.screens["S-01"]), want.map(sha256));
+      }
+      assert.deepEqual(await Promise.all(held.map((text) => status("screens/S-01.js", text))), [404, 404, 200, 200]);
+    });
+  });
+
+  test("index.html goes out loading the files it doesn't load yet: flows.js after the runtime, then versions.js, then the screens; the file stays as it is", async () => {
+    for (const name of readdirSync(p.path("fermata/screens"))) remove(`screens/${name}`);
+    put("flows.js", FLOWS);
+    put("versions.js", "fermata.versions({ current: { version: 1 }, history: [] });\n");
+    for (const id of ["S-02", "S-01", "S-10"]) put(`screens/${id}.js`, screen(id, id));
+    const all = ["versions.js", "screens/S-01.js", "screens/S-02.js", "screens/S-10.js"].map(tag);
+    for (const [what, scripts, served] of [
+      ["as init.mjs makes it", [RUNTIME, tag("flows.js")], [RUNTIME, tag("flows.js"), ...all]],
+      ["with the runtime alone", [RUNTIME], [RUNTIME, tag("flows.js"), ...all]],
+      ["some of the screens, however their tags are written", [RUNTIME, "<script src=flows.js></script>", "<script defer src='./screens/S-02.js'></script>", `<!-- ${tag("screens/S-01.js")} -->`, tag("more.js")],
+        [RUNTIME, "<script src=flows.js></script>", tag("versions.js"), "<script defer src='./screens/S-02.js'></script>", tag("screens/S-01.js"), tag("screens/S-10.js"), `<!-- ${tag("screens/S-01.js")} -->`, tag("more.js")]],
+      ["all of them", [RUNTIME, tag("flows.js"), ...all], [RUNTIME, tag("flows.js"), ...all]],
+      ["without the runtime", [tag("other.js")], [tag("other.js")]],
+    ]) {
+      for (const [eol, text] of [["\n", page("Club", ...scripts)], ["\r\n", page("Club", ...scripts).replace(/\n/g, "\r\n")]]) {
+        put("index.html", text);
+        const { html } = watchOf((await get(base)).body);
+        assert.equal(html.replace(/\n {2}<meta name="fermata-events"[^>]*>/, ""), page("Club", ...served).replace(/\n/g, eol), `${what}, ${JSON.stringify(eol)}`);
+        assert.equal(p.read("fermata/index.html"), text);
+      }
+    }
+  });
+});
+
 describe("serve.mjs --background", () => {
   test("starts the server apart and returns; the same command again uses it as it is", async () => {
     const p = project("spec");
@@ -252,6 +588,150 @@ describe("serve.mjs --background", () => {
       const again = await scriptAsync("serve.mjs", ["fermata", "--background", "--port", String(port)], { cwd: p.root });
       assert.equal(again.code, 0, again.err);
       assert.deepEqual(again.lines, [`fermata serve: http://127.0.0.1:${port}/ serves fermata/ (already running)`]);
+    } finally {
+      await stopOurs(port, p.path("fermata"));
+      p.remove();
+    }
+  });
+
+  test("says it can Watch, and how many pages are open; one of an earlier version, which can't, is stopped and another takes its place", async () => {
+    const p = project("spec");
+    const asked = [];
+    // Stands in for a server an earlier version started: what it says of itself has no `watch`.
+    const older = await httpServer((req, res) => {
+      asked.push(`${req.method} ${req.url}`);
+      res.writeHead(200, { "content-type": "application/json" });
+      if (req.method === "POST") res.end(JSON.stringify({ stopping: true, app: null }), () => older.close());
+      else res.end(JSON.stringify({ dir: realpathSync(p.path("fermata")), app: null, address: `${older.url}/`, background: true }));
+    });
+    const args = ["fermata", "--background", "--port", String(older.port)];
+    const info = async () => JSON.parse(String((await get(`${older.url}/__fermata/info`)).body));
+    try {
+      p.write(`fermata/.serve/servers/${older.port}.json`, JSON.stringify({ port: older.port, pid: 1 }));
+      const run = await scriptAsync("serve.mjs", args, { cwd: p.root });
+      assert.equal(run.code, 0, run.err);
+      assert.equal(run.lines[0], `fermata serve: ${older.url}/ serves fermata/`);
+      assert.deepEqual(asked, ["GET /__fermata/info", "POST /__fermata/stop"]);
+      const { watch, pages, pid } = await info();
+      assert.deepEqual([watch, pages], [1, 0]);
+
+      const page = followEvents(`${older.url}/__fermata/events`);
+      assert.ok(await until(async () => (await info()).pages === 1));
+      const again = await scriptAsync("serve.mjs", args, { cwd: p.root });
+      assert.deepEqual(again.lines, [`fermata serve: ${older.url}/ serves fermata/ (already running)`]);
+      assert.equal((await info()).pid, pid);
+      assert.ok(!page.ended);
+      page.close();
+      assert.ok(await until(async () => (await info()).pages === 0));
+    } finally {
+      await older.close();
+      await stopOurs(older.port, p.path("fermata"));
+      p.remove();
+    }
+  });
+
+  test("a page open at the server it replaces is told the address to go to now; another spec's page is left as it is", async () => {
+    const p = project("spec");
+    const port = await freePort();
+    const app = await httpServer((req, res) => res.end("hello"));
+    const at = `http://127.0.0.1:${port}`;
+    const follow = (key) => followEvents(`${at}/__fermata/events?key=${key}`);
+    const keyNow = async () => watchOf((await get(`${at}/`)).body).watch.key;
+    const pages = async () => JSON.parse(String((await get(`${at}/__fermata/info`)).body)).pages;
+    const opened = [];
+    try {
+      const first = await scriptAsync("serve.mjs", ["fermata", "--background", "--port", String(port)], { cwd: p.root });
+      assert.equal(first.code, 0, first.err);
+      const key = await keyNow();
+      const page = follow(key);
+      opened.push(page);
+      assert.ok(await until(() => page.watches.length === 1), "its own page");
+      assert.equal(await pages(), 1);
+
+      // Beside an app at localhost the address has that name. With no --port, it stays at the page's port.
+      const beside = `http://localhost:${app.port}`;
+      const second = await scriptAsync("serve.mjs", ["fermata", "--background", "--app", beside], { cwd: p.root });
+      assert.equal(second.code, 0, second.err);
+      assert.equal(second.lines[0], `fermata serve: http://localhost:${port}/ serves fermata/ beside the app at ${beside}`);
+      assert.ok(await until(() => page.ended));
+      const back = follow(key);
+      opened.push(back);
+      assert.ok(await until(() => back.ended));
+      assert.deepEqual([back.events, back.watches], [[{ move: `http://localhost:${port}/` }], []]);
+      assert.equal(await pages(), 0, "not one of its pages until it goes there");
+      const moved = follow(await keyNow());
+      opened.push(moved);
+      assert.ok(await until(() => moved.watches.length === 1));
+      assert.equal(await pages(), 1);
+
+      const other = follow(key.replace(/^./, (c) => (c === "0" ? "1" : "0")));
+      opened.push(other);
+      assert.ok(await until(() => other.ended));
+      assert.deepEqual([other.status, other.raw], [204, []]);
+      assert.equal(await pages(), 1);
+    } finally {
+      for (const page of opened) page.close();
+      await stopOurs(port, p.path("fermata"));
+      await app.close();
+      p.remove();
+    }
+  });
+
+  test("with no --app, one beside an app that answers is used as it is, and neither stops; else one beside none; else another takes its place", async () => {
+    const p = project("spec");
+    const appPort = await freePort();
+    const app = `http://127.0.0.1:${appPort}`;
+    // Stands in for the project's dev server; it ends when asked to, or by itself after two minutes.
+    p.write("dev-server.cjs", [
+      'const server = require("http").createServer((req, res) => res.end("hello", () => { if (req.url === "/quit") process.exit(); }));',
+      'server.listen(Number(process.argv[2]), "127.0.0.1");',
+      "setTimeout(() => process.exit(), 120000);",
+      "",
+    ].join("\n"));
+    const [first, second] = [await freePort(), await freePort()].map(String).sort(); // the order they are looked at in
+    const serve = (...args) => scriptAsync("serve.mjs", ["fermata", "--background", ...args], { cwd: p.root });
+    const info = async (port) => JSON.parse(String((await get(`http://127.0.0.1:${port}/__fermata/info`)).body));
+    let terminal = null;
+    try {
+      terminal = await startServe(["fermata", "--port", first], p.root);
+      const beside = await serve("--port", second, "--app", app, "--run", `"${process.execPath}" dev-server.cjs ${appPort}`);
+      assert.equal(beside.code, 0, beside.out + beside.err);
+      const { pid } = await info(second);
+
+      const again = await serve();
+      assert.equal(again.code, 0, again.err);
+      assert.deepEqual(again.lines, [`fermata serve: http://127.0.0.1:${second}/ serves fermata/ beside the app at ${app} (already running)`]);
+      assert.equal((await info(second)).pid, pid);
+      assert.ok(await answers(app), "the app --run started still answers");
+
+      await get(`${app}/quit`).catch(() => {});
+      assert.ok(await until(async () => !(await answers(app))));
+      assert.deepEqual((await serve()).lines, [`fermata serve: http://127.0.0.1:${first}/ serves fermata/ (already running)`]);
+
+      await terminal.stop();
+      const last = await serve("--port", second);
+      assert.equal(last.code, 0, last.err);
+      assert.equal(last.lines[0], `fermata serve: http://127.0.0.1:${second}/ serves fermata/`);
+      assert.deepEqual([(await info(second)).app, running(pid)], [null, false]);
+    } finally {
+      await terminal?.stop();
+      await stopOurs(second, p.path("fermata"));
+      p.remove();
+    }
+  });
+
+  test("once --stop returns, nothing holds the folder, with a page open until then", async () => {
+    const p = project("spec");
+    const port = await freePort();
+    try {
+      const started = await scriptAsync("serve.mjs", ["fermata", "--background", "--port", String(port)], { cwd: p.root });
+      assert.equal(started.code, 0, started.err);
+      const page = followEvents(`http://127.0.0.1:${port}/__fermata/events`);
+      assert.ok(await until(() => page.watches.length === 1));
+      assert.equal((await scriptAsync("serve.mjs", ["--stop", "fermata"], { cwd: p.root })).code, 0);
+      assert.ok(page.ended);
+      rmSync(p.path("fermata"), { recursive: true }); // with no second try
+      assert.ok(!existsSync(p.path("fermata")));
     } finally {
       await stopOurs(port, p.path("fermata"));
       p.remove();
@@ -347,6 +827,107 @@ describe("serve.mjs --background", () => {
   });
 });
 
+// With a stand-in for the system's opener first on PATH, which writes what it is given. Windows runs
+// its own by another way.
+describe("serve.mjs --open", { skip: process.platform === "win32" ? "no stand-in for the opener" : false }, () => {
+  let p;
+  let port;
+  let env;
+  const at = () => `http://127.0.0.1:${port}/`;
+  const opened = () => (existsSync(p.path("opened.txt")) ? p.read("opened.txt").split("\n").filter(Boolean) : []);
+  const serve = (...args) => scriptAsync("serve.mjs", ["fermata", "--background", "--open", ...args], { cwd: p.root, env });
+  before(async () => {
+    p = project("spec");
+    for (const name of ["open", "xdg-open"]) {
+      p.write(`bin/${name}`, '#!/bin/sh\necho "$*" >> "$OPENED"\n');
+      chmodSync(p.path("bin", name), 0o755);
+    }
+    env = { FERMATA_NO_OPEN: "", OPENED: p.path("opened.txt"), PATH: `${p.path("bin")}${delimiter}${process.env.PATH}` };
+  });
+  after(() => p?.remove());
+
+  test("opens the page at a terminal once the server answers, and not with FERMATA_NO_OPEN=1", async () => {
+    port = await freePort();
+    const quiet = await startServe(["fermata", "--open", "--port", String(port)], p.root, { ...env, FERMATA_NO_OPEN: "1" });
+    await sleep(300);
+    await quiet.stop();
+    assert.deepEqual(opened(), []);
+    const server = await startServe(["fermata", "--open", "--port", String(port)], p.root, env);
+    try {
+      assert.equal(server.out(), `fermata serve: ${at()} serves fermata/\n`, "nothing more is said");
+      assert.ok(await until(() => opened().length));
+      assert.deepEqual(opened(), [at()]);
+    } finally {
+      await server.stop();
+    }
+  });
+
+  test("with --background, opens the page of the server it starts or finds, unless one is open there", async () => {
+    port = await freePort();
+    rmSync(p.path("opened.txt"), { force: true });
+    const app = await httpServer((req, res) => res.end("hello"));
+    const pages = [];
+    try {
+      const first = await serve("--port", String(port));
+      assert.equal(first.code, 0, first.err);
+      assert.ok(await until(() => opened().length === 1));
+      const again = await serve();
+      assert.deepEqual(again.lines, [`fermata serve: ${at()} serves fermata/ (already running)`]);
+      assert.ok(await until(() => opened().length === 2), "no page was open");
+      assert.deepEqual(opened(), [at(), at()]);
+
+      pages.push(followEvents(`${at()}__fermata/events`));
+      assert.ok(await until(() => pages[0].watches.length === 1));
+      assert.equal((await serve()).code, 0);
+      await sleep(300);
+      assert.equal(opened().length, 2, "a page is open");
+
+      // Another server in its place, beside an app: the page comes to it, so no other is opened.
+      const replaced = serve("--app", app.url);
+      assert.ok(await until(async () => pages[0].ended && await answers(at())));
+      const { key } = watchOf((await get(at())).body).watch;
+      pages.push(followEvents(`${at()}__fermata/events?key=${key}`));
+      const run = await replaced;
+      assert.equal(run.code, 0, run.err);
+      assert.equal(run.lines[0], `fermata serve: ${at()} serves fermata/ beside the app at ${app.url}`);
+      await sleep(300);
+      assert.equal(opened().length, 2, "the page came by itself");
+
+      // With no --app again, that one is found beside its app, and its page opens once none is there.
+      const bare = [`fermata serve: ${at()} serves fermata/ beside the app at ${app.url} (already running)`];
+      assert.deepEqual((await serve()).lines, bare);
+      await sleep(300);
+      assert.equal(opened().length, 2, "a page is open");
+      pages.at(-1).close();
+      assert.ok(await until(async () => JSON.parse(String((await get(`${at()}__fermata/info`)).body)).pages === 0));
+      assert.deepEqual((await serve()).lines, bare);
+      assert.ok(await until(() => opened().length === 3), "no page was open");
+    } finally {
+      for (const page of pages) page.close();
+      await stopOurs(port, p.path("fermata"));
+      await app.close();
+    }
+  });
+
+  test("a server it finds that gives another address than this machine's has its port opened here", async () => {
+    port = await freePort();
+    rmSync(p.path("opened.txt"), { force: true });
+    const said = await httpServer((req, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ dir: realpathSync(p.path("fermata")), app: null, address: "http://example.com/?--args", background: true, watch: 1, pages: 0 }));
+    });
+    try {
+      p.write(`fermata/.serve/servers/${said.port}.json`, JSON.stringify({ port: said.port, pid: 1 }));
+      assert.equal((await serve()).code, 0);
+      assert.ok(await until(() => opened().length));
+      assert.deepEqual(opened(), [`${said.url}/`]);
+    } finally {
+      await said.close();
+      rmSync(p.path(`fermata/.serve/servers/${said.port}.json`), { force: true });
+    }
+  });
+});
+
 describe("serve.mjs beside an app", () => {
   let other;
   before(async () => {
@@ -390,11 +971,11 @@ describe("serve.mjs beside an app", () => {
     });
   });
 
-  test("without --run, an app that doesn't answer is said to leave Live blank", async () => {
+  test("without --run, an app that doesn't answer is said to leave App blank", async () => {
     const nobody = `http://127.0.0.1:${await freePort()}`;
     await besideApp(["--app", nobody], async (run) => {
       assert.equal(run.code, 0, run.err);
-      assert.deepEqual(run.errLines, [`fermata serve: can't reach ${nobody} yet; Live stays blank until the app runs`]);
+      assert.deepEqual(run.errLines, [`fermata serve: can't reach ${nobody} yet; App stays blank until the app runs`]);
     });
   });
 });
@@ -1166,6 +1747,10 @@ describe("serve.mjs notes", () => {
       [["--reply", "1", "Yes", "--app", "http://localhost:5173"], /use --reply with the folder only/],
       [["--done", "--app", "http://localhost:5173"], /use --done with the folder only/],
       [["--wait", "--port", "4747"], /use --wait with the folder only and --for/],
+      [["--notes", "--open"], /use --notes with the folder only/],
+      [["--wait", "--open"], /use --wait with the folder only and --for/],
+      [["--done", "fermata", "--open"], /use --done with the folder only/],
+      [["--reply", "1", "Yes", "--open"], /use --reply with the folder only/],
       [["--notes", "nowhere"], /can't read nowhere[\\/]index\.html/],
     ];
     for (const [args, message] of cases) {
@@ -1184,7 +1769,10 @@ test("bad arguments end with exit 2 and say what is wrong", () => {
       [["--show", "http://127.0.0.1:1/#S-01", "--n", "x"], /--n takes a part's number, such as 3, not "x"/],
       [["--show", "not an address"], /--show takes the page's address with a screen/],
       [["--show", "http://127.0.0.1:1/#S-01", "--background"], /use --show with --n only/],
+      [["--show", "http://127.0.0.1:1/#S-01", "--open"], /use --show with --n only/],
       [["--stop", "fermata", "--port", "4747"], /use --stop with the folder only/],
+      [["--stop", "fermata", "--open"], /use --stop with the folder only/],
+      [["fermata", "--open=yes"], /unknown argument --open=yes/],
       [["fermata", "--port", "abc"], /--port takes a number from 1 to 65535, not "abc"/],
       [["fermata", "--port", "70000"], /--port takes a number from 1 to 65535, not "70000"/],
       [["fermata", "--run", "npm run dev"], /--run needs --app/],

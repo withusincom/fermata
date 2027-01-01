@@ -21,8 +21,10 @@ const WANT = "rgb(209, 61, 0)"; // --fm-want in fermata.css
 const PAPER = "rgb(255, 255, 255)"; // --fm-paper
 const LONG = "A rule long enough to take two or three lines in the card, so that a part with many of them is taller than a card gets.";
 
-// S-01, a phone, a box of the same height for each part, and 9, a number with no row; S-02, a
-// desktop. With no flows.js: the screens' tabs stay at the window's top.
+// S-01, a phone, a box for each part, the same height but 5's, one row high, so its badge is on its
+// right (the others' is at their top left), and 9, a number with no row; S-02, a desktop, its 1 as
+// S-01's 5. With no flows.js: the screens' tabs stay at the window's top.
+const ROW = ' style="min-height: 0; padding: 16px"';
 const PARTS = {
   // Whole, with a planned change and a question to answer before building.
   1: {
@@ -65,12 +67,12 @@ function files() {
     ].join("\n"),
     "fermata/screens/S-01.js": screen("S-01", {
       name: "Plans", device: "phone", states: { ok: "Default", none: "No plans" },
-      html: `${NUMBERS.map((n) => `<div class="wf-area" data-n="${n}">Part ${n}</div>`).join("")}<p class="wf-meta">Two plans at most</p><p class="wf-meta" data-n="9">Updated today</p>`,
+      html: `${NUMBERS.map((n) => `<div class="wf-area" data-n="${n}"${n === "5" ? ROW : ""}>Part ${n}</div>`).join("")}<p class="wf-meta">Two plans at most</p><p class="wf-meta" data-n="9">Updated today</p>`,
       items: PARTS,
     }),
     "fermata/screens/S-02.js": screen("S-02", {
       name: "Desk", device: "desktop",
-      html: '<div class="wf-area" data-n="1">Wide</div><div class="wf-area" data-n="2" style="width: 300px">Narrow</div>',
+      html: `<div class="wf-area" data-n="1"${ROW}>Wide</div><div class="wf-area" data-n="2" style="width: 300px">Narrow</div>`,
       items: { 1: PARTS[1], 2: PARTS[3] },
     }),
   };
