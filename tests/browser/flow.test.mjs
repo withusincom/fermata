@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { REPO, project, script, scriptAsync, versionsProject } from "../helpers.mjs";
+import { REPO, freePort, project, script, scriptAsync, versionsProject } from "../helpers.mjs";
 import { launch } from "./cdp.mjs";
 import { SKIP } from "./support.mjs";
 
@@ -691,7 +691,7 @@ describe("the flow between the screens in a browser", { skip: SKIP, timeout: 240
   test("served, it is drawn again as the files change, in place; a screen pressed on it turns Watch off, and with Watch on the page goes to the one that changed", async () => {
     const p = project(null, filesOf(SHOP, SHOP_FLOWS));
     let child;
-    const run = scriptAsync("serve.mjs", ["fermata"], { cwd: p.root, timeout: 120000, child: (started) => { child = started; } });
+    const run = scriptAsync("serve.mjs", ["fermata", "--port", String(await freePort())], { cwd: p.root, timeout: 120000, child: (started) => { child = started; } });
     try {
       const address = await new Promise((done, fail) => {
         let out = "";

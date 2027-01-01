@@ -67,8 +67,10 @@ const plain = (id, name, more = {}) => `fermata.screen(${q(id)}, ${JSON.stringif
 const at = (id) => `fermata/screens/${id}.js`;
 const TWO = { "fermata/flows.js": flows(CLUBS, BOOKS), [at("CLUB-01")]: club(), [at("CLUB-02")]: plain("CLUB-02", "How many") };
 
-// serve.mjs at a terminal, resolved once it prints its address.
-function startServe(cwd, ...args) {
+// serve.mjs at a terminal, resolved once it prints its address. At a free port unless one is given:
+// serve.test.mjs, run at the same time, needs the default one.
+async function startServe(cwd, ...args) {
+  if (!args.includes("--port")) args.push("--port", String(await freePort()));
   return new Promise((done, fail) => {
     const child = spawn(process.execPath, [`${SKILL}/scripts/serve.mjs`, "fermata", ...args], { cwd, env: scriptEnv(), windowsHide: true });
     let out = "";
@@ -1189,14 +1191,15 @@ describe("Watch on the spec page", { skip: SKIP, timeout: 240000 }, () => {
       await serve("--port", String(port));
       await open(`http://127.0.0.1:${port}/#CLUB-02`);
       const url = `http://localhost:${app.port}`;
-      await serve("--app", url);
+      // At the same port: the page looks for the server only where it was.
+      await serve("--port", String(port), "--app", url);
       await until(beside, [`http://localhost:${port}/#CLUB-02`, url, "CLUB-02"]);
       await typeOver(desc(1), "The title.");
       await key("Enter", 13, "\r");
       assert.equal((await notes()).length, 1);
       // With no --app, the server beside the app is used while the app answers.
       await app.close();
-      await serve();
+      await serve("--port", String(port));
       await until(beside, [`http://localhost:${port}/#CLUB-02`, null, "CLUB-02"]);
       assert.deepEqual((await notes()).map((note) => note.to), ["The title."]);
       assert.deepEqual(await texts(".fm-bar button"), ["Send 1", "Copy"]);
