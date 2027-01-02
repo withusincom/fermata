@@ -25,7 +25,7 @@ All fermata scripts run on your computer inside your project:
 
 fermata retains nothing outside your computer:
 
-- **Project files**: Screen specs, notes, screenshots, server logs, and exports stay inside your project's `fermata/` folder (`screens/`, `flows.js`, `versions.js`, `context.md`, `notes.md`, `.look/`, `.serve/`, `export/`) until you edit or delete them.
+- **Project files**: Screen specs, notes, screenshots, server logs, and exports stay inside your project's `fermata/` folder (`screens/`, `flows.js`, `versions.js`, `context.md`, `notes.md`, `.look/`, `.serve/`, `export/`) until you edit or delete them. For Replay, `serve.mjs` also keeps the spec's files as they were at each of its latest steps (at most 200 steps and 16 MB) in `.serve/replay/`, text you have since removed included; delete that folder to clear them.
 - **Browser storage**: Draft edits and unsent notes you write on a spec page are stored locally in your browser's `localStorage` (and `sessionStorage` across reloads) under keys beginning with `fermata-` until you send, undo, or clear them in your browser.
 - **Temporary files**: Temporary browser profiles and print files created by `look.mjs` and `export.mjs` in your operating system's temporary folder are automatically deleted when each run finishes.
 

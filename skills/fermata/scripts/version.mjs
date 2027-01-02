@@ -9,6 +9,8 @@
 // dir defaults to ./fermata. The spec as it is (flows.js and every screen file) goes into
 // <dir>/versions.js as a snapshot, and the spec's version goes up by one: v1 is kept and the spec
 // is v2 from then on, --note saying what changes in it. index.html loads versions.js from then on.
+// It holds 20 versions at most, the spec as it is now and the 19 kept last: past that, the oldest is
+// dropped, and a file a later one had from it is written in that one.
 // When nothing was changed since the last snapshot, no new one is made: --note then only replaces
 // the note of the current version. What only says when a screen was written, where the app has it or
 // what is still to build (version, updated, seen, source, route, url, from, want, unbuilt) isn't a
@@ -39,6 +41,9 @@ const USAGE = [
   "       node <skill>/scripts/version.mjs [dir] --built <screen-id>",
   "       node <skill>/scripts/version.mjs [dir] --rename <old-id>=<new-id> [<old-id>=<new-id> ...]",
 ];
+
+const MAX_VERSIONS = 20; // the spec as it is now among them, as many as the page lists (fermata.js)
+const MAX_HISTORY = MAX_VERSIONS - 1;
 
 // Ends the run with an exit code, as the other scripts do (main() returns, exitCode is set).
 class Stop { constructor(code, lines) { this.code = code; this.lines = lines; } }
@@ -144,7 +149,8 @@ function main() {
         continue;
       }
       if (files.includes(`${screen}.js`)) wrong(`${screen} is still in the spec: write its unbuilt in ${shown}screens/${screen}.js`);
-      if (![...prior.snapshots.values()].some(({ screens }) => screens.has(screen))) wrong(`no version kept before has a screen ${screen}`);
+      // One recorded already may have been in a version dropped since.
+      if (at < 0 && ![...prior.snapshots.values()].some(({ screens }) => screens.has(screen))) wrong(`no version kept before has a screen ${screen}`);
       unbuilt = at < 0 ? [...unbuilt, { screen, text }] : unbuilt.map((entry, i) => (i === at ? { screen, text } : entry));
     }
     save(versionsFile, versionsText({ current: { ...prior.current, unbuilt: unbuilt.length ? unbuilt : undefined }, history: prior.history, snapshots: earlier }));
@@ -203,29 +209,32 @@ function main() {
 
   let written = null; // versions.js as it will be
   let version = prior?.current.version ?? 1;
+  let dropped = []; // the versions no longer kept
   if (same) {
     const { current, history } = prior;
     if (note !== null && note !== current.note) written = versionsText({ current: { ...current, note }, history, snapshots: earlier });
   } else {
     const updated = [prior?.current.updated, ...screens.map(({ call }) => call.def.updated)].filter(isDate).sort().at(-1) ?? today();
-    const history = [...(prior?.history ?? []), { version, updated, note: prior?.current.note, order: screens.map(({ name }) => name) }];
+    const all = [...(prior?.history ?? []), { version, updated, note: prior?.current.note, order: screens.map(({ name }) => name) }];
+    const history = all.slice(-MAX_HISTORY);
+    dropped = all.slice(0, -MAX_HISTORY).map((entry) => entry.version);
     // What was confirmed and is still to build stays so in the next version.
     const current = { version: version + 1, updated: today(), note: note ?? undefined, unbuilt: prior?.current.unbuilt };
-    const reuse = new Map(); // version → the ids whose files are the same as there
-    const fresh = [];
-    for (const { name: id, source } of screens) {
-      const from = earlier.findLast((snapshot) => snapshot.screens.some((screen) => screen.id === id && screen.source === source))?.version;
-      if (from === undefined) fresh.push({ id, source });
-      else reuse.set(from, [...(reuse.get(from) || []), id]);
-    }
-    const snapshot = { version, flows: flows?.source ?? null, reuse: [...reuse].map(([from, ids]) => ({ from, ids })), screens: fresh };
-    // The snapshot's own name in versions.js is v, unless a file has a top-level v of its own.
+    const snapshot = { version, flows: flows?.source ?? null, ...placed(screens.map(({ name, source }) => [name, source]), earlier) };
+    const snapshots = dropped.length ? withoutOldest([...earlier, snapshot], history) : [...earlier, snapshot];
+    // What each version kept must still say, read again from versions.js as it will be: with \n line ends.
+    const says = new Map(kept === null ? [] : readVersions(versionsFile, kept.replace(/\r\n/g, "\n")).snapshots);
+    says.set(version, { flows: flows?.call, screens: new Map(screens.map(({ name, call }) => [name, { def: call.def, setup: call.setup }])) });
+    const saysSo = ([id, held]) => {
+      const was = says.get(id);
+      return JSON.stringify(held.flows) === JSON.stringify(was.flows) && held.screens.size === was.screens.size
+        && [...was.screens].every(([screen, value]) => JSON.stringify(held.screens.get(screen)) === JSON.stringify(value));
+    };
+    // A snapshot's own name in versions.js is v, unless a file in it has a top-level v of its own.
     for (const name of ["v", "_v", "__v"]) {
-      const text = versionsText({ current, history, snapshots: [...earlier, { ...snapshot, name }] });
+      const text = versionsText({ current, history, snapshots: snapshots.map((one) => ({ ...one, name: one.name ?? name })) });
       const back = readVersions(versionsFile, text);
-      const held = back.snapshots.get(version);
-      if (back.problems.length || JSON.stringify(held.flows) !== JSON.stringify(flows?.call)
-        || !screens.every(({ name: id, call }) => JSON.stringify(held.screens.get(id)) === JSON.stringify({ def: call.def, setup: call.setup }))) continue;
+      if (back.problems.length || ![...back.snapshots].every(saysSo)) continue;
       written = text;
       break;
     }
@@ -245,8 +254,44 @@ function main() {
   console.log(same
     ? `fermata version: nothing changed since v${prior.history.at(-1).version}, so ${shown} is still v${version}${said}`
     : `fermata version: kept ${shown} as v${version - 1} (${screens.length} screen${screens.length === 1 ? "" : "s"}); it is v${version} from now on${said}`);
+  if (dropped.length) console.log(`fermata version: ${dropped.map((n) => `v${n}`).join(", ")} dropped: ${shown}versions.js keeps the latest ${MAX_VERSIONS} versions`);
   if (indexText !== null) console.log(`fermata version: ${shown}index.html loads versions.js now`);
   return 0;
+}
+
+// How a snapshot holds its screens' files, [id, source] each, after the snapshots before it: one that
+// is the same as in any of them is reused from the latest that has it written, the others are written.
+function placed(files, before) {
+  const reuse = new Map(); // version → the ids whose files are the same as there
+  const fresh = [];
+  for (const [id, source] of files) {
+    const from = before.findLast((snapshot) => snapshot.screens.some((screen) => screen.id === id && screen.source === source))?.version;
+    if (from === undefined) fresh.push({ id, source });
+    else reuse.set(from, [...(reuse.get(from) || []), id]);
+  }
+  return { reuse: [...reuse].map(([from, ids]) => ({ from, ids })), screens: fresh };
+}
+
+// The snapshots of the versions in history alone, the others dropped: a file one of them reused from a
+// dropped one is written in the first that has it. That one has no name then, as the file may have a
+// top-level name of its own that is the snapshot's.
+function withoutOldest(snapshots, history) {
+  const files = new Map(); // version → its screens' files, id → source, the reused ones too
+  for (const { version, reuse, screens } of snapshots) {
+    files.set(version, new Map([
+      ...screens.map(({ id, source }) => [id, source]),
+      ...reuse.flatMap(({ from, ids }) => ids.map((id) => [id, files.get(from).get(id)])),
+    ]));
+  }
+  const left = [];
+  for (const { version, order } of history) {
+    const was = snapshots.find((snapshot) => snapshot.version === version);
+    const mine = files.get(version);
+    const now = placed(order ? order.map((id) => [id, mine.get(id)]) : [...mine], left);
+    const gained = now.screens.some(({ id }) => !was.screens.some((screen) => screen.id === id));
+    left.push({ ...was, ...now, name: gained ? undefined : was.name });
+  }
+  return left;
 }
 
 // Today's date here, YYYY-MM-DD.

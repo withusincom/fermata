@@ -6,9 +6,10 @@
 // user in the middle of something is waited for, and what they wrote, picked and scrolled to stays.
 // Back after a break, the page shows what is there then; from a server another took the place of, it
 // goes to that one. Opened as a file, none of it.
-// And Replay: the steps the spec went through since serve.mjs started, those before the page was
-// opened too, shown one after another from the first, to read only; paused, stepped and sped up; and
-// left, closed or by going anywhere, for the spec as it is then, with what was written meanwhile.
+// And Replay: the steps the spec went through, those before the page was opened, or serve.mjs started
+// again, too, and of a spec written before any serve.mjs its screens in turn, shown one after another
+// from the first, to read only; paused, stepped, and as fast as picked; and left, closed or by going anywhere, for
+// the spec as it is then, with what was written meanwhile.
 // What changed is drawn by a cursor in both, part by part, each text typed, until the user presses,
 // scrolls or types; the screen and the spec are what they are all along.
 // One browser for the whole file; each test has a spec and a serve.mjs of its own.
@@ -21,7 +22,7 @@ import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { SKILL, freePort, httpServer, project, script, scriptAsync, scriptEnv } from "../helpers.mjs";
 import { launch } from "./cdp.mjs";
-import { SKIP } from "./support.mjs";
+import { SKIP, VERSION, VERSIONS, pickingVersion } from "./support.mjs";
 
 const q = JSON.stringify;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -90,7 +91,7 @@ async function startServe(cwd, ...args) {
   });
 }
 
-describe("Watch on the spec page", { skip: SKIP, timeout: 240000 }, () => {
+describe("Watch on the spec page", { skip: SKIP, timeout: 480000 }, () => {
   let browser;
   let tab;
 
@@ -129,10 +130,10 @@ describe("Watch on the spec page", { skip: SKIP, timeout: 240000 }, () => {
   const count = (selector) => tab.eval(`document.querySelectorAll(${q(selector)}).length`);
   const texts = (selector) => tab.eval(`[...document.querySelectorAll(${q(selector)})].map((el) => el.textContent)`);
   const limit = () => tab.eval(`document.querySelector(".fm-screen .wf-input").placeholder`);
-  // Until an expression in the page gives this, compared then or after 10 s.
+  // Until an expression in the page gives this, compared then or after 20 s.
   async function until(expression, want, what) {
     let now;
-    for (const stop = Date.now() + 10000; ;) {
+    for (const stop = Date.now() + 20000; ;) {
       now = await tab.eval(expression);
       if (isDeepStrictEqual(now, want) || Date.now() > stop) break;
       await sleep(50);
@@ -258,35 +259,37 @@ describe("Watch on the spec page", { skip: SKIP, timeout: 240000 }, () => {
         const run = script("version.mjs", ["fermata", "--note", note], p.root);
         assert.equal(run.code, 0, run.out + run.err);
       };
-      const top = `(() => { const pick = document.querySelector(".fm-ver-pick"); return pick && [pick.value, [...pick.options].map((o) => o.value).sort().join()]; })()`;
+      const listed = async () => (await tab.eval(VERSIONS)).map(([num]) => num).join();
       const canWrite = () => count(".fm-row .fm-edit[contenteditable]");
-      assert.equal(await tab.eval(top), null);
+      assert.equal(await tab.eval(VERSION), null);
       keep("Longer names");
-      await until(top, ["2", "1,2"]);
+      await until(VERSION, "2");
+      assert.equal(await listed(), "v2,v1");
       assert.ok(await canWrite());
       p.write(at("CLUB-01"), club({ limit: 15, name: "What it is called." }));
       await standsOut("1");
       assert.deepEqual(await texts(".fm-row .fm-num.is-ver-mod"), ["1"], "what v2 changed");
       keep("Shorter names");
-      await until(top, ["3", "1,2,3"]);
+      await until(VERSION, "3");
+      assert.equal(await listed(), "v3,v2,v1");
       assert.deepEqual([await says(1), await limit(), await count(".fm-num.is-ver-mod")], ["What it is called.", "Up to 15 letters", 0]);
       assert.ok(await canWrite());
       await shows("CLUB-01", "Watch", true);
 
       // v1, as the user picks it: read there, whatever is written meanwhile.
-      await tab.eval(`(() => { const pick = document.querySelector(".fm-ver-pick"); pick.value = "1"; pick.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
-      await until(top, ["1", "1,2,3"]);
+      await tab.eval(pickingVersion(1));
+      await until(VERSION, "1");
       p.write(at("CLUB-01"), club({ limit: 10, name: "A short name." }));
       await shows("CLUB-01", "Watch · CLUB-01", true);
-      assert.deepEqual([await tab.eval(top), await says(1), await limit(), await canWrite()], [["1", "1,2,3"], "What the club is called.", "Up to 12 letters", 0]);
+      assert.deepEqual([await tab.eval(VERSION), await listed(), await says(1), await limit(), await canWrite()], ["1", "v3,v2,v1", "What the club is called.", "Up to 12 letters", 0]);
       await press(".fm-watch-btn");
       await shows("CLUB-01", "Watch · CLUB-01", false);
       await press(".fm-watch-btn");
       await shows("CLUB-01", "Watch", true);
       await standsOut("1");
-      assert.deepEqual([await tab.eval(top), await says(1), await limit()], [["3", "1,2,3"], "A short name.", "Up to 10 letters"]);
+      assert.deepEqual([await tab.eval(VERSION), await listed(), await says(1), await limit()], ["3", "v3,v2,v1", "A short name.", "Up to 10 letters"]);
       rmSync(p.path("fermata/versions.js"));
-      await until(top, null, "no versions any more");
+      await until(VERSION, null, "no versions any more");
       assert.ok(await canWrite());
       await samePage();
     });
@@ -335,6 +338,29 @@ describe("Watch on the spec page", { skip: SKIP, timeout: 240000 }, () => {
   const watching = (what) => tab.eval(`window.look = () => { ${what} }, window.looking = setInterval(look, 10), true`);
   const watched = (expression) => tab.eval(`clearInterval(looking), look(), ${expression}`);
   const size = (width, height) => tab.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+  // The list of speeds: where it is, [the gap under its button, how far its middle and its arrow are from
+  // that button's], and its lines, the one marked, the one with the focus and whether its button says it is
+  // open; null while it isn't.
+  const SPEEDS = `(() => {
+    const box = document.querySelector(".fm-replay-menu");
+    const button = document.querySelector(".fm-replay-speed");
+    if (!box) return null;
+    const r = box.getBoundingClientRect();
+    const b = button.getBoundingClientRect();
+    const middle = (b.left + b.right) / 2;
+    const arrow = r.left + box.clientLeft + parseFloat(getComputedStyle(box, "::before").left);
+    const says = (s) => [...box.querySelectorAll(s)].map((el) => el.textContent);
+    return { at: [r.top - b.bottom, (r.left + r.right) / 2 - middle, arrow - middle].map((n) => Math.round(n)), lines: says('[role="option"]'), on: says('[aria-selected="true"]'), focus: says(":focus"), expanded: button.getAttribute("aria-expanded") };
+  })()`;
+  const speeds = (on, focus = on) => ({ at: [7, 0, 0], lines: ["0.5×", "0.75×", "1×", "1.5×", "2×"], on: [on], focus: [focus], expanded: "true" });
+  // One picked there with the mouse: the list opens under its button, and is gone.
+  const pickSpeed = async (speed) => {
+    const on = (await texts(".fm-replay-speed"))[0];
+    await press(".fm-replay-speed");
+    assert.deepEqual(await tab.eval(SPEEDS), speeds(on));
+    await press(`.fm-replay-opt[data-speed="${speed}"]`);
+    assert.deepEqual([await tab.eval(SPEEDS), await texts(".fm-replay-speed"), await tab.eval("document.activeElement.className")], [null, [`${speed}×`], "fm-replay-speed"]);
+  };
   const over = async (what) => assert.deepEqual([await count(".fm-replay-bar"), await count(OPEN)], [0, 1], what);
 
   test("▶ comes beside Watch with the spec's second step, and is there for those before the page was opened; it shows them from the first, each on the screen it changed, a file that couldn't run left out, and stops at the last", async () => {
@@ -376,6 +402,74 @@ describe("Watch on the spec page", { skip: SKIP, timeout: 240000 }, () => {
     });
   });
 
+  test("a spec written before serve.mjs started has ▶ at once, which draws its screens in turn; with serve.mjs started again, another runtime/ there too, it has those steps and the one written in between", async () => {
+    const p = project(null, {}, NEW);
+    let server = null;
+    try {
+      for (const [path, text] of Object.entries(TWO)) p.write(path, text);
+      server = await startServe(p.root);
+      await open(`${server.address}#CLUB-02`);
+      await tab.until(`document.querySelector(${q(OPEN)})`);
+      // Each step as it comes, and of each the longest text the cursor was typing.
+      const played = async (want) => {
+        await tab.eval("window.seen = [], window.typed = {}, true");
+        await watching(`const now = JSON.stringify(${FRAME}); if (now !== seen.at(-1)) seen.push(now);
+          const typing = document.querySelector(".fm-actor-cursor") && document.querySelector(".fm-actor-type");
+          const says = document.querySelector(".fm-replay-step")?.textContent;
+          if (says && typing && typing.textContent.length > (typed[says] || "").length) typed[says] = typing.textContent;`);
+        await press(OPEN);
+        await frame(want.at(-1));
+        await plays("Play", "stopped at the last");
+        const { seen, typed } = await watched("({ seen, typed })");
+        assert.deepEqual(seen.map((text) => JSON.parse(text)).filter(([says]) => says), want);
+        return typed;
+      };
+      const before = [["1/3", null, "Clubs,Books", ""], ["2/3", "CLUB-01", "Clubs,Books", ""], ["3/3", "CLUB-02", "Clubs,Books", ""]];
+      const typed = await played(before);
+      assert.deepEqual(Object.keys(typed), ["2/3", "3/3"], "typed by the cursor, a screen at a time");
+      await press(".fm-replay-close");
+      await shows("CLUB-02", "Watch", true, "the spec as it is now");
+      await over();
+      assert.deepEqual(await tab.eval("window.errors"), []);
+
+      await step(p, server, at("CLUB-01"), club({ limit: 15, name: "What it is called." }));
+      await server.stop();
+      appendFileSync(p.path("fermata/runtime/fermata.css"), "\n/* another */\n");
+      server = await startServe(p.root);
+      await open(`${server.address}#CLUB-02`);
+      await tab.until(`document.querySelector(${q(OPEN)})`);
+      await played([...before.map(([says, ...rest]) => [says.replace("/3", "/4"), ...rest]), ["4/4", "CLUB-01", "Clubs,Books", "1"]]);
+      assert.equal(await limit(), "Up to 15 letters");
+      await press(".fm-replay-close");
+      await shows("CLUB-02", "Watch", true);
+      await over();
+      assert.deepEqual(await tab.eval("window.errors"), []);
+    } finally {
+      await server?.stop();
+      p.remove();
+    }
+  });
+
+  test("of a spec written before, a unit with no screen listed first isn't drawn first: the first screen is, the unit in the menus by then, and it has no step; with one screen alone, it comes after it", async () => {
+    const rule = plain("RULE-01", "Everywhere", { device: "none", html: undefined });
+    const RULES = ["Rules", { Shared: ["RULE-01"] }];
+    const playsAs = async (files, want) => withServer(files, async (p, server) => {
+      await open(`${server.address}#CLUB-01`);
+      await tab.until(`document.querySelector(${q(OPEN)})`);
+      await tab.eval("window.seen = [], true");
+      await watching(`const now = JSON.stringify([...${FRAME}.slice(0, 2), document.querySelectorAll(".fm-page.is-none").length]); if (now !== seen.at(-1)) seen.push(now);`);
+      await press(OPEN);
+      await until(`document.querySelector(".fm-replay-step")?.textContent`, want.at(-1)[0]);
+      await plays("Play", "stopped at the last");
+      assert.deepEqual((await watched("seen")).map((text) => JSON.parse(text)).filter(([says]) => says), want);
+      assert.deepEqual(await tab.eval("window.errors"), []);
+    });
+    const spec = { ...TWO, "fermata/flows.js": flows(RULES, CLUBS), [at("RULE-01")]: rule };
+    await playsAs(spec, [["1/3", null, 0], ["2/3", "CLUB-01", 0], ["3/3", "CLUB-02", 0]]);
+    const { [at("CLUB-02")]: gone, ...alone } = spec;
+    await playsAs(alone, [["1/3", null, 0], ["2/3", "CLUB-01", 0], ["3/3", "RULE-01", 1]]);
+  });
+
   test("paused it stays; ‹ and › go a step back and on, and keep the keyboard's focus at either end; the arrows do too", async () => {
     await withSteps("#CLUB-02", async () => {
       const ends = () => tab.eval(`[".fm-replay-prev", ".fm-replay-next"].map((s) => document.querySelector(s).getAttribute("aria-disabled"))`);
@@ -386,7 +480,7 @@ describe("Watch on the spec page", { skip: SKIP, timeout: 240000 }, () => {
       await plays("Play");
       await focused("fm-replay-play");
       const at = await tab.eval(FRAME);
-      await sleep(1500);
+      await sleep(2600);
       assert.deepEqual(await tab.eval(FRAME), at, "longer than a step");
 
       await tab.eval(`document.querySelector(".fm-replay-next").focus(), true`);
@@ -463,9 +557,8 @@ describe("Watch on the spec page", { skip: SKIP, timeout: 240000 }, () => {
     }, steps);
   });
 
-  test("1× goes to 2×, 0.5× and 1× again, at once while it plays; the speed stays picked in the tab", async () => {
+  test("the speed picked from the list its button opens is how fast it plays at once, with no pause, and stays picked in the tab; no button moves for it", async () => {
     await withSteps("#CLUB-02", async () => {
-      const says = () => tab.eval(`document.querySelector(".fm-replay-speed").textContent`);
       // How long the steps from the second to the last take, as the page shows them.
       const taken = async () => {
         await tab.eval("window.at = {}, window.last = null, true");
@@ -476,27 +569,145 @@ describe("Watch on the spec page", { skip: SKIP, timeout: 240000 }, () => {
         return watched(`at["5/5"] - at["2/5"]`);
       };
       await pausedAt(5);
-      assert.equal(await says(), "1×");
+      assert.deepEqual([await texts(".fm-replay-speed"), await tab.eval(SPEEDS)], [["1×"], null]);
       const slow = await taken();
-      await press(".fm-replay-speed");
-      assert.equal(await says(), "2×");
+      await pickSpeed(2);
       const fast = await taken();
-      assert.ok(slow > 3500 && fast > 1700 && fast < slow * 0.75, `three steps: ${slow} ms, then ${fast} ms`);
+      assert.ok(slow > 5900 && fast > 2900 && fast < slow * 0.75, `three steps: ${slow} ms, then ${fast} ms`);
 
-      await press(".fm-replay-speed");
-      assert.equal(await says(), "0.5×");
+      const places = [];
+      for (const speed of [1.5, 1, 0.75, 0.5]) {
+        await pickSpeed(speed);
+        places.push(await tab.eval(`[...document.querySelectorAll(".fm-replay-bar > *")].map((el) => el.getBoundingClientRect().left)`));
+      }
+      assert.deepEqual(places, Array(4).fill(places[0]));
       await press(".fm-replay-play");
       await frame(shown(2));
-      await sleep(1600);
+      await sleep(2600);
       assert.deepEqual(await tab.eval(FRAME), shown(2), "longer than a step at 1×");
-      for (const want of ["1×", "2×"]) { await press(".fm-replay-speed"); assert.equal(await says(), want); }
-      await plays("Pause");
+      for (const speed of [0.75, 1.5, 2]) { await pickSpeed(speed); await plays("Pause", `${speed}×, and on`); }
       await frame(shown(5));
       await tab.send("Page.reload");
       await until("Boolean(window.opened)", false);
       await tab.until(`document.querySelector(${q(OPEN)})`);
       await press(OPEN);
       await until(`document.querySelector(".fm-replay-bar .fm-replay-speed")?.textContent`, "2×");
+      await press(".fm-replay-speed");
+      assert.deepEqual(await tab.eval(SPEEDS), speeds("2×"));
+      await tab.eval("sessionStorage.clear(), true");
+    });
+  });
+
+  test("the list of speeds from the keyboard: an arrow opens it, the arrows, Home and End go through it, Enter and Space pick, Tab goes on from its button; Esc closes it alone, and the replay once it is closed", async () => {
+    await withSteps("#CLUB-02", async () => {
+      const ARROWS = { ArrowDown: 40, ArrowUp: 38, Home: 36, End: 35 };
+      const go = (name) => key(name, ARROWS[name]);
+      const on = async () => (await tab.eval(SPEEDS))?.focus.join();
+      await pausedAt(3);
+      await press(".fm-replay-play");
+      await plays("Pause");
+      await tab.eval(`document.querySelector(".fm-replay-speed").focus(), true`);
+      assert.deepEqual(await tab.eval(`["aria-haspopup", "aria-expanded", "aria-controls"].map((name) => document.querySelector(".fm-replay-speed").getAttribute(name))`), ["listbox", "false", "fm-replay-menu"]);
+      await go("ArrowDown");
+      assert.deepEqual(await tab.eval(SPEEDS), speeds("1×"));
+      assert.deepEqual(await tab.eval(`(() => { const el = document.querySelector(".fm-replay-menu"); return [el.parentElement === document.body, el.id, el.getAttribute("role"), el.getAttribute("aria-label")]; })()`), [true, "fm-replay-menu", "listbox", "Playback speed"]);
+      const went = [];
+      for (const name of ["ArrowDown", "ArrowDown", "ArrowDown", "Home", "ArrowUp", "End", "ArrowUp"]) { await go(name); went.push(await on()); }
+      assert.deepEqual(went, ["1.5×", "2×", "2×", "0.5×", "0.5×", "2×", "1.5×"]);
+      await key("Enter", 13, "\r");
+      assert.deepEqual([await tab.eval(SPEEDS), await texts(".fm-replay-speed")], [null, ["1.5×"]]);
+      await focused("fm-replay-speed");
+      await go("ArrowUp");
+      await go("Home");
+      await key(" ", 32, " ");
+      assert.deepEqual([await tab.eval(SPEEDS), await texts(".fm-replay-speed"), await tab.eval(`sessionStorage.getItem("fermata-replay-speed")`)], [null, ["0.5×"], "0.5"]);
+      await focused("fm-replay-speed");
+      await plays("Pause", "it plays on all the while");
+
+      await go("ArrowDown");
+      await key("Tab", 9);
+      assert.equal(await tab.eval(SPEEDS), null);
+      await focused("fm-replay-close");
+
+      await press(".fm-replay-speed");
+      await key("Escape", 27);
+      assert.equal(await tab.eval(SPEEDS), null);
+      await focused("fm-replay-speed");
+      await sleep(200);
+      assert.equal(await count(".fm-replay-bar"), 1, "Esc closed the list alone");
+      await plays("Pause");
+      await key("Escape", 27);
+      await until("document.querySelectorAll('.fm-replay-bar').length", 0);
+      await over();
+      await focused("fm-replay-open");
+      assert.deepEqual(await tab.eval("window.errors"), []);
+      await tab.eval("sessionStorage.clear(), true");
+    });
+  });
+
+  test("the list of speeds stays open from step to step, under its button and with the focus where it was; a press elsewhere, another list, the line scrolled, the window resized and the replay's end close it", async () => {
+    await withSteps("#CLUB-02", async (p) => {
+      const open = async () => { await press(".fm-replay-speed"); assert.ok(await tab.eval(SPEEDS)); };
+      const isClosed = (what) => until(SPEEDS, null, what);
+      // At each step to the last, as the replay plays on and stops; at 375px the line at the top scrolls sideways.
+      for (const width of [1280, 375]) {
+        await size(width, 800);
+        await pausedAt(1);
+        await pickSpeed(2);
+        await press(".fm-replay-play");
+        await frame(shown(1));
+        await open();
+        await key("ArrowUp", 38);
+        for (const n of [2, 3, 4, 5]) {
+          await frame(shown(n));
+          await sleep(150); // the line's scroll is heard of a frame later
+          assert.deepEqual(await tab.eval(SPEEDS), speeds("2×", "1.5×"), `step ${n} at ${width}px`);
+        }
+        await plays("Play");
+        assert.deepEqual(await tab.eval(SPEEDS), speeds("2×", "1.5×"), "stopped at the last");
+        await key("Enter", 13, "\r");
+        assert.deepEqual([await tab.eval(SPEEDS), await texts(".fm-replay-speed")], [null, ["1.5×"]]);
+        await focused("fm-replay-speed");
+        if (width === 375) {
+          await open();
+          await tab.eval(`document.querySelector(".fm-entries").scrollBy(-20, 0), true`);
+          await isClosed("the line scrolled");
+        }
+        await press(".fm-replay-close");
+        await over();
+      }
+      await size(1280, 900);
+
+      await pausedAt(4);
+      await open();
+      await press(".fm-replay-speed");
+      await isClosed("its button again");
+      await open();
+      await press(".fm-head h1");
+      await isClosed("a press elsewhere");
+      assert.equal(await count(".fm-replay-bar"), 1);
+      await open();
+      await size(1200, 900);
+      await isClosed("the window resized");
+      await size(1280, 900);
+      await open();
+      await press(".fm-replay-close");
+      await over();
+      await isClosed("the replay closed");
+
+      // A list of another button's in its place.
+      const run = script("version.mjs", ["fermata", "--note", "Longer names"], p.root);
+      assert.equal(run.code, 0, run.out + run.err);
+      await until(VERSION, "2");
+      await press(OPEN);
+      await until(`document.querySelector(".fm-replay-step")?.textContent`, "6/6");
+      await open();
+      await tab.eval(`document.querySelector(".fm-ver-pick").click(), true`);
+      assert.deepEqual([await tab.eval(SPEEDS), await count(".fm-ver-menu")], [null, 1]);
+      await tab.eval(`document.querySelector(".fm-replay-speed").click(), true`);
+      assert.deepEqual([Boolean(await tab.eval(SPEEDS)), await count(".fm-ver-menu")], [true, 0]);
+      assert.deepEqual(await tab.eval("window.errors"), []);
+      await samePage();
       await tab.eval("sessionStorage.clear(), true");
     });
   });
@@ -632,36 +843,40 @@ describe("Watch on the spec page", { skip: SKIP, timeout: 240000 }, () => {
         assert.equal(run.code, 0, run.out + run.err);
       };
       keep("Longer names");
-      const picked = `(() => { const pick = document.querySelector(".fm-ver-pick"); return pick && pick.value; })()`;
-      await until(picked, "2");
+      await until(VERSION, "2");
       await step(p, server, at("CLUB-03"), splash);
       await until(`document.querySelectorAll('.fm-card[data-screen="CLUB-03"]:not(.is-missing)').length > 0`, true);
-      const pickOne = (v) => tab.eval(`(() => { const pick = document.querySelector(".fm-ver-pick"); pick.value = ${q(v)}; pick.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
-      await pickOne("1");
-      await until(picked, "1");
+      await tab.eval(pickingVersion(1));
+      await until(VERSION, "1");
       const hash = await tab.eval("location.hash");
       await pausedAt(1);
-      assert.equal(await tab.eval(picked), null, "no versions at the first step");
-      await press(".fm-replay-speed");
+      assert.equal(await tab.eval(VERSION), null, "no versions at the first step");
+      await pickSpeed(2);
       await press(".fm-replay-play");
       // To the end, each step's screen on the page as it is its turn: the one that goes on by itself too.
       await tab.eval("window.ids = [], true");
       await watching(`const id = document.querySelector(".fm-head .fm-id"); if (id && id.textContent !== ids.at(-1)) ids.push(id.textContent);`);
       await plays("Play");
       assert.deepEqual(await watched("ids"), ["CLUB-01", "CLUB-02", "CLUB-01", "CLUB-03"]);
-      assert.equal(await tab.eval(picked), "2");
+      assert.equal(await tab.eval(VERSION), "2");
       await press(".fm-replay-close");
-      await until(picked, "1", "the version the user was on");
+      await until(VERSION, "1", "the version the user was on");
       assert.equal(await tab.eval("location.hash"), hash);
       assert.equal(await limit(), "Up to 15 letters", "as v1 had it");
 
       // A version picked in a replay is one of the spec as it is now.
       await press(OPEN);
       await until(`document.querySelector(".fm-replay-play")?.getAttribute("aria-label")`, "Play");
-      await pickOne("1");
+      // Esc closes the list it is picked from first, and not the replay.
+      await press(".fm-ver-pick");
+      await focused("fm-ver-opt is-current");
+      await key("Escape", 27);
+      await focused("fm-ver-pick");
+      assert.deepEqual([await count(".fm-ver-menu"), await count(".fm-replay-bar")], [0, 1]);
+      await tab.eval(pickingVersion(1));
       await over();
-      await until(picked, "1");
-      await pickOne("2");
+      await until(VERSION, "1");
+      await tab.eval(pickingVersion(2));
 
       // From the overview and the flow page, scrolled.
       await size(1280, 260);
@@ -869,7 +1084,7 @@ describe("Watch on the spec page", { skip: SKIP, timeout: 240000 }, () => {
         return watched("till - from");
       };
       const slow = await taken();
-      await press(".fm-replay-speed");
+      await pickSpeed(2);
       const fast = await taken();
       assert.ok(slow > 500 && fast > 200 && fast < slow * 0.75, `drawn in ${slow} ms, then ${fast} ms`);
       assert.deepEqual(await tab.eval("window.errors"), []);

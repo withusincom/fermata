@@ -1399,12 +1399,16 @@ textarea.wf-input {
   .fm-tabs > .fm-key + :is(.fm-ver-bar, .fm-watch-btn) { margin-left: 8px; }
   .fm-entries > :is(.fm-ver-bar + .fm-watch-btn, .fm-watch-btn + :is(.fm-replay-open, .fm-replay-bar)) { margin-left: 6px; }
   .fm-tabs > :is(.fm-ver-bar + .fm-watch-btn, .fm-watch-btn + :is(.fm-replay-open, .fm-replay-bar)) { margin-left: 2px; }
-  /* The version on the page, to pick another, and whether what it changed shows, as the states'
-     buttons over the device. */
+  /* The version on the page, whose button opens the list to pick another from (.fm-ver-menu), and
+     whether what it changed shows, as the states' buttons over the device; each button's text in the
+     middle of it, on one line with the others'. */
   .fm-ver-bar { display: flex; flex: none; align-items: center; align-self: center; gap: 6px; }
   .fm-ver-pick,
   .fm-diff-btn,
   .fm-watch-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     height: 26px;
     margin: 0;
     padding: 0 10px;
@@ -1412,27 +1416,30 @@ textarea.wf-input {
     border-radius: 13px;
     background: none;
     color: var(--fm-muted);
-    font: 500 12px var(--fm-font);
+    font: 500 12px/1 var(--fm-font);
     cursor: pointer;
   }
-  .fm-ver-pick {
-    appearance: none;
-    padding-right: 24px;
-    background: linear-gradient(45deg, transparent 50%, currentColor 50%) right 14px center / 4px 4px no-repeat,
-      linear-gradient(-45deg, transparent 50%, currentColor 50%) right 10px center / 4px 4px no-repeat;
-    color: var(--fm-ink);
-    font-variant-numeric: tabular-nums;
+  .fm-ver-pick { gap: 6px; color: var(--fm-ink); font-variant-numeric: tabular-nums; }
+  .fm-ver-pick::after {
+    content: "";
+    width: 5px;
+    height: 5px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: translateY(-1.5px) rotate(45deg);
   }
   :is(.fm-ver-pick, .fm-diff-btn, .fm-watch-btn):hover { border-color: var(--fm-muted); color: var(--fm-ink); }
+  .fm-ver-pick[aria-expanded="true"] { border-color: var(--fm-ink); }
   :is(.fm-diff-btn, .fm-watch-btn)[aria-pressed="true"] { border-color: var(--fm-ink); background: var(--fm-paper); color: var(--fm-ink); font-weight: 700; }
   /* Watch, a dot before it: filled while it is on, a ring while it isn't. In ink, for none of the
      colors is its. */
-  .fm-watch-btn { display: flex; flex: none; align-items: center; align-self: center; gap: 6px; }
+  .fm-watch-btn { flex: none; align-self: center; gap: 6px; }
   .fm-watch-btn::before { content: ""; width: 6px; height: 6px; border: 1px solid currentColor; border-radius: 50%; }
   .fm-watch-btn[aria-pressed="true"]::before { background: currentColor; }
   /* What replays the spec's steps, and while it does its bar, in ink as what is on is: play or pause, a
-     step back and on with which step it is between, how fast, and close. Each button as wide for any
-     sign it has, so none moves from under the pointer as it is pressed. */
+     step back and on with which step it is between, how fast, whose button opens the list to pick
+     another from (.fm-replay-menu), and close. Each button as wide for any sign it has, so none moves
+     from under the pointer as it is pressed. */
   .fm-replay-open,
   .fm-replay-bar {
     display: flex;
@@ -1459,7 +1466,7 @@ textarea.wf-input {
   .fm-replay-open:hover { border-color: var(--fm-muted); color: var(--fm-ink); }
   .fm-replay-bar > button { height: 22px; padding: 0 6px; border: 0; border-radius: 11px; }
   .fm-replay-bar > .fm-replay-play { font-size: 10px; }
-  .fm-replay-bar > .fm-replay-speed { min-width: 38px; }
+  .fm-replay-bar > .fm-replay-speed { min-width: calc(5ch + 12px); } /* 0.75×, the widest, in any font, and its padding */
   .fm-replay-bar > button:not([aria-disabled="true"]):hover { background: var(--fm-fill); }
   .fm-replay-bar > [aria-disabled="true"] { opacity: 0.35; cursor: default; }
   .fm-replay-step { padding: 0 4px; color: var(--fm-muted); font: 500 12px/1 var(--fm-font); font-variant-numeric: tabular-nums; }
@@ -1804,6 +1811,93 @@ del.fm-ov-part { color: var(--fm-del); }
   }
   .fm-more-pop > .fm-card { flex: none; }
   .fm-more-pop .fm-cue { display: block; }
+
+  /* The versions to pick from, over the page under the button that opened it (fermata.js,
+     openVerMenu): eight lines of them at most, the others as it scrolls. */
+  .fm-ver-menu {
+    position: fixed;
+    z-index: 40; /* over all else */
+    width: max-content;
+    min-width: 220px;
+    max-width: min(380px, calc(100vw - 24px));
+    max-height: min(264px, calc(100vh - 64px));
+    padding: 4px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    border: 1px solid var(--fm-line);
+    border-radius: 10px;
+    background: var(--fm-paper);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.14);
+  }
+  .fm-ver-opt {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 8px;
+    width: 100%;
+    min-height: 32px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--fm-text);
+    font: 12px/1.4 var(--fm-font);
+    text-align: left;
+    cursor: pointer;
+  }
+  .fm-ver-opt:is(:hover, :focus-visible, .is-current) { background: var(--fm-fill); }
+  .fm-ver-opt:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--fm-muted); } /* apart from the one on the page */
+  .fm-ver-num { color: var(--fm-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .fm-ver-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fm-ver-date { color: var(--fm-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+
+  /* How fast a replay plays, to pick from, over the page under the button that opened it, its arrow at
+     that button's middle (fermata.js, openSpeedMenu). */
+  .fm-replay-menu {
+    display: flex;
+    position: fixed;
+    z-index: 40; /* over all else */
+    flex-direction: column;
+    gap: 2px;
+    width: max-content;
+    min-width: 68px;
+    padding: 4px;
+    border: 1px solid var(--fm-line);
+    border-radius: 9px;
+    background: var(--fm-paper);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  }
+  .fm-replay-menu::before {
+    content: "";
+    position: absolute;
+    top: -5px;
+    left: var(--fm-arrow-x, 50%);
+    z-index: -1; /* under the first of them, over the box's own border */
+    width: 8px;
+    height: 8px;
+    border-top: 1px solid var(--fm-line);
+    border-left: 1px solid var(--fm-line);
+    background: var(--fm-paper);
+    transform: translateX(-50%) rotate(45deg);
+  }
+  .fm-replay-opt {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 26px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--fm-text);
+    font: 500 12px/1 var(--fm-font);
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+  }
+  .fm-replay-opt:is(:hover, :focus-visible, .is-current) { background: var(--fm-fill); color: var(--fm-ink); }
+  .fm-replay-opt.is-current { font-weight: 700; }
+  .fm-replay-opt:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--fm-muted); } /* apart from the one it plays at */
 }
 
 /* As tall on every screen, however many lead here or on from here: one card whole; two or three in
@@ -2126,7 +2220,7 @@ a.fm-fn:focus-visible { box-shadow: 0 0 0 2px var(--fm-muted); }
 /* Printed: the states above the device, as they show; not the line at the top, Spec | App, nor a
    toolbar with no states. */
 @media print {
-  .fm-entries, .fm-flow-lines, .fm-switch, .fm-states::before, .fm-bar, .fm-more-pop, .fm-undo, .fm-reply:empty, .fm-add, .fm-ask, .fm-tip, .fm-hover, .fm-reads, .fm-news, .fm-unsure-bar { display: none; }
+  .fm-entries, .fm-flow-lines, .fm-switch, .fm-states::before, .fm-bar, .fm-more-pop, .fm-ver-menu, .fm-replay-menu, .fm-undo, .fm-reply:empty, .fm-add, .fm-ask, .fm-tip, .fm-hover, .fm-reads, .fm-news, .fm-unsure-bar { display: none; }
   .fm-tools:not(:has(.fm-states)), .fm-stage.is-live .fm-tools { display: none; }
   /* A menu many screens share, a line each, its screens' ids in small type under it. */
   .fm-menus { display: block; }
@@ -2138,7 +2232,7 @@ a.fm-fn:focus-visible { box-shadow: 0 0 0 2px var(--fm-muted); }
 
 /* ---------- look mode (index.html?look): only the device, for look.mjs ---------- */
 
-.fm-look :is(.fm-entries, .fm-flows, .fm-tabs, .fm-tools, .fm-spec) { display: none; }
+.fm-look :is(.fm-entries, .fm-flows, .fm-tabs, .fm-tools, .fm-spec, .fm-ver-menu, .fm-replay-menu) { display: none; }
 .fm-look .fm-page { max-width: none; padding: 24px; }
 /* A toast shows at once, since a headless screenshot can catch a fade halfway. */
 .fm-look .fm-toast { transition: none; }

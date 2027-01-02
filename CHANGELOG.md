@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Spec page: the spec's version, in the top bar, is now a small button (`v4`) in line with Changes and Watch. It opens a list of the versions, the newest first, each with its note and date, which scrolls when there are many. Pick one with the pointer, or with the arrow keys and Enter; Esc closes it.
+- `fermata/versions.js` now keeps the latest 20 versions, the spec as it is now among them. Past that, `version.mjs` drops the oldest when it keeps a new one, and says which. A spec with more than 20 loses the older ones the next time a version is kept; if you commit `fermata/`, an earlier commit still has them.
+- Replay keeps its steps when `serve.mjs` stops and starts again, and when the spec's runtime is updated. They are in `fermata/.serve/replay/`, the latest 200 and 16 MB at most, which git leaves out; delete the folder to start over.
+- Replay is there as soon as you open a spec that already has screens, and starts by drawing them one at a time, in the order of their features. It used to wait for the first change.
+- Replay's speed button now opens a list under it to pick from, `0.5×`, `0.75×`, `1×`, `1.5×` or `2×`, with the pointer, or with the arrow keys and Enter; Esc closes it. The replay plays on meanwhile, and the speed picked counts at once. Each press used to go on to the next of three speeds.
+- Watch and Replay are easier to follow: the cursor moves and types at a little over half the speed it did, and at `1×` a replay stays on each screen for about a second once all of it is drawn.
+- After you update the skill, `serve.mjs --background` replaces the server the earlier version left running with a new one at the same port, so a page you have open stays at its address. It used to keep using the old one until it stopped.
+
 ## 0.9.0 (2027-01-01)
 
 - Spec page: Watch, in the top bar, shows each screen and part as the agent writes it, with no reload. While it is on, the page goes to the screen that changed, and the part that changed stands out. A cursor draws it there: it goes to each new or changed part in turn and types its text in, and what didn't change stays as it is. Press, scroll or type, and all of it shows at once; with reduced motion set on your system, it shows without the cursor. Watch never takes you from what you are at: while you change a text, write to the AI, try the wireframe or scroll, it waits. Once you go to another screen yourself it turns off, and names the screen that changes next, as in Watch · CLUB-03; press it to go there. Opened by double-click, the page has no Watch, and shows what was written when it opened.

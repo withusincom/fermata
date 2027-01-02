@@ -24,7 +24,9 @@
 // with the app it started, once no page has been open for 30 minutes. A server already serving
 // dir beside the same app, with the app answering, is used as it is; with no --app, so is one beside
 // any app that answers, else one beside none. One started with --background for another app than the
-// --app given, or whose app is down, or by a version without Watch, is stopped first.
+// --app given, or whose app is down, or by another version of this script (as after the skill is
+// updated), is stopped first, and the new one starts at its port; with no --app, beside its app too,
+// when that answered.
 // --open opens the page in the browser once the server answers, with --background too, unless a
 // page is open at that server already. A page open at a server --background stopped goes to the
 // new one by itself, so that one isn't opened again. FERMATA_NO_OPEN=1 in the environment opens
@@ -37,10 +39,15 @@
 // file in a block of its own, so a const at its top can be declared again. index.html goes out
 // with the same list in a meta tag, and with a script tag for each of those files it doesn't load
 // yet (the file itself stays as it is). Another runtime/ makes the pages reload.
-// Replay: the server keeps each step the spec went through since it started, with a page open or
-// not: what it told the pages, at most 200 of them, and what each file held then, once each and at
-// most 16 MB in all; the oldest go first, and all of them with another runtime/. A page gets them,
-// the oldest first, at /__fermata/watch?steps=1 ({ steps }), and their files as Watch's.
+// Replay: the server keeps each step the spec went through, with a page open or not: what it told the
+// pages, at most 200 of them, and what each file held then, once each and at most 16 MB in all: past
+// that, the versions.js of the steps before go first, then the oldest steps. They are in
+// dir/.serve/replay/ too (steps.json, and blobs/ with a file for each, by the SHA-256 of what it
+// holds), so a server started later goes on from them, whatever runtime/ there is by then. A spec
+// with screens and no steps there gets some: flows.js alone, then a screen more at a time, in the
+// order flows.js has them, the units with no screen (device "none") along with the first. A page
+// gets the steps, the oldest first, at /__fermata/watch?steps=1 ({ steps }), and their files as
+// Watch's.
 // --show moves every open page to a screen (the printed address plus #S-04), and a page opened
 // later starts there; --n makes a numbered part stand out.
 // --stop stops every server serving dir, with the apps they started, and waits for their
@@ -97,6 +104,7 @@ import { createServer } from "node:http";
 import { connect } from "node:net";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadSpecFile } from "./sandbox.mjs";
 
 const USAGE = [
   "usage: node <skill>/scripts/serve.mjs [dir] [--app http://localhost:5173 [--run \"npm run dev\"]] [--port 4747] [--background] [--open]",
@@ -180,6 +188,7 @@ function stop(code, ...lines) { throw new Stop(code, lines); }
 const shown = (path) => relative(process.cwd(), path) || ".";
 const read = (file) => { try { return readFileSync(file); } catch { return null; } };
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const SCRIPT_CODE = sha256(readFileSync(SCRIPT)).slice(0, 16); // tells a server another version of this script started
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 try {
@@ -457,8 +466,10 @@ async function main() {
   }
 
   // Lets the oldest steps go, past REPLAY_MOST, or while the files hold more than REPLAY_BYTES, and
-  // with them the files no step left has. The last two stay whatever they hold, for a page still
-  // asking for a file of the one before.
+  // with them the files no step left has. Before a step goes for what the files hold, the steps before
+  // the last let go of their versions.js, the oldest first: it has every version whole, so a few of
+  // them can hold more than all the screens. The last two steps stay whatever they hold, for a page
+  // still asking for a file of the one before.
   function pruneSteps() {
     const dropFiles = () => {
       const used = new Set(steps.flatMap(filesIn).map(([name, hash]) => blobKey(name, hash)));
@@ -467,12 +478,98 @@ async function main() {
     const held = () => [...blobs.values()].reduce((sum, bytes) => sum + bytes.length, 0);
     steps = steps.slice(-REPLAY_MOST);
     dropFiles();
+    for (let i = 0; i < steps.length - 1 && held() > REPLAY_BYTES; i++) {
+      if (steps[i].versions === null || steps[i].versions === steps.at(-1).versions) continue;
+      steps[i] = { ...steps[i], versions: null };
+      dropFiles();
+    }
     while (steps.length > 2 && held() > REPLAY_BYTES) { steps.shift(); dropFiles(); }
   }
 
+  // The steps in dir/.serve/replay/, as the last server there left them. One that isn't whole, or with a
+  // file that is gone or holds something else, is passed over, and such a file let go, to be written
+  // again if it is needed.
+  const replayFolder = join(dir, ".serve", "replay");
+  const replayFile = join(replayFolder, "steps.json");
+  const blobFile = (hash) => join(replayFolder, "blobs", hash);
+  function loadReplay() {
+    let kept = null;
+    try { kept = JSON.parse(readFileSync(replayFile, "utf8")).steps; } catch { /* none, or none that can be read */ }
+    const isHash = (value) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+    const isStep = (step) => ["runtime", "title"].every((name) => typeof step?.[name] === "string")
+      && ["flows", "versions"].every((name) => step[name] === null || isHash(step[name]))
+      && step.screens !== null && typeof step.screens === "object" && !Array.isArray(step.screens)
+      && Object.entries(step.screens).every(([id, hash]) => SCREEN_ID.test(id) && isHash(hash))
+      && Array.isArray(step.order) && step.order.every((id) => Object.hasOwn(step.screens, id));
+    const isThere = ([name, hash]) => {
+      if (blobs.has(blobKey(name, hash))) return true;
+      const bytes = read(blobFile(hash));
+      if (bytes && sha256(bytes) === hash) { blobs.set(blobKey(name, hash), bytes); return true; }
+      try { rmSync(blobFile(hash), { force: true }); } catch { /* not a file: no step has it */ }
+      return false;
+    };
+    for (const step of Array.isArray(kept) ? kept.slice(-REPLAY_MOST).filter(isStep) : []) {
+      const { runtime, title, flows, versions, screens, order } = step;
+      if (filesIn(step).every(isThere)) steps.push({ runtime, title, flows, versions, screens, order }); // as readSpec gives one
+    }
+    pruneSteps();
+  }
+
+  // The steps as they are now, in dir/.serve/replay/: first the files it doesn't have yet, then the steps,
+  // then the files no step left has are taken out. Each is written whole beside them and moved there, so
+  // a write cut short leaves what was there.
+  function saveReplay() {
+    try {
+      const temp = join(logFolder(dir), `replay.${process.pid}.tmp`);
+      const put = (file, what) => { writeFileSync(temp, what); renameSync(temp, file); };
+      mkdirSync(join(replayFolder, "blobs"), { recursive: true });
+      const there = new Set(readdirSync(join(replayFolder, "blobs")));
+      const used = new Map(steps.flatMap(filesIn).map(([name, hash]) => [hash, blobs.get(blobKey(name, hash))]));
+      for (const [hash, bytes] of used) if (!there.has(hash)) put(blobFile(hash), bytes);
+      put(replayFile, `${JSON.stringify({ steps })}\n`);
+      for (const name of there) if (!used.has(name)) rmSync(blobFile(name), { recursive: true, force: true });
+    } catch { /* it can't be written there: this server has them, and the next one starts anew */ }
+  }
+
+  // Whether two steps say the same but for their runtime/.
+  const sameSpecStep = (a, b) => JSON.stringify({ ...a, runtime: "" }) === JSON.stringify({ ...b, runtime: "" });
+
+  // The steps of a spec with none kept: how it is now, and, where it has screens already, before it
+  // flows.js alone, then one screen more at a time. A unit with no screen has nothing to draw on the
+  // device, so it takes no step: those units come with the first screen, after it in the order, as a
+  // page goes to the first that is new. With one screen alone, they come after it, in the last step. A
+  // spec of such units alone has a step for each.
+  function firstSteps(now) {
+    if (!now.order.length) return [now];
+    const ids = walkOrder(now);
+    const unscreened = ids.filter((id) => isUnscreened(id, now.screens[id]));
+    const visual = ids.filter((id) => !unscreened.includes(id));
+    const [drawn, along] = visual.length ? [visual, unscreened] : [unscreened, []];
+    const upTo = (some) => ({ ...now, versions: null, screens: Object.fromEntries(some.map((id) => [id, now.screens[id]])), order: some });
+    const between = drawn.slice(0, -1).map((_, i) => upTo([...drawn.slice(0, i + 1), ...along]));
+    if (drawn.length === 1 && along.length) between.push(upTo(drawn));
+    return [upTo([]), ...between, now];
+  }
+
+  // Whether a screen's file is of a unit with no screen (device "none"); not one that can't run.
+  function isUnscreened(id, hash) {
+    const { calls, failed } = loadSpecFile(join(root, "screens", `${id}.js`), blobs.get(blobKey(`screens/${id}.js`, hash)).toString("utf8"));
+    return !failed && calls.screen[0]?.def?.device === "none";
+  }
+
+  // A step's screens in the order a user goes through them: as flows.js has them, then those it doesn't
+  // have, or with none that can be read all of them, as index.html does.
+  function walkOrder({ flows, order }) {
+    const { calls, failed } = flows ? loadSpecFile(join(root, "flows.js"), blobs.get(blobKey("flows.js", flows)).toString("utf8")) : { failed: true };
+    const list = (value) => (Array.isArray(value) ? value : []);
+    const listed = failed ? [] : list(calls.flows[0]).flatMap((entry) => list(entry?.features)).flatMap((feature) => list(feature?.screens));
+    return [...new Set([...listed.filter((id) => order.includes(id)), ...order])];
+  }
+
   // Looks at the files and, when one changed, keeps the step and tells every open page: what is there
-  // now or, with another runtime/, to reload, the steps before let go. Gives index.html's text; null
-  // when it isn't there, as while git changes branches, and then the pages keep what they show.
+  // now or, with another runtime/, to reload. Another runtime/ alone is no step of the spec: the last one
+  // then has it. Gives index.html's text; null when it isn't there, as while git changes branches, and
+  // then the pages keep what they show.
   function scanWatch() {
     clearTimeout(soon);
     watchFolders();
@@ -484,8 +581,10 @@ async function main() {
     const now = readSpec(html, was);
     if (was && JSON.stringify(now) === JSON.stringify(was)) return html;
     const reload = was !== null && was.runtime !== now.runtime;
-    steps = reload ? [now] : [...steps, now];
+    if (!was) steps = firstSteps(now);
+    else steps = [...(reload && sameSpecStep(was, now) ? steps.slice(0, -1) : steps), now];
     pruneSteps();
+    saveReplay();
     const text = reload ? `data: ${JSON.stringify({ reload })}\n\n` : watchText();
     for (const page of pages) page.write(text);
     return html;
@@ -729,7 +828,7 @@ async function main() {
     if (url.pathname === SHOW) return showOnPages(req, res, url);
     if (url.pathname === NOTES) return listNotes(req, res, url);
     if (url.pathname === TALK) return listTalk(req, res);
-    if (url.pathname === INFO) return sendJson(req, res, 200, { dir: root, app: appBase || null, address, background: BACKGROUND, pid: process.pid, watch: 1, pages: pages.size });
+    if (url.pathname === INFO) return sendJson(req, res, 200, { dir: root, app: appBase || null, address, background: BACKGROUND, pid: process.pid, watch: 1, code: SCRIPT_CODE, pages: pages.size });
     const file = fileFor(url.pathname);
     if (!file) return sendText(req, res, 404, `fermata serve: no such file in ${shown(dir)}/`);
     const body = file === index ? scanWatch() : read(file);
@@ -815,6 +914,7 @@ async function main() {
   // The note that this server serves dir, at this port, so --stop, --wait and --done find it.
   noteServer(dir, at);
   process.once("exit", () => forgetServer(dir, at));
+  loadReplay();
   scanWatch();
   poll = setInterval(() => { if (stamp() !== seen) scanWatch(); }, WATCH_POLL_MS);
 
@@ -887,25 +987,32 @@ async function main() {
 // ---------- --background: the server apart from this command, then back ----------
 
 async function startBackground({ dir, root, app, appBase, run, portArg, port, open }) {
-  // A server serving dir beside this app, with the app answering, whose pages can Watch: use it as
-  // it is. With no --app, one beside whichever app answers, so neither it nor the app it started
+  // A server serving dir beside this app, with the app answering, that this same script started: use
+  // it as it is. With no --app, one beside whichever app answers, so neither it nor the app it started
   // stops; else one beside none.
+  const isCurrent = (it) => it.watch === 1 && it.code === SCRIPT_CODE;
   const found = await findServers(root, port);
   let same = null;
-  for (const info of found.filter((it) => it.watch === 1 && it.app && (app === null || it.app === appBase))) {
+  for (const info of found.filter((it) => isCurrent(it) && it.app && (app === null || it.app === appBase))) {
     if (await reaches(info.app, 5000)) { same = info; break; }
   }
-  if (!same && app === null) same = found.find((info) => info.watch === 1 && !info.app);
+  if (!same && app === null) same = found.find((info) => isCurrent(info) && !info.app);
   if (same) {
     console.log(`fermata serve: ${same.address} serves ${shown(dir)}/${same.app ? ` beside the app at ${same.app}` : ""} (already running)`);
     if (open && !same.pages) openPage(same.address, same.port);
     return 0;
   }
-  // Else a new one, in place of those started this way; one started at a terminal stays. A page
-  // open at one of those looks for it at the same port, so the new one starts there.
+  // Else a new one, in place of those started this way; one started at a terminal stays. With no
+  // --app, it is beside the app one of those was, when that answers: asked before they stop, as an
+  // app --run started stops with its server, and the new one then says it can't reach it.
   const replaced = found.filter((info) => info.background);
+  for (const info of app === null ? replaced.filter((it) => it.app) : []) {
+    if (await reaches(info.app, 5000)) { app = info.app; break; }
+  }
   await Promise.all(replaced.map(stopServer));
-  const left = replaced.find((info) => info.watch === 1 && info.pages > 0);
+  // A page open at one of those looks for it at the same port, so the new one starts there; with no
+  // page open, at the port one of those had all the same.
+  const left = replaced.find((info) => info.watch === 1 && info.pages > 0) || replaced.find((info) => info.watch === 1);
   const from = portArg ?? (left ? left.port : null);
 
   // This script again, in a process of its own: its output to a file, never this command's
@@ -954,7 +1061,7 @@ async function startBackground({ dir, root, app, appBase, run, portArg, port, op
     });
     child.once("error", (err) => end(1, [{ text: `fermata serve: can't start the server: ${err.message}`, err: true }]));
   });
-  if (open && code === 0 && !(left && left.port === started.port && await pageComes(started.port, PAGE_WAIT_MS))) {
+  if (open && code === 0 && !(left && left.pages > 0 && left.port === started.port && await pageComes(started.port, PAGE_WAIT_MS))) {
     openPage(started.address, started.port);
   }
   return code;
