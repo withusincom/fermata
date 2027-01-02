@@ -855,7 +855,7 @@ describe("serve.mjs --background", () => {
   test("the skill updated while its server runs, with the app --run started and a page open: the page comes back to the same address, and the app, stopped with its server, is said to be out of reach", async () => {
     const p = project("spec");
     const [port, appPort] = [await freePort(), await freePort()];
-    const app = `http://localhost:${appPort}`;
+    const app = `http://127.0.0.1:${appPort}`;
     p.write("dev-server.cjs", [
       'require("http").createServer((req, res) => res.end("hello")).listen(Number(process.argv[2]), "127.0.0.1");',
       "setTimeout(() => process.exit(), 120000);",
@@ -864,7 +864,7 @@ describe("serve.mjs --background", () => {
     // The skill as it was: another serve.mjs, if only by a line.
     copyTree(SKILL, p.path("before"));
     appendFileSync(p.path("before/scripts/serve.mjs"), "// as it was\n");
-    const at = `http://localhost:${port}/`;
+    const at = `http://127.0.0.1:${port}/`;
     const info = async () => JSON.parse(String((await get(`http://127.0.0.1:${port}/__fermata/info`)).body));
     const opened = [];
     try {
@@ -879,7 +879,7 @@ describe("serve.mjs --background", () => {
       const run = await scriptAsync("serve.mjs", ["fermata", "--background"], { cwd: p.root });
       assert.equal(run.code, 0, run.err);
       assert.equal(run.lines[0], `fermata serve: ${at} serves fermata/ beside the app at ${app}`);
-      assert.match(run.err, /^fermata serve: can't reach http:\/\/localhost:\d+ yet; App stays blank until the app runs$/m);
+      assert.match(run.err, /^fermata serve: can't reach http:\/\/127\.0\.0\.1:\d+ yet; App stays blank until the app runs$/m);
       assert.ok(await until(() => opened[0].ended));
       const now = await info();
       assert.deepEqual([now.code, now.app, running(was.pid)], [CODE, app, false]);

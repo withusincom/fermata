@@ -1466,7 +1466,7 @@ textarea.wf-input {
   .fm-replay-open:hover { border-color: var(--fm-muted); color: var(--fm-ink); }
   .fm-replay-bar > button { height: 22px; padding: 0 6px; border: 0; border-radius: 11px; }
   .fm-replay-bar > .fm-replay-play { font-size: 10px; }
-  .fm-replay-bar > .fm-replay-speed { min-width: calc(5ch + 12px); } /* 0.75×, the widest, in any font, and its padding */
+  .fm-replay-bar > .fm-replay-speed { min-width: 56px; } /* 0.75×, the widest, and its padding, with room to spare: in some fonts it is wider than 5ch */
   .fm-replay-bar > button:not([aria-disabled="true"]):hover { background: var(--fm-fill); }
   .fm-replay-bar > [aria-disabled="true"] { opacity: 0.35; cursor: default; }
   .fm-replay-step { padding: 0 4px; color: var(--fm-muted); font: 500 12px/1 var(--fm-font); font-variant-numeric: tabular-nums; }
