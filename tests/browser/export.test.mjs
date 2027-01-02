@@ -16,7 +16,7 @@ import { pathToFileURL } from "node:url";
 import { after, before, describe, test } from "node:test";
 import { SKILL, project, removeDir, scriptAsync, tempDir, versionsProject } from "../helpers.mjs";
 import { launch } from "./cdp.mjs";
-import { NAMED_STATES, RUN_MS, SKIP, STATE_FILES, STATES } from "./support.mjs";
+import { NAMED_STATES, RUN_MS, SKIP, STATE_FILES, STATES, VERSIONS, pickingVersion } from "./support.mjs";
 
 const WANT = "#d13d00"; // --fm-want in fermata.css
 // The wireframe's own grays (--wf-* in fermata.css, after Figma's Simple Design System).
@@ -886,7 +886,7 @@ describe("export.mjs on a spec with versions", { skip: SKIP, timeout: 4 * RUN_MS
     // Of the markup export-page.js gives, printed as the PDF's page is.
     const printed = async (id, expression) => {
       const { device, head, table } = await read.copies(page, id, []);
-      assert.doesNotMatch(`${device}${head}${table}`, /fm-ver-bar|fm-ver-pick|fm-diff-btn/);
+      assert.doesNotMatch(`${device}${head}${table}`, /fm-ver-bar|fm-ver-pick|fm-ver-menu|fm-replay-menu|fm-diff-btn/);
       p.write("fermata/printed.html", `<!doctype html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="runtime/fermata.css"></head><body>${device}${head}${table}</body></html>`);
       await tab.send("Emulation.setEmulatedMedia", { media: "print" });
       try {
@@ -927,13 +927,13 @@ describe("export.mjs on a spec with versions", { skip: SKIP, timeout: 4 * RUN_MS
     const { tab } = read;
     const at = (name, hash) => `${pathToFileURL(join(alone, name)).href}${hash}`;
     const shows = (id) => tab.until(`document.querySelector(".fm-spec .fm-id")?.textContent === "${id}" && document.querySelector(".fm-badge")`);
-    const versions = () => tab.eval(`[...document.querySelectorAll(".fm-ver-pick option")].map((o) => o.textContent)`);
-    const pick = (version) => tab.eval(`(() => { const el = document.querySelector(".fm-ver-pick"); el.value = "${version}"; el.dispatchEvent(new Event("change")); return true; })()`);
+    const versions = () => tab.eval(VERSIONS);
+    const pick = (version) => tab.eval(pickingVersion(version));
     const parts = () => tab.eval(`[...document.querySelectorAll(".fm-table .fm-row[data-row] strong")].map((el) => el.textContent)`);
 
     await tab.goto(at("Plans screen spec.html", "#S-01"));
     await shows("S-01");
-    assert.deepEqual(await versions(), ["v2 · 2026-12-26", "v1 · 2026-12-20"]);
+    assert.deepEqual(await versions(), [["v2", "A note on each plan", "2026-12-26"], ["v1", "", "2026-12-20"]]);
     await pick(1);
     assert.deepEqual(await parts(), ["Name", "Invite code", "Save", "Saved plans", "Compare"]);
     // v1's own setup draws its list, with a const at the top of its file, and moves on by its numbers.
@@ -958,7 +958,7 @@ describe("export.mjs on a spec with versions", { skip: SKIP, timeout: 4 * RUN_MS
     assert.deepEqual([one.code, one.lines.slice(1)], [0, [made("Plans screen spec - S-04.html"), "1 file: an HTML file"]], one.out + one.err);
     await tab.goto(at("Plans screen spec - S-04.html", "#S-04"));
     await shows("S-04");
-    assert.deepEqual(await versions(), ["v2 · 2026-12-26"]);
+    assert.deepEqual(await versions(), [["v2", "A note on each plan", "2026-12-26"]]);
     assert.deepEqual(await tab.eval(`[...document.querySelectorAll(".fm-head .fm-tag")].map((el) => el.textContent)`), ["추가", "확정 · 미구현"]);
   });
 });

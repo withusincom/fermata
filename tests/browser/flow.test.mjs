@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { REPO, freePort, project, script, scriptAsync, versionsProject } from "../helpers.mjs";
 import { launch } from "./cdp.mjs";
-import { SKIP } from "./support.mjs";
+import { SKIP, pickingVersion } from "./support.mjs";
 
 const q = JSON.stringify;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -666,7 +666,7 @@ describe("the flow between the screens in a browser", { skip: SKIP, timeout: 240
     await press(".fm-diff-btn");
     await tab.until(`!document.querySelector(${q(node("S-03"))})`);
     assert.deepEqual(await marks(), { "S-01": "", "S-02": "", "S-04": "" });
-    await tab.eval(`(() => { const pick = document.querySelector(".fm-ver-pick"); pick.value = "1"; pick.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+    await tab.eval(pickingVersion(1));
     await tab.until(`document.querySelector(${q(node("S-03"))})`);
     assert.deepEqual([await marks(), await tab.eval("location.hash"), await count(".fm-fe.is-ver-del")], [{ "S-01": "", "S-02": "", "S-03": "" }, "#/flow", 0]);
   });

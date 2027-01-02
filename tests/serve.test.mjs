@@ -1,7 +1,8 @@
 // serve.mjs: the spec folder on a local server, and nothing outside it; --show; what Watch tells the
 // open pages as the spec's files change, and the files it gives them; the steps it keeps for Replay,
-// with no page open too; --background, reused, one beside an app included, and stopped, and a page
-// open at a server it replaced; --open, with a stand-in for the system's opener; an app already
+// with no page open too, for the server started after it as well, and those it gives a spec written
+// before; --background, reused, one beside an app included, and stopped, one of another version of
+// the script replaced at its port, and a page open at a server it replaced; --open, with a stand-in for the system's opener; an app already
 // answering at --app named before anything is run; notes from the page, taken or refused, waited for,
 // printed and cleared (--notes, --wait, --done), and how far the agent has read them, told to the
 // open pages; and the talk: each memo kept past --done, which marks it done, answered with --reply,
@@ -41,6 +42,7 @@ function get(url, { method = "GET", path, headers = {}, body, timeout = 5000 } =
 
 const answers = (url) => get(url).then(() => true, () => false);
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const CODE = sha256(readFileSync(SERVE)).slice(0, 16); // what a server of this very serve.mjs says of it
 
 // index.html as served: Watch's meta tag taken out, and what it holds.
 function watchOf(body) {
@@ -445,11 +447,12 @@ describe("serve.mjs Watch", () => {
 
   // ----- the steps kept for Replay: each test has a server of its own, which counts from its first -----
 
-  async function withSteps(fn) {
-    const own = project(null, { "fermata/index.html": page("Club", RUNTIME, tag("flows.js")) });
+  async function withSteps(fn, files = {}) {
+    const own = project(null, { "fermata/index.html": page("Club", RUNTIME, tag("flows.js")), ...files });
     let serving = null;
     try {
-      serving = await startServe(["fermata", "--port", String(await freePort())], own.root);
+      const port = String(await freePort());
+      serving = await startServe(["fermata", "--port", port], own.root);
       const at = serving.address;
       const steps = async () => {
         const res = await get(`${at}__fermata/watch?steps=1`);
@@ -464,14 +467,24 @@ describe("serve.mjs Watch", () => {
         // The steps, once there are this many: nothing here makes the server look at the files.
         reach: async (count) => { await until(async () => (await steps()).length === count); assert.equal((await steps()).length, count); return steps(); },
         status: async (name, text) => (await get(`${at}__fermata/watch?${new URLSearchParams({ file: name, hash: sha256(text) })}`)).status,
+        // Another server at the same address, once this one is gone and `meanwhile` is done.
+        restart: async (meanwhile = () => {}) => {
+          await serving.stop();
+          meanwhile();
+          serving = await startServe(["fermata", "--port", port], own.root);
+          assert.equal(serving.address, at);
+        },
       });
     } finally {
       await serving?.stop();
       own.remove();
     }
   }
+  // What .serve/replay/ has: its steps, and the files it has for them, each by its hash.
+  const savedSteps = (own) => JSON.parse(own.read("fermata/.serve/replay/steps.json")).steps;
+  const savedFiles = (own) => readdirSync(own.path("fermata/.serve/replay/blobs")).sort();
 
-  test("the steps the spec goes through are kept with no page open, the oldest first, and their files; none for a file written as it was; with another runtime/, from there on", async () => {
+  test("the steps the spec goes through are kept with no page open, the oldest first, and their files; none for a file written as it was; another runtime/ is no step, and lets none go", async () => {
     await withSteps(async ({ own, at, steps, put, reach, status }) => {
       const [club, longer] = [screen("S-01", "Club"), screen("S-01", "The club")];
       const said = (all) => all.map(({ title, flows, versions, screens, order }) => [title, flows, versions, screens, order]);
@@ -497,16 +510,156 @@ describe("serve.mjs Watch", () => {
 
       // Written by another name of the file, which the system needn't tell of: found by looking.
       const more = FLOWS.replace("Join", "Join in");
+      const first = await steps();
       linkSync(own.path("fermata/flows.js"), own.path("flows-too.js"));
       writeFileSync(own.path("flows-too.js"), more);
       assert.equal((await reach(6)).at(-1).flows, sha256(more));
 
-      appendFileSync(own.path("fermata/runtime/fermata.css"), "\n/* another */\n");
-      const [only] = await reach(1);
-      assert.notEqual(only.runtime, now.runtime);
-      assert.deepEqual(said([only]), [["Club", sha256(more), null, { "S-01": sha256(club) }, ["S-01"]]]);
-      assert.deepEqual([await status("screens/S-01.js", club), await status("screens/S-01.js", longer), await status("flows.js", FLOWS)], [200, 404, 404]);
+      // As init.mjs brings runtime/ up to date: the last step has it from then on, and the pages reload.
+      const open = followEvents(`${at}__fermata/events`);
+      try {
+        assert.ok(await until(() => open.watches.length === 1));
+        appendFileSync(own.path("fermata/runtime/fermata.css"), "\n/* another */\n");
+        assert.ok(await until(() => open.events.length), "told");
+        assert.deepEqual(open.raw.slice(1), ['data: {"reload":true}']);
+      } finally {
+        open.close();
+      }
+      const all = await reach(6);
+      assert.deepEqual(all.slice(0, 5), first);
+      assert.notEqual(all[5].runtime, now.runtime);
+      assert.deepEqual(said(all.slice(5)), [["Club", sha256(more), null, { "S-01": sha256(club) }, ["S-01"]]]);
+      for (const [name, text] of [["flows.js", FLOWS], ["flows.js", more], ["screens/S-01.js", club], ["screens/S-01.js", longer]]) assert.equal(await status(name, text), 200);
+      assert.deepEqual(savedSteps(own), all);
     });
+  });
+
+  test("the steps are in .serve/replay/ for the next server: as they were, with one more when something changed meanwhile, in the spec and not in runtime/ alone", async () => {
+    await withSteps(async ({ own, steps, put, reach, status, restart }) => {
+      const [club, longer, last] = ["Club", "The club", "Our club"].map((name) => screen("S-01", name));
+      put("flows.js", FLOWS);
+      await reach(2);
+      put("screens/S-01.js", club);
+      await reach(3);
+      put("screens/S-01.js", longer);
+      const before = await reach(4);
+      assert.deepEqual([savedSteps(own), savedFiles(own)], [before, [FLOWS, club, longer].map(sha256).sort()]);
+      assert.equal(own.read("fermata/.serve/.gitignore"), "*\n", "out of the user's repository");
+
+      await restart();
+      assert.deepEqual(await steps(), before);
+      for (const [name, text] of [["flows.js", FLOWS], ["screens/S-01.js", club], ["screens/S-01.js", longer]]) assert.equal(await status(name, text), 200);
+      assert.equal(await status("screens/S-01.js", FLOWS), 404, "a file's own text alone, by its own name");
+
+      await restart(() => put("screens/S-01.js", last));
+      const more = await steps();
+      assert.deepEqual([more.length, more.slice(0, 4), more[4].screens], [5, before, { "S-01": sha256(last) }]);
+      await restart(() => appendFileSync(own.path("fermata/runtime/fermata.css"), "\n/* another */\n"));
+      const updated = await steps();
+      assert.deepEqual([updated.length, updated.slice(0, 4), { ...updated[4], runtime: "" }], [5, before, { ...more[4], runtime: "" }]);
+      assert.notEqual(updated[4].runtime, more[4].runtime);
+      await restart(() => { appendFileSync(own.path("fermata/runtime/fermata.css"), "\n/* and another */\n"); put("screens/S-02.js", screen("S-02", "Books")); });
+      const both = await steps();
+      assert.deepEqual([both.length, both.slice(0, 5), both[5].order], [6, updated, ["S-01", "S-02"]]);
+      assert.deepEqual(savedSteps(own), both);
+    });
+  });
+
+  test("what can't be read in .serve/replay/ is passed over: a step with a file that is gone or was changed, one that isn't whole, and a list that is none; a file no step has is taken out", async () => {
+    await withSteps(async ({ own, steps, put, reach, status, restart }) => {
+      const [club, longer, last] = ["Club", "The club", "Our club"].map((name) => screen("S-01", name));
+      const saved = (text) => own.path(`fermata/.serve/replay/blobs/${sha256(text)}`);
+      put("flows.js", FLOWS);
+      await reach(2);
+      for (const [i, text] of [club, longer, last].entries()) { put("screens/S-01.js", text); await reach(3 + i); }
+      const before = await steps();
+      await restart(() => { rmSync(saved(club)); writeFileSync(saved(longer), "// something else\n"); });
+      assert.deepEqual(await steps(), [before[0], before[1], before[4]]);
+      assert.deepEqual([await status("screens/S-01.js", club), await status("screens/S-01.js", last)], [404, 200]);
+      // Written again as it was: whole there once more.
+      put("screens/S-01.js", longer);
+      await reach(4);
+      assert.equal(readFileSync(saved(longer), "utf8"), longer);
+
+      const list = "fermata/.serve/replay/steps.json";
+      const good = await steps();
+      await restart(() => {
+        writeFileSync(saved("no step's"), "no step's");
+        own.write(list, JSON.stringify({ steps: [
+          null, 7, { ...good[0], runtime: 1 }, { ...good[0], flows: "../flows.js" }, { ...good[0], flows: undefined }, { ...good[0], screens: [] },
+          { ...good[2], screens: { "../S-01": sha256(last) }, order: [] }, { ...good[2], screens: { "S-01": "abc" } }, { ...good[2], order: ["S-02"] }, { ...good[2], order: null }, ...good,
+        ] }));
+      });
+      assert.deepEqual(await steps(), good);
+      put("screens/S-02.js", screen("S-02", "Books"));
+      await reach(5);
+      assert.deepEqual(savedFiles(own), [FLOWS, last, longer, screen("S-02", "Books")].map(sha256).sort());
+
+      for (const text of ["{ not json", "[]", '{ "steps": {} }']) {
+        await restart(() => own.write(list, text));
+        assert.deepEqual((await steps()).map((step) => step.order), [[], ["S-01"], ["S-01", "S-02"]], text);
+      }
+    });
+  });
+
+  test("a spec with screens and no steps kept has some at once: flows.js alone, then a screen more at a time in the order flows.js has them, and the last as it is now", async () => {
+    const listed = `// The features.\nconst all = ["S-03", "S-01", "S-09"];\nfermata.flows([{ name: "Start", features: [{ name: "Join", status: "flow", screens: all }, { name: "More", status: "flow", screens: ["S-01"] }] }]);\n`;
+    const versions = "fermata.versions({ current: { version: 1 }, history: [] });\n";
+    const files = Object.fromEntries(["S-01", "S-02", "S-03"].map((id) => [id, screen(id, id)]));
+    const inSpec = Object.fromEntries(Object.entries(files).map(([id, text]) => [`fermata/screens/${id}.js`, text]));
+    const hashes = (...ids) => Object.fromEntries(ids.map((id) => [id, sha256(files[id])]));
+    await withSteps(async ({ own, at, steps, status, restart }) => {
+      const all = await steps();
+      const { url, key, ...now } = watchOf((await get(at)).body).watch;
+      assert.deepEqual(all.map(({ flows, versions: kept, screens, order }) => [flows, kept, screens, order]), [
+        [sha256(listed), null, {}, []],
+        [sha256(listed), null, hashes("S-03"), ["S-03"]],
+        [sha256(listed), null, hashes("S-03", "S-01"), ["S-03", "S-01"]],
+        [sha256(listed), sha256(versions), hashes("S-01", "S-02", "S-03"), ["S-01", "S-02", "S-03"]],
+      ]);
+      assert.equal(JSON.stringify(all.at(-1)), JSON.stringify(now));
+      assert.ok(all.every(({ title, runtime }) => title === "Club" && runtime === now.runtime));
+      for (const [name, text] of [["flows.js", listed], ["versions.js", versions], ...Object.entries(files).map(([id, text]) => [`screens/${id}.js`, text])]) assert.equal(await status(name, text), 200, name);
+      await restart();
+      assert.deepEqual(await steps(), all, "the same, and no more");
+      assert.deepEqual(savedSteps(own), all);
+    }, { "fermata/flows.js": listed, "fermata/versions.js": versions, ...inSpec });
+    // With a flows.js that can't run, or none, as index.html loads them, then by name.
+    for (const flows of ["fermata.flows([{ name: ", 'fermata.flows([{ features: "S-03" }, null, { features: [{ screens: 3 }] }]);\n', null]) {
+      await withSteps(async ({ steps }) => {
+        assert.deepEqual((await steps()).map(({ order }) => order), [[], ["S-02"], ["S-02", "S-01"], ["S-02", "S-01", "S-03"]], String(flows));
+      }, { "fermata/index.html": page("Club", RUNTIME, tag("screens/S-02.js")), ...(flows === null ? {} : { "fermata/flows.js": flows }), ...inSpec });
+    }
+  });
+
+  test("a unit with no screen has no step of its own there: it comes with the first screen, listed after it, or after a screen alone; such units alone have a step each", async () => {
+    const unit = (id) => `const device = "none";\nfermata.screen("${id}", { name: "${id}", device, items: {} });\n`;
+    const listed = (...ids) => `fermata.flows([{ name: "Start", features: [{ name: "Join", status: "flow", screens: ${JSON.stringify(ids)} }] }]);\n`;
+    const first = async (files, ...ids) => {
+      let orders;
+      await withSteps(async ({ at, steps }) => {
+        const all = await steps();
+        const { url, key, ...now } = watchOf((await get(at)).body).watch;
+        assert.equal(JSON.stringify(all.at(-1)), JSON.stringify(now), "the last is the spec as it is now");
+        for (const { screens, order } of all) assert.deepEqual(screens, Object.fromEntries(Object.keys(screens).map((id) => [id, sha256(files[id])])), order.join());
+        for (const { screens, order } of all) assert.deepEqual(Object.keys(screens).sort(), [...order].sort());
+        orders = all.map(({ order }) => order.join());
+      }, {
+        "fermata/index.html": page("Club", RUNTIME, tag("flows.js"), ...ids.map((id) => tag(`screens/${id}.js`))),
+        "fermata/flows.js": listed(...ids),
+        ...Object.fromEntries(Object.entries(files).map(([id, text]) => [`fermata/screens/${id}.js`, text])),
+      });
+      return orders;
+    };
+    const [rule, job] = ["RULE-01", "JOB-01"].map(unit);
+    const [one, two, three] = ["S-01", "S-02", "S-03"].map((id) => screen(id, id));
+    assert.deepEqual(await first({ "RULE-01": rule, "S-01": one, "JOB-01": job, "S-02": two, "S-03": three }, "RULE-01", "S-01", "JOB-01", "S-02", "S-03"),
+      ["", "S-01,RULE-01,JOB-01", "S-01,S-02,RULE-01,JOB-01", "RULE-01,S-01,JOB-01,S-02,S-03"]);
+    assert.deepEqual(await first({ "RULE-01": rule, "S-01": one }, "RULE-01", "S-01"), ["", "S-01", "RULE-01,S-01"]);
+    assert.deepEqual(await first({ "S-01": one }, "S-01"), ["", "S-01"]);
+    assert.deepEqual(await first({ "RULE-01": rule, "JOB-01": job }, "RULE-01", "JOB-01"), ["", "RULE-01", "RULE-01,JOB-01"]);
+    // One that can't run isn't known to be such a unit.
+    assert.deepEqual(await first({ "RULE-01": `${rule}oops(`, "S-01": one }, "RULE-01", "S-01"), ["", "RULE-01", "RULE-01,S-01"]);
   });
 
   test("a file there that can't be read for a moment counts as it was", { skip: process.platform === "win32" || process.getuid?.() === 0 }, async () => {
@@ -545,6 +698,38 @@ describe("serve.mjs Watch", () => {
         if (want) assert.deepEqual((await steps()).map((step) => step.screens["S-01"]), want.map(sha256));
       }
       assert.deepEqual(await Promise.all(held.map((text) => status("screens/S-01.js", text))), [404, 404, 200, 200]);
+    });
+  });
+
+  test("a versions.js of some MB kept again and again takes none of the steps: those before the last let theirs go, the oldest first, once the files hold over 16 MB", async () => {
+    await withSteps(async ({ own, at, steps, put, status, restart }) => {
+      const nth = (i) => screen("S-01", `Club ${i}`);
+      const kept = (i) => `fermata.versions({ current: { version: ${i} }, history: [] });/*${String(i).repeat(6 * 1024 * 1024)}*/\n`;
+      const write = async (path, text) => { put(path, text); await get(at); }; // and a look at the files
+      await write("flows.js", FLOWS);
+      // Each version as version.mjs keeps one: versions.js alone, and then the screen goes on.
+      for (let i = 1; i <= 4; i++) {
+        await write("screens/S-01.js", nth(i));
+        await write("versions.js", kept(i));
+        if (i === 2) assert.deepEqual((await steps()).map(({ versions }) => versions), [null, null, null, sha256(kept(1)), sha256(kept(1)), sha256(kept(2))], "12 MB: all there");
+      }
+      const all = await steps();
+      assert.deepEqual(all.map(({ flows, screens }) => [flows, screens["S-01"] ?? null]), [
+        [null, null], [sha256(FLOWS), null], ...[1, 1, 2, 2, 3, 3, 4, 4].map((i) => [sha256(FLOWS), sha256(nth(i))]),
+      ], "every step, with its screen");
+      assert.deepEqual(all.map(({ versions }) => versions), [...Array(7).fill(null), sha256(kept(3)), sha256(kept(3)), sha256(kept(4))]);
+      assert.deepEqual(await Promise.all([1, 2, 3, 4].map((i) => status("versions.js", kept(i)))), [404, 404, 200, 200]);
+      assert.deepEqual(await Promise.all([1, 2, 3, 4].map((i) => status("screens/S-01.js", nth(i)))), [200, 200, 200, 200]);
+      assert.deepEqual([savedSteps(own), savedFiles(own)], [all, [FLOWS, ...[1, 2, 3, 4].map(nth), kept(3), kept(4)].map(sha256).sort()]);
+      await restart();
+      assert.deepEqual(await steps(), all);
+
+      // One that holds more than that by itself: the last has it all the same, and only the last.
+      const big = `${kept(5)}/*${"b".repeat(17 * 1024 * 1024)}*/`;
+      await write("versions.js", big);
+      const last = (await steps()).at(-1);
+      assert.deepEqual([last.versions, last.screens["S-01"], await status("versions.js", big)], [sha256(big), sha256(nth(4)), 200]);
+      assert.equal(await status("versions.js", kept(4)), 404);
     });
   });
 
@@ -626,6 +811,84 @@ describe("serve.mjs --background", () => {
     } finally {
       await older.close();
       await stopOurs(older.port, p.path("fermata"));
+      p.remove();
+    }
+  });
+
+  test("one of another version of serve.mjs is stopped, and this one takes its place at the same port, beside the app it was beside; the same command again uses that", async () => {
+    const p = project("spec");
+    const app = await httpServer((req, res) => res.end("hello"));
+    const serve = (...args) => scriptAsync("serve.mjs", ["fermata", "--background", ...args], { cwd: p.root });
+    try {
+      // Stands in for such a server: with no `code`, as 0.9.0 says of itself, and with another's.
+      for (const [code, beside] of [[undefined, null], ["0123456789abcdef", null], [undefined, app.url]]) {
+        const asked = [];
+        const older = await httpServer((req, res) => {
+          asked.push(`${req.method} ${req.url}`);
+          res.writeHead(200, { "content-type": "application/json" });
+          if (req.method === "POST") res.end(JSON.stringify({ stopping: true, app: null }), () => older.close());
+          else res.end(JSON.stringify({ dir: realpathSync(p.path("fermata")), app: beside, address: `${older.url}/`, background: true, watch: 1, code, pages: 0 }));
+        });
+        const info = async () => JSON.parse(String((await get(`${older.url}/__fermata/info`)).body));
+        try {
+          p.write(`fermata/.serve/servers/${older.port}.json`, JSON.stringify({ port: older.port, pid: 1 }));
+          const says = `fermata serve: ${older.url}/ serves fermata/${beside ? ` beside the app at ${beside}` : ""}`;
+          const run = await serve();
+          assert.equal(run.code, 0, run.err);
+          assert.deepEqual([run.lines[0], run.err], [says, ""]);
+          assert.deepEqual(asked, ["GET /__fermata/info", "POST /__fermata/stop"]);
+          const now = await info();
+          assert.deepEqual([now.watch, now.code, now.app], [1, CODE, beside]);
+          assert.deepEqual((await serve()).lines, [`${says} (already running)`]);
+          assert.equal((await info()).pid, now.pid);
+        } finally {
+          await older.close();
+          await stopOurs(older.port, p.path("fermata"));
+        }
+      }
+    } finally {
+      await app.close();
+      p.remove();
+    }
+  });
+
+  test("the skill updated while its server runs, with the app --run started and a page open: the page comes back to the same address, and the app, stopped with its server, is said to be out of reach", async () => {
+    const p = project("spec");
+    const [port, appPort] = [await freePort(), await freePort()];
+    const app = `http://127.0.0.1:${appPort}`;
+    p.write("dev-server.cjs", [
+      'require("http").createServer((req, res) => res.end("hello")).listen(Number(process.argv[2]), "127.0.0.1");',
+      "setTimeout(() => process.exit(), 120000);",
+      "",
+    ].join("\n"));
+    // The skill as it was: another serve.mjs, if only by a line.
+    copyTree(SKILL, p.path("before"));
+    appendFileSync(p.path("before/scripts/serve.mjs"), "// as it was\n");
+    const at = `http://127.0.0.1:${port}/`;
+    const info = async () => JSON.parse(String((await get(`http://127.0.0.1:${port}/__fermata/info`)).body));
+    const opened = [];
+    try {
+      const old = spawnSync(process.execPath, [p.path("before/scripts/serve.mjs"), "fermata", "--background", "--port", String(port), "--app", app, "--run", `"${process.execPath}" dev-server.cjs ${appPort}`], { cwd: p.root, encoding: "utf8", env: scriptEnv(), timeout: 100000 });
+      assert.equal(old.status, 0, old.stdout + old.stderr);
+      const was = await info();
+      assert.notEqual(was.code, CODE);
+      const { key } = watchOf((await get(`http://127.0.0.1:${port}/`)).body).watch;
+      opened.push(followEvents(`http://127.0.0.1:${port}/__fermata/events?key=${key}`));
+      assert.ok(await until(() => opened[0].watches.length === 1));
+
+      const run = await scriptAsync("serve.mjs", ["fermata", "--background"], { cwd: p.root });
+      assert.equal(run.code, 0, run.err);
+      assert.equal(run.lines[0], `fermata serve: ${at} serves fermata/ beside the app at ${app}`);
+      assert.match(run.err, /^fermata serve: can't reach http:\/\/127\.0\.0\.1:\d+ yet; App stays blank until the app runs$/m);
+      assert.ok(await until(() => opened[0].ended));
+      const now = await info();
+      assert.deepEqual([now.code, now.app, running(was.pid)], [CODE, app, false]);
+      opened.push(followEvents(`http://127.0.0.1:${port}/__fermata/events?key=${key}`));
+      assert.ok(await until(() => opened[1].watches.length === 1), "its page still, not sent elsewhere");
+      assert.deepEqual(opened[1].events, []);
+    } finally {
+      for (const page of opened) page.close();
+      await stopOurs(port, p.path("fermata"));
       p.remove();
     }
   });
@@ -914,7 +1177,7 @@ describe("serve.mjs --open", { skip: process.platform === "win32" ? "no stand-in
     rmSync(p.path("opened.txt"), { force: true });
     const said = await httpServer((req, res) => {
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ dir: realpathSync(p.path("fermata")), app: null, address: "http://example.com/?--args", background: true, watch: 1, pages: 0 }));
+      res.end(JSON.stringify({ dir: realpathSync(p.path("fermata")), app: null, address: "http://example.com/?--args", background: true, watch: 1, code: CODE, pages: 0 }));
     });
     try {
       p.write(`fermata/.serve/servers/${said.port}.json`, JSON.stringify({ port: said.port, pid: 1 }));

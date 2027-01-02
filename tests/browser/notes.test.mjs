@@ -3,7 +3,7 @@
 // copied as text, sent to serve.mjs and shown as sent until --done reloads the page; a question with
 // no answer marking its part's number and its screen's id with a "?"; opened as a
 // file, Copy only; in look mode and a walk, none of it; in the export's copy of the page, no answer.
-// One browser for the whole file, and one serve.mjs, started without --port so --done finds it.
+// One browser for the whole file, and one serve.mjs, at a free port: --done finds it by its note.
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { after, before, describe, test } from "node:test";
-import { SKILL, project, scriptAsync } from "../helpers.mjs";
+import { SKILL, freePort, project, scriptAsync } from "../helpers.mjs";
 import { launch } from "./cdp.mjs";
 import { SKIP } from "./support.mjs";
 
@@ -25,9 +25,10 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 // serve.mjs at a terminal, resolved once it prints its address. One that ends first fails with
 // all it printed, its errors too (why it couldn't listen, say).
-function startServe(cwd) {
+async function startServe(cwd) {
+  const port = String(await freePort());
   return new Promise((done, fail) => {
-    const child = spawn(process.execPath, [`${SKILL}/scripts/serve.mjs`, "fermata"], { cwd, windowsHide: true });
+    const child = spawn(process.execPath, [`${SKILL}/scripts/serve.mjs`, "fermata", "--port", port], { cwd, windowsHide: true });
     let out = "";
     let err = "";
     const stop = () => new Promise((ended) => {

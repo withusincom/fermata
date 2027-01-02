@@ -1,6 +1,6 @@
 // Shared by the browser tests: whether they run, look.mjs run with a count of the browsers it
-// started, a spec written for the test app (../fixtures/cases-app.mjs), and a spec whose states
-// a file name can't hold as they are.
+// started, the spec's versions at the top of the page, a spec written for the test app
+// (../fixtures/cases-app.mjs), and a spec whose states a file name can't hold as they are.
 
 import { readdirSync } from "node:fs";
 import { removeDir, scriptAsync, tempDir } from "../helpers.mjs";
@@ -32,6 +32,22 @@ export async function look(args, { cwd, env = {}, timeout = RUN_MS } = {}) {
     removeDir(temp);
   }
 }
+
+// For a page to evaluate: the version its button at the top says, or null with no versions; those the
+// list it opens has, [the number, the note, the date] each, the list closed again; and one picked there.
+export const VERSION = `(document.querySelector(".fm-ver-pick")?.getAttribute("data-version") ?? null)`;
+export const VERSIONS = `(() => {
+  const button = document.querySelector(".fm-ver-pick");
+  button.click();
+  const listed = [...document.querySelectorAll(".fm-ver-menu > .fm-ver-opt")].map((row) => ["num", "note", "date"].map((part) => row.querySelector(\`.fm-ver-\${part}\`)?.textContent ?? null));
+  button.click();
+  return listed;
+})()`;
+export const pickingVersion = (version) => `(() => {
+  document.querySelector(".fm-ver-pick").click();
+  document.querySelector('.fm-ver-menu > .fm-ver-opt[data-version="${version}"]').click();
+  return true;
+})()`;
 
 // The first line of a run's output that starts with `start`, or "".
 export const lineOf = (run, start) => run.lines.find((line) => line.startsWith(start)) || "";
