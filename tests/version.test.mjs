@@ -1,14 +1,14 @@
 // version.mjs: the spec as it is kept in versions.js before it is changed, a screen whose file is
 // the same as in an earlier version kept once, no new version when nothing changed, the files kept
-// so that they run as they did, index.html made to load versions.js, and nothing written when any
-// file is wrong.
+// so that they run as they did, the latest 20 versions and no more, index.html made to load
+// versions.js, and nothing written when any file is wrong.
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { runVersions, script, withProject } from "./helpers.mjs";
-import { readVersions } from "../skills/fermata/scripts/versions-file.mjs";
+import { blockSource, readVersions, snapshotsIn } from "../skills/fermata/scripts/versions-file.mjs";
 
 const VERSIONS = "fermata/versions.js";
 const TAG = '<script src="versions.js"></script>';
@@ -104,6 +104,61 @@ test("each later version keeps only the files that changed, and reuses the other
     assert.deepEqual(names(1), ["S-01 Start", "S-02 Saved", "S-03 Compare", "S-04 Desk", "S-05 Nightly cleanup"]);
     assert.deepEqual(names(2), ["S-01 Begin", "S-02 Saved", "S-03 Compare", "S-04 Desk", "S-05 Nightly cleanup"]);
     assert.deepEqual(names(3), ["S-01 Start", "S-02 Kept", "S-03 Compare", "S-04 Desk", "S-05 Nightly cleanup"]);
+  });
+});
+
+test("versions.js keeps the latest 20 versions: a file of a dropped one is written in the oldest left", () => {
+  withProject("spec", (p) => {
+    // S-01 never changes, nor S-05, whose own top-level name is the one a snapshot has at first. S-06 is
+    // only in v1.
+    p.write("fermata/screens/S-05.js", `const v = "Nightly cleanup";\n${p.read("fermata/screens/S-05.js").replace('name: "Nightly cleanup"', "name: v")}`);
+    p.write("fermata/screens/S-06.js", p.read("fermata/screens/S-05.js").replace('"S-05"', '"S-06"'));
+    const index = p.read("fermata/index.html");
+    p.edit("fermata/index.html", '<script src="screens/S-05.js"></script>', '<script src="screens/S-05.js"></script>\n  <script src="screens/S-06.js"></script>');
+    const unchanged = p.read("fermata/screens/S-01.js");
+    const name = (n) => `name: "Saved${n > 1 ? ` ${n}` : ""}"`;
+    for (let n = 1; n <= 22; n++) {
+      const done = version(p, "--note", `Change ${n}`);
+      assert.equal(done.code, 0, done.err);
+      const dropped = `fermata version: v${n - 19} dropped: fermata/versions.js keeps the latest 20 versions`;
+      assert.deepEqual(done.lines.slice(1).filter((line) => !/loads versions\.js now/.test(line)), n > 19 ? [dropped] : [], `v${n} kept`);
+      if (n === 1) {
+        rmSync(p.path("fermata/screens/S-06.js"));
+        p.write("fermata/index.html", index.replace('<script src="flows.js"></script>\n', `<script src="flows.js"></script>\n  ${TAG}\n`));
+        assert.equal(version(p, "--unbuilt", "S-06", "Take it out of the app").code, 0);
+      }
+      p.edit("fermata/screens/S-02.js", name(n), name(n + 1));
+    }
+
+    const { current, history, snapshots } = kept(p);
+    assert.deepEqual(current, { version: 23, updated: today(), note: "Change 22", unbuilt: [{ screen: "S-06", text: "Take it out of the app" }] });
+    const left = Array.from({ length: 19 }, (_, i) => i + 4); // v4 to v22
+    assert.deepEqual(history.map((entry) => entry.version), left);
+    assert.deepEqual([...snapshots.keys()], left);
+    for (const [n, { flows, screens }] of snapshots) {
+      assert.deepEqual(flows.map((entry) => entry.name), ["Start", "Desk"]);
+      assert.deepEqual([...screens].map(([id, { def }]) => `${id} ${def.name}`), ["S-01 Start", `S-02 Saved ${n}`, "S-03 Compare", "S-04 Desk", "S-05 Nightly cleanup"]);
+    }
+
+    const text = p.read(VERSIONS);
+    const held = snapshotsIn(text);
+    assert.deepEqual(held[0].screens.map(({ id }) => id), ["S-01", "S-02", "S-03", "S-04", "S-05"]);
+    assert.equal(held[0].screens[0].source, blockSource(unchanged));
+    assert.deepEqual(held[0].reuse, []);
+    assert.equal(held[0].name, "_v");
+    for (const { version: n, reuse, screens } of held.slice(1)) {
+      assert.deepEqual([n, reuse, screens.map(({ id }) => id)], [n, [{ from: 4, ids: ["S-01", "S-03", "S-04", "S-05"] }], ["S-02"]]);
+    }
+    assert.equal(times(text, 'fermata.screen("S-01"'), 1);
+    assert.equal(times(text, 'fermata.screen("S-06"'), 0);
+    assert.equal(runVersions(text).snapshots.size, 19);
+    const { code, findings } = p.check();
+    assert.deepEqual([code, findings], [0, []]);
+
+    // What is left to do about S-06 can still be put in other words, and taken away.
+    assert.equal(version(p, "--unbuilt", "S-06", "Only its button is left").code, 0);
+    assert.deepEqual(kept(p).current.unbuilt, [{ screen: "S-06", text: "Only its button is left" }]);
+    assert.equal(version(p, "--built", "S-06").code, 0);
   });
 });
 

@@ -1,4 +1,4 @@
-/* fermata 0.9.0 */
+/* fermata 0.9.1 */
 /*
  * fermata runtime: one screen spec page.
  * Top: from flows.js, the entry pages as tabs; under the selected one, its features, the selected
@@ -68,7 +68,8 @@
  * but with `&marks` (below).
  * A change confirmed and still to be built (`unbuilt`) shows the same way in a color of its own: a
  * tag alone when it is `true`, a tagged box when it says what is left.
- * With versions.js (version.mjs writes it), the line at the top has the versions of the spec. One
+ * With versions.js (version.mjs writes it), the line at the top has a button with the version on the
+ * page, which opens a list of the spec's versions, the latest 20 (openVerMenu). One
  * kept before opens to read only: no text to change, question to answer, talk box, number to add
  * or App (canNote), and what the user wrote on the spec as it is now stays as it was. What a
  * version changed since the one before shows until it is turned off: what it added in green, what
@@ -126,11 +127,11 @@
  * (isUserBusy), and is off once they go to another screen on their own: the screen they are on is
  * then drawn again in place, and Watch names the one that changed; pressed, it goes there. Opened
  * as a file, and in look mode, none of it.
- * Replay: beside Watch, once the spec has gone through two steps or more since serve.mjs started, a
- * button shows them in turn from the first, each on the screen it changed, in place of the spec as it
- * is now, drawn by the same cursor: to read only, with the address, the title and what Watch has to
- * say left as they were. In its place then a bar: play or pause, a step back and on, which step it
- * is, how fast, and close.
+ * Replay: beside Watch, once serve.mjs has two steps of the spec or more, those an earlier serve.mjs
+ * kept too, a button shows them in turn from the first, each on the screen it changed, in place of the
+ * spec as it is now, drawn by the same cursor: to read only, with the address, the title and what Watch
+ * has to say left as they were. In its place then a bar: play or pause, a step back and on, which step it
+ * is, how fast, which opens a list of the speeds (openSpeedMenu), and close.
  * Closed, or once the user goes anywhere, the page is as it was, with what was written meanwhile.
  * Notes: the user can change the table's texts in place (names, purpose, the lines of a screen's
  * pre and of a part's desc, pre, default, rules, data, process and example, and an outcome's when,
@@ -647,22 +648,31 @@
 
   // The versions the page can show, the newest first, { version, updated, note }: the spec as it is
   // now, with the date it was last changed, then those kept that have a screen (an HTML of some
-  // screens alone, export.mjs, may have none of them then).
+  // screens alone, export.mjs, may have none of them then). As many at most as version.mjs keeps.
+  const MAX_VERSIONS = 20;
   function versionList() {
     const { current: now } = versionsData;
     const updated = latestOf([now.updated].concat(Array.from(liveScreens.values(), (def) => def.updated)));
-    return [Object.assign({}, now, { updated })].concat(keptVersions().filter((v) => snapshots.get(v.version).screens.size).reverse());
+    return [Object.assign({}, now, { updated })].concat(keptVersions().filter((v) => snapshots.get(v.version).screens.size).reverse()).slice(0, MAX_VERSIONS);
   }
 
-  // After the spec's title on the line at the top: the version on the page, to pick another, each
-  // with the date it was last changed and its note in the tooltip; and, for one with a version kept
-  // before it, whether what it changed shows.
+  // On the line at the top: the version on the page, its note in the tooltip, on a button that opens
+  // the list to pick another from (openVerMenu); and, for one with a version kept before it, whether
+  // what it changed shows.
   function versionBar() {
     if (!versionsData) return null;
     const list = versionList();
-    const pick = h("select", { class: "fm-ver-pick", "aria-label": T.version, title: list.find((v) => v.version === atVersion).note },
-      list.map((v) => h("option", { value: v.version, selected: v.version === atVersion, title: v.note, text: [`v${v.version}`, v.updated].filter(Boolean).join(" · ") })));
-    pick.addEventListener("change", () => pickVersion(Number(pick.value), diffOn));
+    const pick = h("button", {
+      type: "button", class: "fm-ver-pick", "data-version": atVersion, "aria-label": T.version,
+      "aria-haspopup": "listbox", "aria-expanded": "false", "aria-controls": VER_MENU_ID,
+      title: (list.find((v) => v.version === atVersion) || list[0]).note, text: `v${atVersion}`,
+    });
+    pick.addEventListener("click", () => { if (verMenu) closeVerMenu(true); else openVerMenu(pick); });
+    pick.addEventListener("keydown", (event) => {
+      if (verMenu || !["ArrowDown", "ArrowUp"].includes(event.key) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      event.preventDefault();
+      openVerMenu(pick);
+    });
     const toggle = prior && h("button", { type: "button", class: "fm-diff-btn", "aria-pressed": String(diffOn), text: T.verDiff });
     if (toggle) toggle.addEventListener("click", () => pickVersion(atVersion, !diffOn));
     return h("div", { class: "fm-ver-bar" }, pick, toggle);
@@ -682,7 +692,7 @@
     if (editing) finishEdit(false);
     hideTip();
     const at = document.activeElement;
-    const control = at && at.closest(".fm-ver-bar") ? `.${at.className}` : null;
+    const control = !at ? null : at.closest(".fm-ver-pick, .fm-ver-menu") ? ".fm-ver-pick" : at.closest(".fm-diff-btn") ? ".fm-diff-btn" : null;
     diffOn = on;
     useVersion(version);
     syncNav();
@@ -700,6 +710,80 @@
     }
     const again = control && topLine().querySelector(control);
     if (again) again.focus({ preventScroll: true });
+  }
+
+  // ----- the list of versions its button opens -----
+
+  const VER_MENU_ID = "fm-ver-menu";
+  let verMenu = null; // while it is open: { box, button }
+
+  // Under its button, their right sides in line; on the body, as the line at the top scrolls sideways
+  // and would cut it. The newest first, a line each: its number, its note and the date it was last
+  // changed, the one on the page marked and focused. A few show at once, the others as it scrolls. The
+  // arrows, Home and End go from one to another; one pressed is the one picked (pickVersion), and the
+  // focus goes back to the button, on the line drawn anew too (showVersion, keepFocus).
+  function openVerMenu(button) {
+    closeMore();
+    closeSpeedMenu();
+    const box = h("div", { class: "fm-ver-menu", id: VER_MENU_ID, role: "listbox", "aria-label": T.version }, versionList().map((v) => {
+      const on = v.version === atVersion;
+      return h("button", { type: "button", role: "option", class: `fm-ver-opt${on ? " is-current" : ""}`, "data-version": v.version, "aria-selected": String(on), title: v.note || "" },
+        h("span", { class: "fm-ver-num", text: `v${v.version}` }),
+        h("span", { class: "fm-ver-note", text: v.note || "" }),
+        v.updated && h("span", { class: "fm-ver-date", text: v.updated }));
+    }));
+    const options = Array.from(box.children);
+    box.addEventListener("click", (event) => {
+      const option = event.target.closest(".fm-ver-opt");
+      if (!option) return;
+      const version = Number(option.getAttribute("data-version"));
+      closeVerMenu(true);
+      if (version !== atVersion) pickVersion(version, diffOn);
+    });
+    box.addEventListener("keydown", (event) => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key === "Tab") { closeVerMenu(true); return; } // on from its button, or back
+      const at = options.indexOf(document.activeElement);
+      const to = { ArrowDown: Math.min(at + 1, options.length - 1), ArrowUp: Math.max(at - 1, 0), Home: 0, End: options.length - 1 }[event.key];
+      if (to === undefined) return;
+      event.preventDefault();
+      focusOption(options[to]);
+    });
+    document.body.append(box);
+    verMenu = { box, button };
+    button.setAttribute("aria-expanded", "true");
+    const at = button.getBoundingClientRect();
+    putOver(box, at.right - box.getBoundingClientRect().width, at.bottom + 6);
+    focusOption(box.querySelector(".is-current") || options[0]);
+  }
+
+  function focusOption(option) {
+    option.focus({ preventScroll: true });
+    option.scrollIntoView({ block: "nearest" });
+  }
+
+  function closeVerMenu(back) {
+    if (!verMenu) return;
+    const { box, button } = verMenu;
+    verMenu = null;
+    button.setAttribute("aria-expanded", "false");
+    box.remove();
+    if (back) button.focus({ preventScroll: true });
+  }
+
+  // It closes with Esc, which then does nothing else, a press or the focus elsewhere, and once its
+  // button may have moved: the window resized, the line at the top scrolled or drawn anew (syncNav).
+  function listenForVersions() {
+    window.addEventListener("keydown", (event) => {
+      if (!verMenu || event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeVerMenu(true);
+    }, true);
+    const inIt = (node) => node instanceof Node && (verMenu.box.contains(node) || verMenu.button.contains(node));
+    for (const type of ["pointerdown", "focusin"]) document.addEventListener(type, (event) => { if (verMenu && !inIt(event.target)) closeVerMenu(); }, true);
+    document.addEventListener("scroll", ({ target }) => { if (verMenu && target === topLine()) closeVerMenu(); }, { capture: true, passive: true });
+    window.addEventListener("resize", () => closeVerMenu());
   }
 
   // ---------- what a version changed since the one before ----------
@@ -1083,6 +1167,7 @@
   // ---------- navigation: entry pages, features and screens (flows.js), or one tab per screen ----------
 
   function syncNav() {
+    closeVerMenu();
     if (entries) {
       if (tabBar) tabBar.remove();
       tabBar = null;
@@ -1294,6 +1379,7 @@
       document.body.prepend(entryBar, flowBox);
     }
     closeMore();
+    closeVerMenu();
     const entry = entries[entryIndex];
     const old = flowBox.querySelector(".fm-entry-list");
     const along = old ? old.scrollLeft : 0;
@@ -1604,6 +1690,8 @@
   // Over the page, under its button, so the menus stay as tall: its cards whole, each a link to its
   // screen. The keyboard's focus goes to the first, and back to the button with Esc.
   function openMore(button) {
+    closeVerMenu();
+    closeSpeedMenu();
     const ways = waysRound(current.id, entries[entryIndex].features[featureIndex])[button.getAttribute("data-side")];
     const box = h("div", { class: "fm-more-pop", id: MORE_ID, role: "group", "aria-label": button.closest(".fm-col").getAttribute("aria-label") }, ways.map((way) => card(way, true)));
     box.addEventListener("click", (event) => {
@@ -1619,13 +1707,18 @@
     more = { box, button };
     button.setAttribute("aria-expanded", "true");
     const at = button.getBoundingClientRect();
-    const size = box.getBoundingClientRect();
-    const within = (value, most) => Math.max(MORE_EDGE, Math.min(value, most - MORE_EDGE));
-    box.style.left = `${within(at.left, document.documentElement.clientWidth - size.width)}px`;
-    box.style.top = `${within(at.bottom + 6, document.documentElement.clientHeight - size.height)}px`;
+    putOver(box, at.left, at.bottom + 6);
     box.firstElementChild.focus({ preventScroll: true });
   }
-  const MORE_EDGE = 12; // its least distance from the window's edges
+
+  // Where a box over the page goes: as near to that place as leaves all of it in the window.
+  function putOver(box, left, top) {
+    const size = box.getBoundingClientRect();
+    const within = (value, most) => Math.max(OVER_EDGE, Math.min(value, most - OVER_EDGE));
+    box.style.left = `${within(left, document.documentElement.clientWidth - size.width)}px`;
+    box.style.top = `${within(top, document.documentElement.clientHeight - size.height)}px`;
+  }
+  const OVER_EDGE = 12; // its least distance from the window's edges
 
   function closeMore(back) {
     if (!more) return;
@@ -4648,6 +4741,7 @@
     if (versionsData) watchedFiles.set(fileKey("versions.js", watchState.versions), { meta: versionsData, snapshots: new Map(snapshots) });
     for (const [id, hash] of watchState.screens) if (liveScreens.has(id)) watchedFiles.set(fileKey(fileOf(id), hash), liveScreens.get(id));
     listenForWatch();
+    listenForSpeeds();
     countSteps();
   }
 
@@ -4714,7 +4808,7 @@
   const WAYS_ON = ".fm-tab, .fm-entry, .fm-feature, .fm-card, .fm-doc, .fm-flow-link, .fm-flow-all, .fm-way-id, :is(.fm-overview, .fm-flow-page) [data-screen]";
 
   // Watch's own buttons: a press on one is no sign of the user being at something else.
-  const WATCH_TOOLS = ".fm-watch-btn, .fm-replay-open, .fm-replay-bar";
+  const WATCH_TOOLS = ".fm-watch-btn, .fm-replay-open, .fm-replay-bar, .fm-replay-menu";
 
   function listenForWatch() {
     const onTools = (event) => event.target instanceof Element && Boolean(event.target.closest(WATCH_TOOLS));
@@ -4752,7 +4846,7 @@
       if (!replay || event.isComposing || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const by = event.target instanceof Element && event.target.closest(".fm-replay-bar") ? { ArrowLeft: -1, ArrowRight: 1 }[event.key] : 0;
       if (by) keepFocus(() => stepReplay(by));
-      else if (event.key === "Escape" && !more) closeReplay();
+      else if (event.key === "Escape" && !more && !verMenu && !speedMenu) closeReplay();
       else return;
       event.preventDefault();
       event.stopPropagation();
@@ -4762,10 +4856,11 @@
   // Does what may draw the page again with no press of the user's. What had the keyboard's focus, a
   // control in the menus or a number in the spec, gives it to what took its place, if its screen is
   // still the one on the page.
-  const FOCUSED = ":is(.fm-tabs, .fm-entries, .fm-flows, .fm-flow-page) :is(a, button, select), .fm-spec :is(.fm-num, .fm-id)";
+  const FOCUSED = ":is(.fm-tabs, .fm-entries, .fm-flows, .fm-flow-page) :is(a, button), .fm-spec :is(.fm-num, .fm-id)";
   const TOLD_BY = ["data-screen", "data-entry", "data-feature", "data-side", "data-part", "data-outcome", "data-type", "data-to"]; // which of its like it is
   function keepFocus(act) {
-    const at = more && more.box.contains(document.activeElement) ? more.button : document.activeElement;
+    const over = [more, verMenu].find((open) => open && open.box.contains(document.activeElement));
+    const at = over ? over.button : document.activeElement;
     const like = at && at.matches(FOCUSED) ? [
       at.closest("[data-row]") && `[data-row="${CSS.escape(at.closest("[data-row]").getAttribute("data-row"))}"]`,
       `.${at.classList[0]}${TOLD_BY.filter((name) => at.hasAttribute(name)).map((name) => `[${name}="${CSS.escape(at.getAttribute(name))}"]`).join("")}`,
@@ -5049,14 +5144,14 @@
   // typed is clear under a copy of it (startTyping). Each time below is at a speed of 1.
   const WAITS = "fm-stage-wait";
   const TYPING = "fm-stage-typing";
-  const GLIDE_MS = [140, 320]; // the least and the most from one to the next, by how far it is
-  const GLIDE_PX = 0.42;       // a pixel's
-  const CLICK_MS = 70;
-  const RING_MS = 180;         // the ring a press leaves
-  const TYPE_MS = [120, 420];  // a text's, by how long it is
-  const TYPE_CHAR = 22;        // a letter's
-  const LEAVE_MS = 180;        // the cursor fades, the last one drawn
-  const FULL_PACE = 8;         // of more beats than these, each takes less
+  const GLIDE_MS = [260, 560]; // the least and the most from one to the next, by how far it is
+  const GLIDE_PX = 0.8;        // a pixel's
+  const CLICK_MS = 120;
+  const RING_MS = 260;         // the ring a press leaves
+  const TYPE_MS = [220, 760];  // a text's, by how long it is
+  const TYPE_CHAR = 40;        // a letter's
+  const LEAVE_MS = 260;        // the cursor fades, the last one drawn
+  const FULL_PACE = 12;        // of more beats than these, each takes less
   const between = (least, value, most) => Math.min(most, Math.max(least, value));
   // The time since the last frame: a page that drew none for a while goes on from where it was.
   const sinceFrame = (at, now) => between(0, now - at, 100);
@@ -5254,7 +5349,7 @@
       svg("path", { d: "M3 2v14.2l3.9-3.5 2.4 5.5 2.7-1.2-2.4-5.3 5.2-.4z" })));
     s.staged = { parts: new Set(beats.map(({ part }) => part).filter((n) => n !== null)), elements: new Set(), typing: null };
     s.acting = {
-      beats, at: 0, phase: "glide", spent: 0, lasts: 0, pace: Math.max(0.55, Math.min(1, FULL_PACE / beats.length)),
+      beats, at: 0, phase: "glide", spent: 0, lasts: 0, pace: Math.max(0.75, Math.min(1, FULL_PACE / beats.length)),
       el: null, way: null, x: null, y: 0, from: null, to: null, ringAt: null, ringFor: RING_MS, raf: 0,
       due: s.due, // the part that stands out (showBoth), in view once all is drawn
       box: h("div", { class: "fm-actor", "aria-hidden": "true" }, ring, cursor), ring, cursor,
@@ -5549,16 +5644,16 @@
 
   // ---------- Replay: the steps the spec went through (serve.mjs), one after another ----------
 
-  // serve.mjs keeps each step the spec went through since it started, as the manifest it told the pages
-  // then. Once there are two, a button beside Watch shows them in turn (openReplay), each as the spec
-  // was then (replayFrames), in place of the spec as it is now, which is put back as it ends
-  // (exitReplay). No file of a step before is asked for until that button is pressed.
+  // serve.mjs keeps each step the spec went through, as the manifest it told the pages then, and has
+  // them when it is started again. Once there are two, a button beside Watch shows them in turn
+  // (openReplay), each as the spec was then (replayFrames), in place of the spec as it is now, which is
+  // put back as it ends (exitReplay). No file of a step before is asked for until that button is pressed.
   let replay = null;      // while it shows: { frames, at, playing, speed, saved, deferred }, and its clock's { raf, spent, rested, lasts, acted, over } (timeReplay); saved: what it took the place of (putBack), deferred: the last { watch } that came meanwhile
   let replayOpens = false; // its frames are on their way
   let stepCount = 0;      // how many steps there are, as far as the page knows
-  const REPLAY_MS = 1200; // a step's least, at a speed of 1
-  const REPLAY_REST = 300; // and what it stays for once all of it is drawn
-  const REPLAY_SPEEDS = [1, 2, 0.5];
+  const REPLAY_MS = 2000; // a step's least, at a speed of 1
+  const REPLAY_REST = 1100; // and what it stays for once all of it is drawn
+  const REPLAY_SPEEDS = [0.5, 0.75, 1, 1.5, 2];
   const REPLAY_SPEED = "fermata-replay-speed"; // sessionStorage: the one picked in this tab
 
   // ----- its button, and its bar -----
@@ -5587,13 +5682,21 @@
     };
     if (!replay) return button("open", T.replay, "▶", openReplay);
     const { at, frames, playing, speed } = replay;
+    const toggleSpeeds = () => { if (speedMenu) closeSpeedMenu(true); else openSpeedMenu(speedButton); };
+    const speedButton = button("speed", T.speed, `${speed}×`, toggleSpeeds, { "aria-haspopup": "listbox", "aria-expanded": String(Boolean(speedMenu)), "aria-controls": SPEED_MENU_ID });
+    speedButton.addEventListener("keydown", (event) => {
+      if (!["ArrowDown", "ArrowUp"].includes(event.key) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      event.preventDefault();
+      toggleSpeeds();
+    });
+    if (speedMenu) speedMenu.button = speedButton; // in place of the one its list was opened from
     return h("div", { class: "fm-replay-bar", role: "group", "aria-label": T.replay },
       button("play", playing ? T.pause : T.play, playing ? "⏸" : "▶", playReplay),
       // Not disabled at either end, which would take the keyboard's focus away.
       button("prev", T.prevStep, "‹", () => stepReplay(-1), { "aria-disabled": String(at <= 0) }),
       h("span", { class: "fm-replay-step", text: `${at + 1}/${frames.length}` }),
       button("next", T.nextStep, "›", () => stepReplay(1), { "aria-disabled": String(at >= frames.length - 1) }),
-      button("speed", T.speed, `${speed}×`, speedReplay),
+      speedButton,
       button("close", T.close, "×", closeReplay));
   }
 
@@ -5606,6 +5709,87 @@
       if (old) old.remove();
       watch.after(...[replayControl()].filter(Boolean));
     });
+    placeSpeedMenu();
+  }
+
+  // ----- the list of speeds its button opens -----
+
+  const SPEED_MENU_ID = "fm-replay-menu";
+  const SPEED_EDGE = 8; // its least distance from the window's sides
+  let speedMenu = null; // while it is open: { box, button, middle }, middle: that of its button, as it was placed
+
+  // Under its button, pointing at it; on the body, as the line at the top scrolls sideways and would cut
+  // it. The slowest first, the one it plays at marked and focused. The arrows, Home and End go from one
+  // to another; one pressed is how fast it plays from the next frame on, and the focus goes back to the
+  // button. The replay plays on all the while, and the list stays from step to step, under the button of
+  // the bar drawn anew (replayControl).
+  function openSpeedMenu(button) {
+    closeMore();
+    closeVerMenu();
+    const box = h("div", { class: "fm-replay-menu", id: SPEED_MENU_ID, role: "listbox", "aria-label": T.speed }, REPLAY_SPEEDS.map((speed) => {
+      const on = speed === replay.speed;
+      return h("button", { type: "button", role: "option", class: `fm-replay-opt${on ? " is-current" : ""}`, "data-speed": speed, "aria-selected": String(on), text: `${speed}×` });
+    }));
+    const options = Array.from(box.children);
+    box.addEventListener("click", (event) => {
+      const option = event.target.closest(".fm-replay-opt");
+      if (!option) return;
+      closeSpeedMenu(true);
+      speedReplay(Number(option.getAttribute("data-speed")));
+    });
+    box.addEventListener("keydown", (event) => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key === "Tab") { closeSpeedMenu(true); return; } // on from its button, or back
+      const at = options.indexOf(document.activeElement);
+      const to = { ArrowDown: Math.min(at + 1, options.length - 1), ArrowUp: Math.max(at - 1, 0), Home: 0, End: options.length - 1 }[event.key];
+      if (to === undefined) return;
+      event.preventDefault();
+      focusOption(options[to]);
+    });
+    document.body.append(box);
+    speedMenu = { box, button };
+    button.setAttribute("aria-expanded", "true");
+    placeSpeedMenu();
+    focusOption(box.querySelector(".is-current"));
+  }
+
+  function placeSpeedMenu() {
+    if (!speedMenu) return;
+    const { box, button } = speedMenu;
+    const at = button.getBoundingClientRect();
+    const { width } = box.getBoundingClientRect();
+    const middle = at.left + at.width / 2;
+    const left = between(SPEED_EDGE, middle - width / 2, window.innerWidth - width - SPEED_EDGE);
+    box.style.left = `${left}px`;
+    box.style.top = `${at.bottom + 7}px`;
+    box.style.setProperty("--fm-arrow-x", `${middle - left - box.clientLeft}px`);
+    speedMenu.middle = middle;
+  }
+
+  function closeSpeedMenu(back) {
+    if (!speedMenu) return;
+    const { box, button } = speedMenu;
+    speedMenu = null;
+    button.setAttribute("aria-expanded", "false");
+    box.remove();
+    if (back) button.focus({ preventScroll: true });
+  }
+
+  // It closes with Esc, which then does nothing else, a press or the focus elsewhere, the window
+  // resized, and the line at the top scrolled from under it: not as a step scrolls that (keepInView),
+  // after which it is placed anew. Heard after listenForWatch, whose Esc would close the replay too.
+  function listenForSpeeds() {
+    window.addEventListener("keydown", (event) => {
+      if (!speedMenu || event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeSpeedMenu(true);
+    }, true);
+    const inIt = (node) => node instanceof Node && (speedMenu.box.contains(node) || speedMenu.button.contains(node));
+    for (const type of ["pointerdown", "focusin"]) document.addEventListener(type, (event) => { if (speedMenu && !inIt(event.target)) closeSpeedMenu(); }, true);
+    const hasMoved = () => { const at = speedMenu.button.getBoundingClientRect(); return Math.abs(at.left + at.width / 2 - speedMenu.middle) > 1; };
+    document.addEventListener("scroll", ({ target }) => { if (speedMenu && target === topLine() && hasMoved()) closeSpeedMenu(); }, { capture: true, passive: true });
+    window.addEventListener("resize", () => closeSpeedMenu());
   }
 
   // ----- its frames -----
@@ -5622,7 +5806,7 @@
       const reply = await fetch(`${watchState.url}?steps=1`, { cache: "no-store" });
       if (reply.ok) ({ steps } = await reply.json());
     } catch (err) { return null; }
-    steps = steps.filter((step) => step.runtime === watchState.runtime).map(manifestOf);
+    steps = steps.map(manifestOf);
     await loadWatched(steps.flatMap(filesIn));
     // A screen whose id serve.mjs can't say is in none of them, and stays as index.html loaded it.
     const others = Array.from(liveScreens).filter(([id]) => !NOTE_SCREEN.test(id));
@@ -5683,6 +5867,7 @@
   function startReplay(frames) {
     clearTimeout(watchTimer);
     closeMore();
+    closeVerMenu();
     hideTip();
     if (editing) finishEdit(false);
     if (island) closeIsland(true);
@@ -5734,8 +5919,9 @@
     else if (current && screens.has(current.id)) { syncNav(); render(current.id, current.state); }
     else open(firstId());
     keepInView(topLine(), topLine().querySelector(".fm-replay-bar")); // the line is drawn anew, the current screen's place in view
+    placeSpeedMenu();
     const acted = Boolean(i > 0 && !manual && replay.playing && current && actOnScreen(current, frames[i - 1].screens.get(current.id) || null, texts));
-    Object.assign(replay, { spent: 0, rested: 0, lasts: REPLAY_MS * (i === 0 ? 0.6 : 1), acted, over: Boolean(manual) && i === frames.length - 1 }); // the first has the least to see
+    Object.assign(replay, { spent: 0, rested: 0, lasts: REPLAY_MS * (i === 0 ? 0.45 : 1), acted, over: Boolean(manual) && i === frames.length - 1 }); // the first has the least to see
     timeReplay();
   }
 
@@ -5783,8 +5969,9 @@
     drawReplay();
   }
 
-  function speedReplay() {
-    replay.speed = REPLAY_SPEEDS[(REPLAY_SPEEDS.indexOf(replay.speed) + 1) % REPLAY_SPEEDS.length];
+  // As the user picks one there (openSpeedMenu).
+  function speedReplay(speed) {
+    replay.speed = speed;
     try { sessionStorage.setItem(REPLAY_SPEED, String(replay.speed)); } catch (err) { /* 1 again after a reload */ }
     drawReplay();
   }
@@ -5811,6 +5998,7 @@
     const { raf, saved, deferred } = replay;
     cancelAnimationFrame(raf);
     replay = null;
+    closeSpeedMenu();
     keepFocus(() => {
       putBack(saved);
       syncNav();
@@ -7723,6 +7911,7 @@
       listenForScroll();
       listenForOverview();
       listenForMore();
+      listenForVersions();
       listenForFlow();
     }
     syncNav();
@@ -7760,6 +7949,7 @@
   // address and shows what it names at once.
   window.addEventListener("hashchange", () => {
     if (!ready) return;
+    closeVerMenu();
     if (replay) leaveReplay(followAddress, true);
     else followAddress();
   });

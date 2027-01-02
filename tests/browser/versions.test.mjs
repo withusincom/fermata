@@ -6,7 +6,8 @@
 // badge pressed, its card, serve.mjs --show --n and a line's note; and which part is the same one in
 // both versions goes by what it says, not by its number. The line at the top says what the colors on
 // the page stand for, those it has alone; and of what was taken out, what it does shows, the rest of
-// it on asking. A version kept before opens to
+// it on asking. The version on the page is on a button at the top, which opens the list to pick another
+// from, the latest 20, with the mouse or the keys. A version kept before opens to
 // read only, over a spec of one screen too, and what was written on the spec as it is now stays as
 // it was. What a build writes takes away what was still to be built, and no change of the version.
 // The fixture "versions" (versionsProject); one browser for the whole file.
@@ -16,9 +17,10 @@ import { spawn } from "node:child_process";
 import { rmSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { after, before, describe, test } from "node:test";
+import { snapshotsIn, versionsText } from "../../skills/fermata/scripts/versions-file.mjs";
 import { SKILL, freePort, httpServer, project, script, scriptAsync, versionsProject } from "../helpers.mjs";
 import { launch } from "./cdp.mjs";
-import { SKIP } from "./support.mjs";
+import { SKIP, VERSION, VERSIONS, pickingVersion } from "./support.mjs";
 
 const q = JSON.stringify;
 // The page's colors, in fermata.css.
@@ -31,6 +33,26 @@ const INK = "rgb(27, 27, 27)"; // --fm-ink
 // Everything the version's changes are drawn with, and everything that takes a note.
 const CHANGES = '[class*="is-ver-"], .fm-row-del, .fm-ver-was, .fm-del-num, del';
 const NOTES = "[contenteditable], .fm-add, .fm-ask, .fm-switch, .fm-reply, .fm-undo, .is-noted, .fm-badge.is-new";
+// Of each of these buttons: its height, how far its middle and that of its text are from the first's, and
+// that of its text from its own.
+const LINED_UP = (...selectors) => `(() => {
+  const middle = (r) => r.top + r.height / 2;
+  const all = ${q(selectors)}.map((selector) => {
+    const el = document.querySelector(selector);
+    const text = document.createRange();
+    text.selectNodeContents(el);
+    return { box: el.getBoundingClientRect(), text: text.getBoundingClientRect() };
+  });
+  return all.map(({ box, text }) => ({ height: box.height, off: Math.abs(middle(box) - middle(all[0].box)), textOff: Math.abs(middle(text) - middle(all[0].text)), textIn: Math.abs(middle(text) - middle(box)) }));
+})()`;
+const assertLinedUp = (buttons) => {
+  for (const { height, off, textOff, textIn } of buttons) {
+    assert.equal(height, 26);
+    assert.ok(off <= 0.5 && textOff <= 1 && textIn <= 1, JSON.stringify(buttons));
+  }
+};
+// The fixture's versions, as the list at the top has them.
+const TWO = [["v2", "A note on each plan", "2026-12-26"], ["v1", "", "2026-12-20"]];
 
 // serve.mjs at a terminal, resolved once it prints its address.
 function startServe(cwd, ...args) {
@@ -80,10 +102,10 @@ describe("the spec's versions on the page", { skip: SKIP, timeout: 180000 }, () 
   const click = (selector) => tab.eval(`document.querySelector(${q(selector)}).click(), true`);
   // Another version picked at the top, as a person's pick reaches the page.
   const pickVersion = async (version) => {
-    await tab.eval(`(() => { const el = document.querySelector(".fm-ver-pick"); el.value = ${q(String(version))}; el.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
-    assert.equal(await tab.eval(`document.querySelector(".fm-ver-pick").value`), String(version));
+    await tab.eval(pickingVersion(version));
+    assert.deepEqual([await tab.eval(VERSION), await texts(".fm-ver-pick")], [String(version), [`v${version}`]]);
   };
-  const versions = () => texts(".fm-ver-pick > option");
+  const versions = () => tab.eval(VERSIONS);
   // What the line at the top says the colors stand for: [the word, its dot's color, whether it is
   // struck through]; null with no key there.
   const colorKey = () => tab.eval(`(() => {
@@ -162,7 +184,7 @@ describe("the spec's versions on the page", { skip: SKIP, timeout: 180000 }, () 
     return [el.textContent, s.textDecorationLine === "line-through" && s.color === ${q(DEL)}];
   })`);
   // Where the page is: its address, its screen and the version on it.
-  const where = () => tab.eval(`[location.hash, document.querySelector(".fm-head .fm-id")?.textContent, document.querySelector(".fm-ver-pick").value]`);
+  const where = () => tab.eval(`[location.hash, document.querySelector(".fm-head .fm-id")?.textContent, ${VERSION}]`);
 
   before(async () => {
     p = versionsProject();
@@ -176,8 +198,8 @@ describe("the spec's versions on the page", { skip: SKIP, timeout: 180000 }, () 
 
   test("v2's screen: what it added in green, what it changed in blue with what that said before, and what it took out where it was, in red and struck through; the wireframe is v2's alone", async () => {
     await fresh();
-    assert.deepEqual([await versions(), await toggle()], [["v2 · 2026-12-26", "v1 · 2026-12-20"], ["변경 표시", "true"]]);
-    assert.equal(await tab.eval(`document.querySelector(".fm-ver-pick").title`), "A note on each plan");
+    assert.deepEqual([await versions(), await toggle()], [TWO, ["변경 표시", "true"]]);
+    assert.deepEqual(await tab.eval(`[document.querySelector(".fm-ver-pick").textContent, document.querySelector(".fm-ver-pick").title]`), ["v2", "A note on each plan"]);
     assert.deepEqual(await rows(), [
       ["1", true, "Name", ["수정"]],
       ["2", false, "Invite code", ["삭제"]],
@@ -625,7 +647,7 @@ describe("the spec's versions on the page", { skip: SKIP, timeout: 180000 }, () 
         { screen: "S-01", part: "5", field: "name", from: "Note", to: "Memo" },
       ];
       assert.deepEqual(await kept(), notes);
-      assert.deepEqual([await versions(), await toggle()], [["v2 · 2026-12-26", "v1 · 2026-12-20"], null], "v1 has none before it to show the changes from");
+      assert.deepEqual([await versions(), await toggle()], [TWO, null], "v1 has none before it to show the changes from");
       assert.deepEqual((await rows()).map(([n, , name]) => [n, name]), [["1", "Name"], ["2", "Invite code"], ["3", "Save"], ["4", "Saved plans"], ["5", "Compare"]]);
       assert.equal(await count(NOTES), 0, "nothing to change, answer, add or open, and none of the notes over it");
       assert.equal(await count(CHANGES), 0);
@@ -677,6 +699,149 @@ describe("the spec's versions on the page", { skip: SKIP, timeout: 180000 }, () 
       await tab.until(`${added}?.style.left`);
       await press(added);
       assert.equal(await words(), "Only two, ever?");
+    } finally {
+      it.remove();
+    }
+  });
+
+  test("the version's button and the one that shows its changes stand on one line, as tall, their texts in the middle", async () => {
+    await fresh();
+    assertLinedUp(await tab.eval(LINED_UP(".fm-ver-pick", ".fm-diff-btn")));
+    await click(".fm-diff-btn");
+    assertLinedUp(await tab.eval(LINED_UP(".fm-ver-pick", ".fm-diff-btn")));
+  });
+
+  // The list, while it is open: where it is on the window, from its button, and what it can scroll.
+  const menu = () => tab.eval(`(() => {
+    const box = document.querySelector(".fm-ver-menu");
+    if (!box) return null;
+    const r = box.getBoundingClientRect();
+    const b = document.querySelector(".fm-ver-pick").getBoundingClientRect();
+    const s = getComputedStyle(box);
+    return { on: box.parentElement === document.body, position: s.position, overflowY: s.overflowY, under: r.top - b.bottom, right: b.right - r.right,
+      inside: r.left >= 12 && r.right <= innerWidth - 12 && r.bottom <= innerHeight - 12, height: box.clientHeight, whole: box.scrollHeight, lines: box.children.length };
+  })()`);
+  const expanded = () => tab.eval(`document.querySelector(".fm-ver-pick").getAttribute("aria-expanded")`);
+  // Which version has the keyboard's focus in the list, or the class of what has it elsewhere; and of a
+  // version, whether all of its line shows in the list.
+  const focus = () => tab.eval(`document.activeElement.closest(".fm-ver-menu") ? document.activeElement.getAttribute("data-version") : document.activeElement.className`);
+  const showsLine = (version) => tab.eval(`(() => {
+    const line = document.querySelector('.fm-ver-opt[data-version="${version}"]').getBoundingClientRect();
+    const box = document.querySelector(".fm-ver-menu").getBoundingClientRect();
+    return line.top >= box.top && line.bottom <= box.bottom;
+  })()`);
+
+  test("the version's button opens the list under it, over the page; Esc, a press elsewhere, the line scrolled and the window resized close it", async () => {
+    await fresh();
+    assert.equal(await expanded(), "false");
+    await press(one(".fm-ver-pick"));
+    const { height, whole, ...at } = await menu();
+    assert.deepEqual(at, { on: true, position: "fixed", overflowY: "auto", under: 6, right: 0, inside: true, lines: 2 });
+    assert.equal(height, whole, "two lines need no scrolling");
+    assert.deepEqual([await expanded(), await focus()], ["true", "2"]);
+    assert.deepEqual(await tab.eval(`[...document.querySelectorAll(".fm-ver-opt")].map((el) => [el.getAttribute("role"), el.getAttribute("aria-selected"), el.classList.contains("is-current"), el.title, [...el.children].map((part) => part.textContent)])`), [
+      ["option", "true", true, "A note on each plan", ["v2", "A note on each plan", "2026-12-26"]],
+      ["option", "false", false, "", ["v1", "", "2026-12-20"]],
+    ]);
+    // Each date at the line's right end, with a note before it or none.
+    assert.equal(await tab.eval(`new Set([...document.querySelectorAll(".fm-ver-date")].map((el) => Math.round(el.getBoundingClientRect().right))).size`), 1);
+
+    // Esc lets go of nothing else: the part picked stays.
+    await press(one(".fm-ver-pick"));
+    assert.deepEqual([await menu(), await expanded(), await focus()], [null, "false", "fm-ver-pick"], "pressed again");
+    await press(badge(1));
+    await press(one(".fm-ver-pick"));
+    await key("Escape", 27);
+    assert.deepEqual([await menu(), await focus(), await count(".fm-row.is-picked")], [null, "fm-ver-pick", 1]);
+
+    await press(one(".fm-ver-pick"));
+    await press(one(".fm-head h1"));
+    assert.equal(await menu(), null, "a press elsewhere");
+    await press(one(".fm-ver-pick"));
+    await tab.eval(`location.hash = "#S-02"`);
+    await placed("S-02");
+    assert.equal(await menu(), null, "another address");
+    try {
+      await press(one(".fm-ver-pick"));
+      await tab.send("Emulation.setDeviceMetricsOverride", { width: 380, height: 700, deviceScaleFactor: 1, mobile: false });
+      await tab.until(`!document.querySelector(".fm-ver-menu")`);
+      // The line at the top scrolls sideways here, and doesn't cut the list.
+      await tab.until(`(() => { const line = document.querySelector(".fm-entries"); return line.scrollWidth > line.clientWidth; })()`);
+      await press(one(".fm-ver-pick"));
+      const narrow = await menu();
+      assert.deepEqual([narrow.inside, narrow.under], [true, 6]);
+      await tab.eval(`document.querySelector(".fm-entries").scrollBy(document.querySelector(".fm-entries").scrollLeft > 20 ? -20 : 20, 0), true`);
+      await tab.until(`!document.querySelector(".fm-ver-menu")`);
+    } finally {
+      await tab.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    }
+  });
+
+  test("the list from the keyboard: an arrow opens it, the arrows, Home and End go through it, Enter and Space pick, and the focus is on the button again", async () => {
+    await fresh();
+    await tab.eval(`document.querySelector(".fm-ver-pick").focus(), true`);
+    await key("ArrowDown", 40);
+    assert.deepEqual([await focus(), await expanded()], ["2", "true"]);
+    const goes = async (name, code, to) => { await key(name, code); assert.equal(await focus(), to, name); };
+    await goes("ArrowDown", 40, "1");
+    await goes("ArrowDown", 40, "1");
+    await goes("ArrowUp", 38, "2");
+    await goes("ArrowUp", 38, "2");
+    await goes("End", 35, "1");
+    await goes("Home", 36, "2");
+    await goes("Escape", 27, "fm-ver-pick");
+    assert.deepEqual([await menu(), (await where())[2]], [null, "2"], "nothing picked");
+
+    await key("ArrowUp", 38);
+    await goes("ArrowDown", 40, "1");
+    await key("Enter", 13, "\r");
+    await placed("S-01");
+    assert.deepEqual([await menu(), (await where())[2], await focus(), await expanded()], [null, "1", "fm-ver-pick", "false"]);
+    await key(" ", 32, " ");
+    assert.equal(await focus(), "1", "opened as any button is");
+    await goes("ArrowUp", 38, "2");
+    await key(" ", 32, " ");
+    await placed("S-01");
+    assert.deepEqual([await menu(), (await where())[2], await focus()], [null, "2", "fm-ver-pick"]);
+    // Tab goes on from the button.
+    await key("ArrowDown", 40);
+    await key("Tab", 9);
+    assert.deepEqual([await menu(), await focus()], [null, "fm-diff-btn"]);
+  });
+
+  test("of more versions than the list shows at once it scrolls, the one on the page in view, and of more than 20 it has the latest 20", async () => {
+    const it = versionsProject();
+    try {
+      // v1 to v24 the same but for their notes, and v25 on the page.
+      const [first] = snapshotsIn(it.read("fermata/versions.js"));
+      const ids = first.screens.map(({ id }) => id);
+      const keep = (most) => it.write("fermata/versions.js", versionsText({
+        current: { version: most, updated: "2026-12-26", note: "A note on each plan" },
+        history: Array.from({ length: most - 1 }, (_, i) => ({ version: i + 1, updated: "2026-12-20", note: `Change ${i + 1}, ${"with a long note ".repeat(6).trim()}`, order: ids })),
+        snapshots: [first, ...Array.from({ length: most - 2 }, (_, i) => ({ ...first, version: i + 2, reuse: [{ from: 1, ids }], screens: [] }))],
+      }));
+      keep(9);
+      await fresh("#S-01", pageOf(it));
+      await press(one(".fm-ver-pick"));
+      assert.equal((await menu()).lines, 9);
+      assert.ok((await menu()).whole > (await menu()).height, "nine are more than it shows");
+
+      keep(25);
+      await fresh("#S-01", pageOf(it));
+      assert.deepEqual((await versions()).map(([num]) => num), Array.from({ length: 20 }, (_, i) => `v${25 - i}`));
+      await press(one(".fm-ver-pick"));
+      const { height, whole, ...at } = await menu();
+      assert.deepEqual(at, { on: true, position: "fixed", overflowY: "auto", under: 6, right: 0, inside: true, lines: 20 });
+      assert.ok(height <= 266 && whole > height, `${height} of ${whole}`);
+      assert.ok(await tab.eval(`[...document.querySelectorAll(".fm-ver-menu, .fm-ver-opt")].every((el) => el.scrollWidth <= el.clientWidth)`), "a long note is cut, and nothing scrolls sideways");
+      assert.deepEqual([await showsLine(25), await showsLine(6)], [true, false]);
+      await key("End", 35);
+      assert.deepEqual([await focus(), await showsLine(6)], ["6", true]);
+      await key("Enter", 13, "\r");
+      await placed("S-01");
+      assert.deepEqual([await where(), await texts(".fm-ver-pick")], [["#S-01", "S-01", "6"], ["v6"]]);
+      await press(one(".fm-ver-pick"));
+      assert.deepEqual([await focus(), await showsLine(6)], ["6", true], "the one on the page, in view as it opens");
     } finally {
       it.remove();
     }
@@ -818,9 +983,9 @@ describe("the spec's versions on the page serve.mjs serves", { skip: SKIP, timeo
   let browser;
   let tab;
   const placed = (id) => tab.until(`document.querySelector(".fm-head .fm-id")?.textContent === ${q(id)} && document.querySelector(".fm-badges > .fm-badge")?.style.left`);
-  const pickVersion = (version) => tab.eval(`(() => { const el = document.querySelector(".fm-ver-pick"); el.value = ${q(String(version))}; el.dispatchEvent(new Event("change")); return true; })()`);
+  const pickVersion = (version) => tab.eval(pickingVersion(version));
   const state = () => tab.eval(`({
-    at: [location.hash, document.querySelector(".fm-head .fm-id")?.textContent, document.querySelector(".fm-ver-pick").value],
+    at: [location.hash, document.querySelector(".fm-head .fm-id")?.textContent, ${VERSION}],
     rows: [...document.querySelectorAll(".fm-row.is-hot")].map((row) => [row.getAttribute("data-row"), row.querySelector("strong").textContent]),
     badges: [...document.querySelectorAll(".fm-badge.is-hot")].map((b) => b.textContent),
   })`);
@@ -845,6 +1010,7 @@ describe("the spec's versions on the page serve.mjs serves", { skip: SKIP, timeo
     await tab.goto(`${server.address}#S-01`);
     await placed("S-01");
     assert.deepEqual(await live(), [1, false, 0]);
+    assertLinedUp(await tab.eval(LINED_UP(".fm-ver-pick", ".fm-diff-btn", ".fm-watch-btn")));
     await tab.eval(`document.querySelector('.fm-view[data-view="live"]').click(), true`);
     assert.deepEqual(await live(), [1, true, 1]);
     await pickVersion(1);
