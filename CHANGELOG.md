@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.1 (2027-01-02)
 
 - Spec page: the spec's version, in the top bar, is now a small button (`v4`) in line with Changes and Watch. It opens a list of the versions, the newest first, each with its note and date, which scrolls when there are many. Pick one with the pointer, or with the arrow keys and Enter; Esc closes it.
 - `fermata/versions.js` now keeps the latest 20 versions, the spec as it is now among them. Past that, `version.mjs` drops the oldest when it keeps a new one, and says which. A spec with more than 20 loses the older ones the next time a version is kept; if you commit `fermata/`, an earlier commit still has them.
