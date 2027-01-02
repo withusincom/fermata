@@ -337,7 +337,12 @@ describe("Watch on the spec page", { skip: SKIP, timeout: 480000 }, () => {
   // Does this in the page every few ms from here on; stopped, once more, and gives what an expression says.
   const watching = (what) => tab.eval(`window.look = () => { ${what} }, window.looking = setInterval(look, 10), true`);
   const watched = (expression) => tab.eval(`clearInterval(looking), look(), ${expression}`);
-  const size = (width, height) => tab.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+  // The window at this size, once the page has heard of it and is drawn again.
+  const size = async (width, height) => {
+    await tab.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    await until("[innerWidth, innerHeight]", [width, height]);
+    await tab.eval("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
+  };
   // The list of speeds: where it is, [the gap under its button, how far its middle and its arrow are from
   // that button's], and its lines, the one marked, the one with the focus and whether its button says it is
   // open; null while it isn't.
